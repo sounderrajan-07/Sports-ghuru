@@ -42,11 +42,18 @@ export const AdminLoginPage: React.FC = () => {
       console.error('Admin login error', err);
       const msg =
         err.response?.data?.error?.message ||
-        'Authentication failed: Access Denied. Administrative clearance required.';
+        err.response?.data?.message ||
+        'Authentication failed: Invalid credentials or insufficient clearance.';
       setError(msg);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleQuickFill = (emailVal: string, passVal: string) => {
+    setEmail(emailVal);
+    setPassword(passVal);
+    setError(null);
   };
 
   return (
@@ -148,11 +155,24 @@ export const AdminLoginPage: React.FC = () => {
 
           {/* Quick Demo Credentials Help */}
           <div className="mt-6 pt-5 border-t border-slate-800/80 bg-slate-950/60 -mx-6 -mb-6 sm:-mx-8 sm:-mb-8 p-4 rounded-b-3xl text-[11px] text-slate-400">
-            <span className="font-bold text-slate-300 block mb-1">Pre-configured Admin Account:</span>
-            <div className="flex items-center justify-between font-mono bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 text-amber-300">
-              <span>admin@sportsghuru.com</span>
-              <span className="text-slate-500">/</span>
-              <span>AdminPass@2026</span>
+            <span className="font-bold text-slate-300 block mb-2">Verified Admin Accounts (Click to Fill):</span>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => handleQuickFill('admin@sportsghuru.com', 'AdminPass@2026')}
+                className="w-full flex items-center justify-between font-mono bg-slate-900 hover:bg-slate-850 px-3 py-1.5 rounded-lg border border-slate-800 text-amber-300 transition-colors text-left"
+              >
+                <span>admin@sportsghuru.com</span>
+                <span className="text-slate-500">AdminPass@2026</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickFill('admin@sportsghuru.in', 'Admin@123')}
+                className="w-full flex items-center justify-between font-mono bg-slate-900 hover:bg-slate-850 px-3 py-1.5 rounded-lg border border-slate-800 text-amber-300 transition-colors text-left"
+              >
+                <span>admin@sportsghuru.in</span>
+                <span className="text-slate-500">Admin@123</span>
+              </button>
             </div>
           </div>
         </div>

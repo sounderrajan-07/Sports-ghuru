@@ -38,6 +38,17 @@ async function main() {
     },
   });
 
+  const superAdminCom = await prisma.user.create({
+    data: {
+      email: 'admin@sportsghuru.com',
+      fullName: 'Sports Ghuru Master Admin',
+      phone: '9840119999',
+      passwordHash: await bcrypt.hash('AdminPass@2026', 10),
+      role: 'SUPER_ADMIN',
+      status: 'ACTIVE',
+    },
+  });
+
   const sportsAdmin = await prisma.user.create({
     data: {
       email: 'moderator@sportsghuru.in',
