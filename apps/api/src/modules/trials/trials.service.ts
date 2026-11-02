@@ -1,0 +1,215 @@
+import { prisma } from '../../utils/prisma.js';
+import { TrialRequestInput, TrialStatusUpdateInput, TrialEnrolmentInput } from '@sports-ghuru/shared';
+
+export class TrialsService {
+  async createTrialRequest(userId: string | undefined, input: TrialRequestInput) {
+    // Validate academy is approved and has free trial
+    const academy = await prisma.academy.findUnique({
+      where: { id: input.academyId },
+      select: { id: true, name: true, verificationStatus: true, hasFreeTrial: true },
+    });
+
+    if (!academy) {
+      const error: any = new Error('Academy not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    if (academy.verificationStatus !== 'APPROVED') {
+      const error: any = new Error('This academy is not currently accepting public bookings');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    // Check duplicate recent request
+    const existing = await prisma.trialRequest.findFirst({
+      where: {
+        academyId: input.academyId,
+        guardianPhone: input.guardianPhone,
+        sport: input.sport,
+        status: { in: ['PENDING', 'CONTACTED', 'CONFIRMED'] },
+      },
+    });
+
+    if (existing) {
+      const error: any = new Error('You already have an active trial request for this sport with this academy');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    const trial = await prisma.trialRequest.create({
+      data: {
+        academyId: input.academyId,
+        userId: userId || null,
+        guardianName: input.guardianName,
+        guardianPhone: input.guardianPhone,
+        guardianEmail: input.guardianEmail,
+        participantName: input.participantName,
+        participantAge: input.participantAge,
+        sport: input.sport,
+        preferredDate: input.preferredDate,
+        preferredTimeSlot: input.preferredTimeSlot,
+        message: input.message,
+        status: 'PENDING',
+      },
+    });
+
+    await prisma.trialAudit.create({
+      data: {
+        trialRequestId: trial.id,
+        fromStatus: 'NONE',
+        toStatus: 'PENDING',
+        changedByUserId: userId || null,
+        notes: 'Initial trial request submitted by guardian',
+      },
+    });
+
+    return trial;
+  }
+
+  async getAcademyTrials(academyId: string, filters: { status?: string; sport?: string; search?: string }) {
+    const where: any = { academyId };
+
+    if (filters.status && filters.status !== 'ALL') {
+      where.status = filters.status;
+    }
+
+    if (filters.sport) {
+      where.sport = filters.sport;
+    }
+
+    if (filters.search) {
+      where.OR = [
+        { guardianName: { contains: filters.search } },
+        { participantName: { contains: filters.search } },
+        { guardianPhone: { contains: filters.search } },
+      ];
+    }
+
+    const trials = await prisma.trialRequest.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        audits: {
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    return trials;
+  }
+
+  async getUserTrials(userId: string) {
+    const trials = await prisma.trialRequest.findMany({
+      where: { userId },
+      include: {
+        academy: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            logoUrl: true,
+            primaryPhone: true,
+            locations: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return trials;
+  }
+
+  async updateTrialStatus(trialId: string, updatedByUserId: string, input: TrialStatusUpdateInput) {
+    const trial = await prisma.trialRequest.findUnique({
+      where: { id: trialId },
+    });
+
+    if (!trial) {
+      const error: any = new Error('Trial request not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const updated = await prisma.trialRequest.update({
+      where: { id: trialId },
+      data: {
+        status: input.status,
+        confirmedDate: input.confirmedDate || trial.confirmedDate,
+        confirmedTimeSlot: input.confirmedTimeSlot || trial.confirmedTimeSlot,
+        internalNotes: input.notes ? `${trial.internalNotes ? trial.internalNotes + '\n' : ''}${input.notes}` : trial.internalNotes,
+        cancellationReason: input.cancellationReason || trial.cancellationReason,
+      },
+    });
+
+    await prisma.trialAudit.create({
+      data: {
+        trialRequestId: trial.id,
+        fromStatus: trial.status,
+        toStatus: input.status,
+        changedByUserId: updatedByUserId,
+        notes: input.notes || `Status changed to ${input.status}`,
+      },
+    });
+
+    return updated;
+  }
+
+  async recordEnrolment(trialId: string, updatedByUserId: string, input: TrialEnrolmentInput) {
+    const trial = await prisma.trialRequest.findUnique({
+      where: { id: trialId },
+    });
+
+    if (!trial) {
+      const error: any = new Error('Trial request not found');
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const updated = await prisma.trialRequest.update({
+      where: { id: trialId },
+      data: {
+        status: input.enrolmentOutcome,
+        enrolmentOutcome: input.enrolmentOutcome,
+        enrolledBatch: input.enrolledBatch,
+        enrolledDate: input.enrolledDate || new Date().toISOString(),
+        internalNotes: input.feedbackNotes
+          ? `${trial.internalNotes ? trial.internalNotes + '\n' : ''}Enrolment update: ${input.feedbackNotes}`
+          : trial.internalNotes,
+      },
+    });
+
+    await prisma.trialAudit.create({
+      data: {
+        trialRequestId: trial.id,
+        fromStatus: trial.status,
+        toStatus: input.enrolmentOutcome,
+        changedByUserId: updatedByUserId,
+        notes: `Recorded enrolment outcome: ${input.enrolmentOutcome}. Batch: ${input.enrolledBatch || 'General'}`,
+      },
+    });
+
+    return updated;
+  }
+
+  async getAcademyStats(academyId: string) {
+    const [total, pending, confirmed, completed, enrolled] = await Promise.all([
+      prisma.trialRequest.count({ where: { academyId } }),
+      prisma.trialRequest.count({ where: { academyId, status: 'PENDING' } }),
+      prisma.trialRequest.count({ where: { academyId, status: 'CONFIRMED' } }),
+      prisma.trialRequest.count({ where: { academyId, status: { in: ['COMPLETED', 'ENROLLED', 'NOT_ENROLLED'] } } }),
+      prisma.trialRequest.count({ where: { academyId, status: 'ENROLLED' } }),
+    ]);
+
+    const conversionRate = completed > 0 ? Math.round((enrolled / completed) * 100) : 0;
+
+    return {
+      total,
+      pending,
+      confirmed,
+      completed,
+      enrolled,
+      conversionRate,
+    };
+  }
+}

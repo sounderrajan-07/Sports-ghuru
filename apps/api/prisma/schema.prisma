@@ -1,0 +1,283 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  phone        String   @unique
+  role         String   @default("PARENT") // SUPER_ADMIN, SPORTS_ADMIN, ACADEMY_OWNER, ACADEMY_STAFF, COACH, TOURNAMENT_ORGANISER, PARENT, ATHLETE
+  status       String   @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  academies       Academy[]
+  coachProfiles   CoachProfile[]
+  trialRequests   TrialRequest[]
+  tournamentRegs  TournamentRegistration[]
+  auditLogs       AuditLog[]
+}
+
+model Academy {
+  id                 String   @id @default(uuid())
+  ownerId            String
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name               String
+  slug               String   @unique
+  tagline            String?
+  description        String
+  logoUrl            String?
+  coverImageUrl      String?
+  primaryPhone       String
+  primaryEmail       String
+  website            String?
+  sportsJson         String   // JSON stringified array of sports
+  ageGroupsJson      String   // JSON stringified array of age groups
+  facilitiesJson     String   // JSON stringified array of facilities
+  monthlyFeeMin      Int?
+  monthlyFeeMax      Int?
+  hasFreeTrial       Boolean  @default(true)
+  verificationStatus String   @default("DRAFT") // DRAFT, SUBMITTED, UNDER_REVIEW, CHANGES_REQUIRED, APPROVED, REJECTED, SUSPENDED
+  rejectionReason    String?
+  verifiedAt         DateTime?
+  isFeatured         Boolean  @default(false)
+  rating             Float    @default(4.8)
+  reviewCount        Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  locations          AcademyLocation[]
+  coaches            AcademyCoach[]
+  trialRequests      TrialRequest[]
+  subscriptions      AcademySubscription[]
+  payments           PaymentTransaction[]
+}
+
+model AcademyLocation {
+  id           String  @id @default(uuid())
+  academyId    String
+  academy      Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  branchName   String
+  addressLine1 String
+  locality     String
+  city         String  @default("Chennai")
+  pinCode      String
+  latitude     Float?
+  longitude    Float?
+}
+
+model AcademyCoach {
+  id              String  @id @default(uuid())
+  academyId       String
+  academy         Academy @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  name            String
+  sport           String
+  qualification   String
+  experienceYears Int     @default(1)
+  photoUrl        String?
+}
+
+model TrialRequest {
+  id                 String    @id @default(uuid())
+  academyId          String
+  academy            Academy   @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  userId             String?
+  user               User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guardianName       String
+  guardianPhone      String
+  guardianEmail      String
+  participantName    String
+  participantAge     Int
+  sport              String
+  preferredDate      String
+  preferredTimeSlot  String
+  status             String    @default("PENDING") // PENDING, CONTACTED, CONFIRMED, RESCHEDULED, COMPLETED, CANCELLED, NO_SHOW, ENROLLED, NOT_ENROLLED
+  message            String?
+  internalNotes      String?
+  confirmedDate      String?
+  confirmedTimeSlot  String?
+  cancellationReason String?
+  enrolmentOutcome   String?   // ENROLLED, NOT_ENROLLED
+  enrolledBatch      String?
+  enrolledDate       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  audits             TrialAudit[]
+}
+
+model TrialAudit {
+  id              String       @id @default(uuid())
+  trialRequestId  String
+  trialRequest    TrialRequest @relation(fields: [trialRequestId], references: [id], onDelete: Cascade)
+  fromStatus      String
+  toStatus        String
+  changedByUserId String?
+  notes           String?
+  createdAt       DateTime     @default(now())
+}
+
+model SubscriptionPlan {
+  id                 String   @id @default(uuid())
+  tier               String   @unique // BASIC, GROWTH, PREMIUM
+  name               String
+  priceInr           Int
+  billingInterval    String   @default("MONTHLY")
+  description        String
+  featuresJson       String   // JSON stringified array of features
+  maxLocations       Int      @default(1)
+  maxCoaches         Int      @default(3)
+  hasPriorityListing Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  subscriptions      AcademySubscription[]
+}
+
+model AcademySubscription {
+  id          String           @id @default(uuid())
+  academyId   String
+  academy     Academy          @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  planId      String
+  plan        SubscriptionPlan @relation(fields: [planId], references: [id])
+  status      String           @default("ACTIVE") // ACTIVE, EXPIRED, CANCELLED, PENDING
+  startDate   DateTime         @default(now())
+  endDate     DateTime
+  autoRenew   Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  payments    PaymentTransaction[]
+}
+
+model PaymentTransaction {
+  id                 String               @id @default(uuid())
+  academyId          String
+  academy            Academy              @relation(fields: [academyId], references: [id], onDelete: Cascade)
+  subscriptionId     String?
+  subscription       AcademySubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  razorpayOrderId    String               @unique
+  razorpayPaymentId  String?              @unique
+  amountInr          Int
+  status             String               @default("SUCCESS") // CREATED, SUCCESS, FAILED, REFUNDED
+  paymentMethod      String               @default("UPI")
+  createdAt          DateTime             @default(now())
+}
+
+model CoachProfile {
+  id                 String   @id @default(uuid())
+  userId             String?
+  user               User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName           String
+  sport              String
+  specialisation     String
+  experienceYears    Int      @default(3)
+  qualificationsJson String   // JSON stringified array
+  city               String   @default("Chennai")
+  locality           String
+  contactPhone       String
+  contactEmail       String
+  bio                String
+  hourlyRateInr      Int      @default(500)
+  isVerified         Boolean  @default(true)
+  rating             Float    @default(4.9)
+  photoUrl           String?
+  createdAt          DateTime @default(now())
+}
+
+model SportsFacility {
+  id            String   @id @default(uuid())
+  name          String
+  facilityType  String   // Turf, Badminton Court, Cricket Nets, Complex
+  sport         String
+  addressLine1  String
+  locality      String
+  city          String   @default("Chennai")
+  pinCode       String
+  isIndoor      Boolean  @default(false)
+  amenitiesJson String   // JSON stringified array
+  hourlyRateInr Int      @default(800)
+  contactPhone  String
+  contactEmail  String
+  imageUrl      String?
+  rating        Float    @default(4.7)
+  isVerified    Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model Camp {
+  id              String   @id @default(uuid())
+  title           String
+  sport           String
+  organizerName   String
+  location        String
+  city            String   @default("Chennai")
+  startDate       String
+  endDate         String
+  ageGroup        String
+  feeInr          Int
+  capacity        Int      @default(30)
+  registeredCount Int      @default(0)
+  description     String
+  imageUrl        String?
+  status          String   @default("OPEN")
+  createdAt       DateTime @default(now())
+}
+
+model Tournament {
+  id                   String   @id @default(uuid())
+  title                String
+  slug                 String   @unique
+  sport                String
+  organizerId          String?
+  organizerName        String
+  description          String?
+  venue                String
+  city                 String   @default("Chennai")
+  startDate            String
+  endDate              String
+  registrationDeadline String
+  entryFeeInr          Int      @default(0)
+  categoriesJson       String   // JSON stringified array (e.g. ["Under-14", "Under-16"])
+  maxParticipants      Int      @default(32)
+  registeredCount      Int      @default(0)
+  rules                String?
+  status               String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
+  createdAt            DateTime @default(now())
+
+  registrations        TournamentRegistration[]
+}
+
+model TournamentRegistration {
+  id                   String     @id @default(uuid())
+  tournamentId         String
+  tournament           Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId               String?
+  user                 User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  teamOrParticipantName String
+  category             String
+  contactPhone         String
+  contactEmail         String
+  paymentStatus        String     @default("PAID")
+  status               String     @default("CONFIRMED")
+  createdAt            DateTime   @default(now())
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String
+  resourceType String
+  resourceId   String?
+  detailsJson  String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+}

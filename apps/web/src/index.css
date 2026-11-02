@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+  }
+}
+
+.sports-gradient {
+  background: linear-gradient(135deg, #0A1128 0%, #001F54 50%, #034078 100%);
+}
+
+.electric-glow {
+  box-shadow: 0 0 25px rgba(37, 99, 235, 0.25);
+}
+
+.emerald-glow {
+  box-shadow: 0 0 25px rgba(16, 185, 129, 0.25);
+}

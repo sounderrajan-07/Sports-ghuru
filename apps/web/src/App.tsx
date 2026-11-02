@@ -1,0 +1,50 @@
+import React from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext.js';
+import { Navbar } from './components/common/Navbar.js';
+import { Footer } from './components/common/Footer.js';
+
+// Pages
+import { HomePage } from './features/home/HomePage.js';
+import { AcademiesSearchPage } from './features/academies/AcademiesSearchPage.js';
+import { AcademyDetailPage } from './features/academies/AcademyDetailPage.js';
+import { CoachesPage } from './features/coaches/CoachesPage.js';
+import { FacilitiesPage } from './features/facilities/FacilitiesPage.js';
+import { CampsPage } from './features/camps/CampsPage.js';
+import { TournamentsPage } from './features/tournaments/TournamentsPage.js';
+import { TournamentDetailPage } from './features/tournaments/TournamentDetailPage.js';
+import { AcademyRegistrationWizard } from './features/academy-portal/AcademyRegistrationWizard.js';
+import { AcademyPortal } from './features/academy-portal/AcademyPortal.js';
+import { AdminPortal } from './features/admin/AdminPortal.js';
+import { LoginPage } from './features/auth/LoginPage.js';
+import { RegisterPage } from './features/auth/RegisterPage.js';
+
+export const App: React.FC = () => {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <div className="flex flex-col min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-slate-950">
+          <Navbar />
+          <main className="flex-1">
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/academies" element={<AcademiesSearchPage />} />
+              <Route path="/academies/:slug" element={<AcademyDetailPage />} />
+              <Route path="/coaches" element={<CoachesPage />} />
+              <Route path="/facilities" element={<FacilitiesPage />} />
+              <Route path="/camps" element={<CampsPage />} />
+              <Route path="/tournaments" element={<TournamentsPage />} />
+              <Route path="/tournaments/:slug" element={<TournamentDetailPage />} />
+              <Route path="/list-your-academy" element={<AcademyRegistrationWizard />} />
+              <Route path="/academy-portal" element={<AcademyPortal />} />
+              <Route path="/admin" element={<AdminPortal />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Routes>
+          </main>
+          <Footer />
+        </div>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+};

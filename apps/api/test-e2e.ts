@@ -1,0 +1,260 @@
+import { createApp } from './src/app.js';
+import http from 'http';
+
+async function runE2ETests() {
+  console.log('🧪 Starting Sports Ghuru End-to-End Integration Verification Suite...\n');
+
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(5099, resolve));
+  const baseUrl = 'http://localhost:5099/api/v1';
+
+  let testsPassed = 0;
+  let testsFailed = 0;
+
+  async function testStep(name: string, fn: () => Promise<void>) {
+    try {
+      process.stdout.write(`  ▶ Running: ${name}... `);
+      await fn();
+      console.log('✅ PASSED');
+      testsPassed++;
+    } catch (err: any) {
+      console.log('❌ FAILED');
+      console.error(`    Error: ${err.message}`);
+      testsFailed++;
+    }
+  }
+
+  try {
+    // 1. Healthcheck
+    await testStep('API Server Healthcheck (GET /health)', async () => {
+      const res = await fetch(`${baseUrl}/health`);
+      const data: any = await res.json();
+      if (res.status !== 200 || data.status !== 'UP') {
+        throw new Error(`Healthcheck failed: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 2. Public Academy Discovery
+    let testAcademySlug = '';
+    let testAcademyId = '';
+    await testStep('Public Academy Directory & Filters (GET /academies)', async () => {
+      const res = await fetch(`${baseUrl}/academies?sport=Cricket&locality=Anna+Nagar`);
+      const data: any = await res.json();
+      if (!data.success || !Array.isArray(data.data) || data.data.length === 0) {
+        throw new Error(`Failed to retrieve cricket academies in Anna Nagar: ${JSON.stringify(data)}`);
+      }
+      testAcademySlug = data.data[0].slug;
+      testAcademyId = data.data[0].id;
+    });
+
+    await testStep('Public Academy Detail by Slug (GET /academies/:slug)', async () => {
+      const res = await fetch(`${baseUrl}/academies/${testAcademySlug}`);
+      const data: any = await res.json();
+      if (!data.success || !data.data || data.data.id !== testAcademyId) {
+        throw new Error(`Failed to retrieve academy detail: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 3. Authentication: Login Super Admin
+    let adminToken = '';
+    await testStep('Admin Authentication (POST /auth/login)', async () => {
+      const res = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@sportsghuru.in', password: 'Admin@123' }),
+      });
+      const data: any = await res.json();
+      if (!data.success || !data.data?.token) {
+        throw new Error(`Admin login failed: ${JSON.stringify(data)}`);
+      }
+      adminToken = data.data.token;
+    });
+
+    // 4. Authentication: Login Academy Owner
+    let ownerToken = '';
+    let ownerAcademyId = '';
+    await testStep('Academy Owner Authentication (POST /auth/login)', async () => {
+      const res = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@chennaicricket.com', password: 'Password@123' }),
+      });
+      const data: any = await res.json();
+      if (!data.success || !data.data?.token) {
+        throw new Error(`Owner login failed: ${JSON.stringify(data)}`);
+      }
+      ownerToken = data.data.token;
+      ownerAcademyId = data.data.user.academyId;
+    });
+
+    // 5. Free Trial Booking Workflow
+    let createdTrialId = '';
+    await testStep('Customer Free Trial Request (POST /trials/request)', async () => {
+      const res = await fetch(`${baseUrl}/trials/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          academyId: testAcademyId,
+          sport: 'Cricket',
+          guardianName: 'Muthuvel Karunanidhi',
+          guardianPhone: '9840999888',
+          guardianEmail: 'muthu@gmail.com',
+          participantName: 'Iniyan Muthu',
+          participantAge: 11,
+          preferredDate: '2026-11-20',
+          preferredTimeSlot: '06:30 AM - 08:00 AM (Morning)',
+          message: 'Interested in batting masterclasses',
+          guardianConsent: true,
+        }),
+      });
+      const data: any = await res.json();
+      if (!data.success || !data.data?.id) {
+        throw new Error(`Trial request creation failed: ${JSON.stringify(data)}`);
+      }
+      createdTrialId = data.data.id;
+    });
+
+    // 6. Academy Owner Status Update
+    await testStep('Academy Trial Lifecycle: Confirm Slot (PATCH /trials/:id/status)', async () => {
+      const res = await fetch(`${baseUrl}/trials/${createdTrialId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          status: 'CONFIRMED',
+          notes: 'Slot confirmed for Tuesday morning net practice',
+        }),
+      });
+      const data: any = await res.json();
+      if (!data.success || data.data?.status !== 'CONFIRMED') {
+        throw new Error(`Trial confirmation failed: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 7. Enrolment Conversion Outcome
+    await testStep('Academy Student Admission: Enrol Outcome (POST /trials/:id/enrol)', async () => {
+      const res = await fetch(`${baseUrl}/trials/${createdTrialId}/enrol`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          enrolmentOutcome: 'ENROLLED',
+          enrolledBatch: 'Junior Under-12 Elite Batch',
+          feedbackNotes: 'Paid admission fee for quarterly season',
+        }),
+      });
+      const data: any = await res.json();
+      if (!data.success || data.data?.status !== 'ENROLLED') {
+        throw new Error(`Enrolment logging failed: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 8. Subscription Checkout & Verification
+    await testStep('Subscription Checkout Order & Test Verification (POST /subscriptions)', async () => {
+      const orderRes = await fetch(`${baseUrl}/subscriptions/checkout`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          tier: 'GROWTH',
+          academyId: ownerAcademyId,
+        }),
+      });
+      const orderData: any = await orderRes.json();
+      if (!orderData.success || !orderData.data?.orderId) {
+        throw new Error(`Subscription checkout creation failed: ${JSON.stringify(orderData)}`);
+      }
+
+      const verifyRes = await fetch(`${baseUrl}/subscriptions/verify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          academyId: ownerAcademyId,
+          razorpayOrderId: orderData.data.orderId,
+          razorpayPaymentId: 'pay_test_suite_verified_001',
+          tier: 'GROWTH',
+        }),
+      });
+      const verifyData: any = await verifyRes.json();
+      if (!verifyData.success || !verifyData.data?.subscription) {
+        throw new Error(`Subscription activation failed: ${JSON.stringify(verifyData)}`);
+      }
+    });
+
+    // 9. Admin Verification Queue
+    let pendingAcademyId = '';
+    await testStep('Admin Verification Queue Inspection (GET /admin/academies/pending)', async () => {
+      const res = await fetch(`${baseUrl}/admin/academies/pending`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data: any = await res.json();
+      if (!data.success || !Array.isArray(data.data) || data.data.length === 0) {
+        throw new Error(`No pending academies found in admin queue: ${JSON.stringify(data)}`);
+      }
+      pendingAcademyId = data.data[0].id;
+    });
+
+    await testStep('Admin Approve Academy Listing (POST /admin/academies/:id/verify)', async () => {
+      const res = await fetch(`${baseUrl}/admin/academies/${pendingAcademyId}/verify`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const data: any = await res.json();
+      if (!data.success || data.data?.verificationStatus !== 'APPROVED') {
+        throw new Error(`Admin verification failed: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 10. Tournaments Directory & Registration
+    await testStep('Tournaments Directory & Entry Registration (GET & POST /tournaments)', async () => {
+      const listRes = await fetch(`${baseUrl}/tournaments`);
+      const listData: any = await listRes.json();
+      if (!listData.success || listData.data.length === 0) {
+        throw new Error(`Tournaments listing failed: ${JSON.stringify(listData)}`);
+      }
+
+      const tournament = listData.data[0];
+      const regRes = await fetch(`${baseUrl}/tournaments/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tournamentId: tournament.id,
+          teamOrParticipantName: 'Chennai Thunderbolts U-14',
+          category: tournament.categories[0] || 'Under-14',
+          contactPhone: '9840112299',
+          contactEmail: 'thunderbolts@chennai.org',
+        }),
+      });
+      const regData: any = await regRes.json();
+      if (!regData.success) {
+        throw new Error(`Tournament registration failed: ${JSON.stringify(regData)}`);
+      }
+    });
+
+  } finally {
+    server.close();
+  }
+
+  console.log('\n======================================================');
+  console.log(`🏁 Integration Tests Completed: ${testsPassed} Passed, ${testsFailed} Failed.`);
+  console.log('======================================================\n');
+
+  if (testsFailed > 0) {
+    process.exit(1);
+  }
+}
+
+runE2ETests().catch((e) => {
+  console.error('Fatal test error:', e);
+  process.exit(1);
+});

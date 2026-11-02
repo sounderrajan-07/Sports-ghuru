@@ -1,0 +1,1981 @@
+Sports Ghuru – Detailed Implementation Plan for Google Antigravity
+The best way to build Sports Ghuru in Antigravity is to treat it as a complete, phased web application project, not ask the AI agent to generate the entire website in one prompt.
+We should build it around the main business workflow:
+Academy registration → Admin verification → Public academy discovery → Trial request → Academy response → Trial attendance → Enrolment tracking → Subscription and revenue reporting.
+This will give you a working Sports Ghuru product rather than just an attractive frontend with non-functional buttons.
+The implementation plan below follows the Sports Ghuru business requirements already discussed. I will separate the original product scope from additional technical recommendations where necessary.
+1. Final product we are going to build
+SPORTS GHURU
+Discover Your Game. Build Your Future.
+Sports discovery, academy management and tournament platform
+Goalz: Responsive Modern Website Template by fourtwelve — Framer Marketplace
+AcademyOS — AI-powered Football Academy Operating System
+The 6 Best Tournament Registration Software Picks for 2025 | Jersey Watch
+16
+Public website
+Parents, athletes and visitors
+Academy portal
+Academy owners and staff
+Admin portal
+Sports Ghuru management
+Organiser portal
+Tournament and camp organisers
+The four application areas
+Application
+Main purpose
+Public Sports Ghuru
+Search academies, coaches, grounds, camps and tournaments
+Academy dashboard
+Manage profiles, trial enquiries, students and subscriptions
+Admin dashboard
+Verify academies, manage users, listings, plans and reports
+Organiser dashboard
+Create tournaments and manage registrations
+Important: These should initially be parts of one integrated application, sharing authentication, backend services and database infrastructure. They do not need four independently deployed applications.
+2. Recommended technology stack
+For this project, I recommend the following stack. It is a technical implementation choice, not a claim that every technology is mandated by the original business document.
+Layer
+Technology
+Development environment
+Google Antigravity
+Frontend
+React + Vite
+Language
+TypeScript
+Styling
+Tailwind CSS
+UI components
+shadcn/ui or a consistent custom component system
+Icons
+Lucide React
+Routing
+React Router
+Forms
+React Hook Form + Zod
+Backend
+Node.js + Express
+Language
+TypeScript
+Database
+PostgreSQL
+ORM
+Prisma
+Authentication
+Secure cookie-based sessions
+Payments
+Razorpay
+Image storage
+Cloudinary
+Notifications
+Email integration; WhatsApp integration later
+Charts
+Recharts
+Deployment
+Vercel for frontend and suitable Node hosting for backend
+Version control
+Git + GitHub
+Why I recommend PostgreSQL
+Sports Ghuru has connected records such as:
+Users and academy ownership.
+Academies and coaches.
+Trial requests and attendance.
+Subscriptions and invoices.
+Payments and refunds.
+Tournaments and registrations.
+A relational database is a good fit for these relationships and financial workflows. PostgreSQL also provides transaction support and structured reporting.
+Recommended architecture
+React + Vite frontend
+Public website · Academy dashboard · Admin dashboard · Organiser dashboard
+REST API requests
+Express + TypeScript backend
+Authentication · Permissions · Validation · Business logic
+PostgreSQL
+Users, academies, trials, payments and registrations
+Cloudinary
+Academy images, logos and media
+Razorpay
+Subscriptions and registration payments
+Email / notifications
+Trial and account updates
+3. Before starting: prepare the Antigravity project
+Antigravity's agent can work across the code editor, terminal and browser, and can produce implementation plans, code changes and browser verification artifacts. We should use those capabilities in controlled stages and inspect its changes rather than asking it to complete the whole project autonomously. 
+Google Antigravity Docs+1
+Step 1 — Create the project folder
+Create a new folder on your computer:
+D:\Projects\Sports-Ghuru
+Open Google Antigravity and create a project using this folder. Antigravity's project setup lets you associate a local folder or Git repository with the agent's workspace. 
+Google Antigravity Docs+1
+Step 2 — Initialise Git
+Ask Antigravity to initialise Git and create the first commit after the basic project structure is ready.
+Do not allow the agent to:
+Delete or overwrite unrelated folders.
+Push to a remote repository without your approval.
+Deploy to production without your approval.
+Add real API keys or passwords to source files.
+Run destructive database commands without explaining them first.
+Step 3 — Establish project rules
+Create a workspace rule in Antigravity's Customizations area, or add the equivalent project instructions file supported by your installed version.
+Use the following instructions:
+# Sports Ghuru - Development Rules
+You are the senior software architect and full-stack developer
+for the Sports Ghuru platform.
+PROJECT GOAL
+Build a production-oriented sports discovery and academy
+management platform for the Indian market, starting with Chennai.
+TECH STACK
+- React + Vite + TypeScript
+- Tailwind CSS
+- React Router
+- Node.js + Express + TypeScript
+- PostgreSQL
+- Prisma ORM
+- Zod validation
+- Secure cookie-based authentication
+- Razorpay payment integration
+- Cloudinary media storage
+ARCHITECTURE
+- Use a modular monolith.
+- Keep frontend and backend separated.
+- Keep business logic out of React components.
+- Use reusable UI components.
+- Use a service/controller/repository pattern where appropriate.
+- Use shared types and validation contracts where practical.
+- Keep sports-specific modules separate from shared services.
+DEVELOPMENT RULES
+1. Never generate the entire project in one step.
+2. Inspect the existing code before modifying it.
+3. Prepare a plan before implementing a major feature.
+4. Implement one module at a time.
+5. Do not create fake working functionality.
+6. Do not hardcode API keys, credentials or secrets.
+7. Use environment variables.
+8. Validate all backend input.
+9. Enforce permissions on the server.
+10. Use database migrations.
+11. Write tests for important business logic.
+12. Run lint, type-check and build after each major phase.
+13. Fix errors before moving to the next phase.
+14. Do not remove working features to fix unrelated bugs.
+15. Do not deploy or push code without approval.
+DESIGN RULES
+- Premium, modern sports-tech design.
+- Mobile-first responsive layouts.
+- Consistent spacing, typography and colours.
+- Avoid generic dashboard templates.
+- Use accessible forms and clear validation.
+- Include loading, empty, success and error states.
+- Avoid unnecessary animations.
+- Use realistic, clearly labelled demo data.
+SECURITY
+- Role-based access control.
+- Secure password hashing.
+- Secure cookie settings.
+- Ownership checks on every business resource.
+- Rate limiting on sensitive endpoints.
+- Validate uploaded files.
+- Verify payment webhooks on the backend.
+- Protect children's personal information.
+- Do not expose minor athlete profiles or contact details publicly.
+VERIFICATION
+For every completed module:
+- Run relevant tests.
+- Run TypeScript checks.
+- Run production builds.
+- Test the UI in the browser.
+- Report changed files.
+- Report tests passed and failed.
+- List known limitations.
+- Do not claim success without verification.
+This rule set gives the agent consistent project guidance. Antigravity supports workspace-level customisations and agent instructions; its documentation also describes the use of project rules and reusable agent skills. 
+Google Antigravity Docs+1
+4. Complete project folder structure
+Ask Antigravity to create a monorepo structure so the frontend, backend and shared contracts can be managed together.
+sports-ghuru/
+│
+├── apps/
+│   ├── web/
+│   │   ├── public/
+│   │   └── src/
+│   │       ├── assets/
+│   │       ├── components/
+│   │       │   ├── common/
+│   │       │   ├── layout/
+│   │       │   ├── forms/
+│   │       │   └── ui/
+│   │       ├── features/
+│   │       │   ├── auth/
+│   │       │   ├── academies/
+│   │       │   ├── coaches/
+│   │       │   ├── facilities/
+│   │       │   ├── trials/
+│   │       │   ├── camps/
+│   │       │   ├── tournaments/
+│   │       │   ├── athletes/
+│   │       │   ├── subscriptions/
+│   │       │   └── admin/
+│   │       ├── hooks/
+│   │       ├── lib/
+│   │       ├── routes/
+│   │       ├── services/
+│   │       ├── types/
+│   │       └── main.tsx
+│   │
+│   └── api/
+│       └── src/
+│           ├── config/
+│           ├── middleware/
+│           ├── modules/
+│           │   ├── auth/
+│           │   ├── users/
+│           │   ├── businesses/
+│           │   ├── academies/
+│           │   ├── coaches/
+│           │   ├── facilities/
+│           │   ├── trials/
+│           │   ├── camps/
+│           │   ├── tournaments/
+│           │   ├── athletes/
+│           │   ├── subscriptions/
+│           │   ├── payments/
+│           │   ├── notifications/
+│           │   ├── leads/
+│           │   └── admin/
+│           ├── utils/
+│           ├── app.ts
+│           └── server.ts
+│
+├── packages/
+│   └── shared/
+│       ├── schemas/
+│       ├── types/
+│       └── constants/
+│
+├── prisma/
+│   ├── schema.prisma
+│   ├── migrations/
+│   └── seed.ts
+│
+├── docs/
+│   ├── requirements.md
+│   ├── architecture.md
+│   ├── database-design.md
+│   ├── api-documentation.md
+│   ├── permissions.md
+│   └── implementation-roadmap.md
+│
+├── .env.example
+├── .gitignore
+├── package.json
+└── README.md
+This is a proposed structure. Antigravity should adjust it if a dependency or tooling constraint makes a different structure more appropriate, but it should explain the reason before changing the architecture.
+5. Development phases and milestones
+Implementation roadmap
+Phase 1 – Requirements and architecture
+Foundation
+SRS, user journeys, database design, API contracts and wireframes.
+Phase 2 – Project setup and design system
+React, Express, PostgreSQL, Prisma, shared components and responsive layouts.
+Phase 3 – Authentication and roles
+Registration, login, sessions, permissions and account management.
+Phase 4 – Academy onboarding
+Academy registration, profile management, admin verification and publication.
+Phase 5 – Public academy discovery
+Homepage, sport categories, search, filters and academy detail pages.
+Phase 6 – Trial booking system
+Request submission, academy response, status tracking and notifications.
+Phase 7 – Academy dashboard
+Enquiries, schedules, basic enrolment outcomes and reports.
+Phase 8 – Subscriptions and payments
+Configurable plans, payment integration, invoices and renewals.
+Phase 9 – Additional marketplace modules
+Coaches, facilities, camps and tournaments.
+Phase 10 – Admin, safety and analytics
+Moderation, reporting, audit logs, privacy and security checks.
+Phase 11 – QA and launch
+End-to-end testing, responsive verification, deployment and pilot.
+Phase 12 – Advanced features
+Athlete profiles, AI discovery, merchandise and partnerships.
+I recommend completing and reviewing each phase before asking Antigravity to move to the next. The roadmap is a sequence of development milestones, not a promise of a fixed delivery date.
+6. Phase 1 – Requirements and architecture
+Do this first
+Do not start by asking Antigravity to create the homepage. First, make it understand the entire product.
+Paste this prompt into the Antigravity agent:
+Act as the Principal Software Architect for Sports Ghuru.
+I want to build a complete Sports Ghuru platform based on the
+following business concept.
+Sports Ghuru is an India-focused sports discovery and academy
+management marketplace, initially targeting Chennai.
+The platform must connect:
+- Parents and athletes
+- Sports academies
+- Independent coaches
+- Sports ground and facility owners
+- Sports camp organisers
+- Tournament organisers
+- Sports brands
+CORE MODULES:
+1. Sports Academy Directory
+2. Coach Directory
+3. Sports Ground and Facility Finder
+4. Location-Based Search
+5. Academy Profile Management
+6. Free Trial Request and Booking
+7. Sports Camps
+8. Tournament Listings and Registration
+9. Athlete Profiles with privacy controls
+10. Academy Management Dashboard
+11. Subscription and Payment Management
+12. Admin Management
+13. Sports Content Management
+14. Reports and Analytics
+15. Future AI-Powered Discovery
+MAIN BUSINESS WORKFLOW:
+Academy Registration
+-> Admin Verification
+-> Academy Publication
+-> Customer Discovery
+-> Trial Request
+-> Academy Response
+-> Trial Attendance
+-> Enrolment Outcome
+-> Reporting
+TECHNICAL STACK:
+React, Vite, TypeScript, Tailwind CSS,
+Node.js, Express, PostgreSQL, Prisma ORM.
+YOUR TASK:
+Do not write application code yet.
+First create:
+1. Complete Software Requirements Specification.
+2. Functional requirements for every module.
+3. Non-functional requirements.
+4. User roles and permissions.
+5. Customer journey diagrams.
+6. Academy owner journey.
+7. Admin journey.
+8. Tournament organiser journey.
+9. Database entity relationship diagram.
+10. API architecture.
+11. Frontend page list.
+12. Backend module list.
+13. Security and privacy requirements.
+14. Child-safety requirements.
+15. Development roadmap.
+16. Testing strategy.
+Clearly distinguish:
+- MVP features
+- Release 2 features
+- Release 3 features
+Identify missing business decisions and assumptions.
+Do not silently invent business policies.
+Save all documentation inside the docs folder.
+After completing the documents, present the architecture
+and wait for my approval before generating application code.
+Expected output: A documentation folder that explains what we are building, how the modules connect and what must be developed first.
+Review this output before moving on. If the agent has missed any of the main business workflows, correct the documentation now rather than fixing it after development.
+7. Phase 2 – Project setup and design system
+Once the architecture is approved, ask Antigravity to create the project.
+Implement Phase 2 of Sports Ghuru.
+Read and follow all approved documents in the docs folder.
+Set up the project using:
+Frontend:
+- React
+- Vite
+- TypeScript
+- Tailwind CSS
+- React Router
+- Lucide React
+- React Hook Form
+- Zod
+- Recharts
+Backend:
+- Node.js
+- Express
+- TypeScript
+- PostgreSQL
+- Prisma ORM
+- Zod
+Create a monorepo with:
+- apps/web
+- apps/api
+- packages/shared
+- docs
+Requirements:
+1. Configure frontend and backend development scripts.
+2. Configure TypeScript.
+3. Configure ESLint and formatting.
+4. Configure environment variables.
+5. Configure PostgreSQL and Prisma.
+6. Create a health-check API.
+7. Configure frontend API communication.
+8. Configure CORS and backend error handling.
+9. Create reusable frontend components.
+10. Create the initial responsive layout.
+11. Add a README with setup instructions.
+12. Add an .env.example without actual secrets.
+DESIGN DIRECTION:
+Build a premium sports technology brand.
+Use:
+- Deep navy / charcoal as the primary foundation.
+- Electric blue or energetic green as an accent.
+- White and light neutral surfaces.
+- Strong typography.
+- High-quality sports photography.
+- Clean cards.
+- Subtle shadows.
+- Consistent spacing.
+- Responsive layouts.
+Do not use generic template styling.
+Create reusable:
+- Buttons
+- Inputs
+- Selects
+- Search bars
+- Cards
+- Badges
+- Tables
+- Dialogs
+- Dropdowns
+- Navigation
+- Sidebar
+- Page headers
+- Empty states
+- Loading states
+- Error states
+Create a small design system document explaining colours,
+typography, spacing, borders and component conventions.
+Run installation, type checks and builds.
+Fix all errors before finishing.
+Do not implement business modules yet.
+Design direction
+I recommend a premium sports-tech identity rather than a traditional sports club website.
+Sports Dashboard by Ideal Solution on Dribbble
+Dark premium direction
+Strong visual identity, dark navy and energetic accents.
+Coaching Software | Bounce
+Clean marketplace direction
+Easy discovery, readable profiles and clear enquiry actions.
+My recommendation is to use a combination: a strong, visually engaging homepage and clean, readable search results and dashboards.
+Public homepage design requirements
+The homepage should contain:
+Premium hero section.
+Sport and location search.
+Popular sports categories.
+Featured academies.
+Nearby sports academies.
+How Sports Ghuru works.
+Trial-session call to action.
+Upcoming tournaments.
+Sports camps.
+Academy partnership section.
+Testimonials only when genuine.
+Footer with policies and contact information.
+Do not make the homepage so animation-heavy that it becomes slow on mobile devices.
+8. Phase 3 – Authentication and role-based access
+This phase is important because all other modules depend on user identity and permissions.
+Required account types
+Account type
+Access
+Public visitor
+Browse public listings
+Parent / athlete
+Manage own enquiries and registrations
+Academy owner
+Manage authorised academy
+Academy staff
+Access assigned academy operations
+Coach
+Manage permitted coach information
+Tournament organiser
+Manage own events
+Sports admin
+Manage Sports Ghuru
+Super admin
+Platform-wide administration
+Finance staff
+Access authorised financial functions
+Screens to implement
+Public authentication
+Register.
+Login.
+Forgot password.
+Reset password.
+Email verification, if enabled.
+Account profile.
+Business authentication
+Business registration.
+Academy owner login.
+Organiser login.
+Business account details.
+Admin authentication
+Admin login.
+Protected admin routes.
+Role-based dashboard.
+Antigravity prompt
+Implement Phase 3: Authentication and Role-Based Access Control.
+Read the approved architecture and database documents.
+Implement:
+1. User registration.
+2. User login.
+3. Logout.
+4. Password hashing using a secure password-hashing
+   algorithm such as Argon2id or bcrypt.
+5. Forgot password.
+6. Password reset with expiring, single-use tokens.
+7. Secure session-based authentication.
+8. HTTP-only cookies with appropriate security settings.
+9. User account status.
+10. Role and permission management.
+11. Protected frontend routes.
+12. Protected backend endpoints.
+13. Ownership-based access control.
+14. Session expiry and invalidation.
+Roles:
+SUPER_ADMIN
+SPORTS_ADMIN
+PARENT
+ATHLETE
+ACADEMY_OWNER
+ACADEMY_STAFF
+COACH
+TOURNAMENT_ORGANISER
+FINANCE_STAFF
+CONTENT_MODERATOR
+Important:
+- Do not trust frontend role checks.
+- Enforce permissions on the backend.
+- Users must not access another academy's records.
+- Staff must only access assigned resources.
+- Use secure password reset tokens.
+- Do not expose passwords or session secrets in logs.
+- Add rate limiting to authentication endpoints.
+- Validate all request payloads.
+Create tests for:
+- Valid registration.
+- Duplicate account.
+- Invalid login.
+- Valid login.
+- Logout.
+- Expired session.
+- Unauthorised access.
+- Cross-academy data access.
+After implementation, provide a role-permission matrix
+and demonstrate the authentication flow in the browser.
+Acceptance condition: An academy owner must not be able to access another academy's dashboard or trial enquiries by changing an ID in the URL or API request.
+9. Phase 4 – Academy onboarding and verification
+This is the first major Sports Ghuru business module.
+Pourquoi Paak ? Ce qu'aucun outil ne fait pour votre club | Paak
+Racquet Sports Academy Management Software - CourtSync
+The VerifyMyContent Client Dashboard – VerifyMyContent Client Support
+12
+Academy registration form
+Create a multi-step form.
+Step
+Information
+1
+Owner account details
+2
+Academy name and business information
+3
+Sports categories
+4
+Academy address and location
+5
+Age groups and training levels
+6
+Coaches and qualifications
+7
+Facilities and training schedules
+8
+Fees and trial availability
+9
+Photographs and logo
+10
+Review and submit
+The agent should implement a save-draft feature so the academy owner does not lose information when leaving the form.
+Verification workflow
+Academy owner submits profile
+Admin reviews details
+Approved
+Publish profile
+Changes required
+Return to owner
+Admin functions
+View submitted academies.
+Filter by status.
+View submitted information.
+Review supporting information.
+Approve.
+Reject with reason.
+Request corrections.
+Suspend an existing listing.
+Review listing history.
+Antigravity prompt
+Implement Phase 4: Sports Academy Onboarding and Verification.
+Create the complete academy registration and management
+workflow.
+ACADEMY OWNER FEATURES:
+1. Start academy registration.
+2. Save registration as draft.
+3. Complete academy information.
+4. Select multiple sports.
+5. Add one or more academy locations.
+6. Add age groups.
+7. Add training schedules.
+8. Add coaches and qualifications.
+9. Add facilities.
+10. Enter fees.
+11. Set trial availability.
+12. Upload academy logo and photographs.
+13. Preview the public profile.
+14. Submit for verification.
+15. View verification status.
+16. Respond to admin correction requests.
+17. Update the profile after approval.
+ADMIN FEATURES:
+1. View submitted academies.
+2. Search and filter.
+3. Review complete profile.
+4. Approve.
+5. Reject with mandatory reason.
+6. Request corrections.
+7. Suspend and reactivate.
+8. View audit history.
+STATUSES:
+DRAFT
+SUBMITTED
+UNDER_REVIEW
+CHANGES_REQUIRED
+APPROVED
+REJECTED
+SUSPENDED
+RULES:
+- Only approved academies can be publicly visible.
+- Only authorised academy owners and assigned staff
+  can modify their academy records.
+- Important profile changes may require reapproval.
+- Store verification history.
+- Validate all fields on the backend.
+- Validate and restrict image uploads.
+- Do not show unverified badges automatically.
+Create the required database models, APIs, UI screens,
+validation, permissions and tests.
+Test the complete owner-to-admin-to-publication workflow.
+Acceptance condition: An academy should not appear in public search before its profile has been approved.
+10. Phase 5 – Public Sports Ghuru website
+This phase creates the actual customer-facing discovery experience.
+Athletic Website Page Template for Webflow
+Football Academies - Search page /w map by Piotr Kosmala on Dribbble
+MasterSite.ai | Build Pro Websites in Hours, Not Months
+12
+Public pages and routes
+Route
+Page
+/
+Homepage
+/sports
+Explore sports
+/academies
+Find academies
+/academies/:slug
+Academy details
+/coaches
+Find coaches
+/coaches/:slug
+Coach profile
+/facilities
+Sports grounds
+/camps
+Sports camps
+/tournaments
+Tournament directory
+/tournaments/:slug
+Tournament details
+/about
+About Sports Ghuru
+/contact
+Contact
+/list-your-academy
+Academy onboarding
+The coach, facility, camp and tournament pages can initially be designed with suitable empty states until their backend modules are implemented.
+Academy search requirements
+Search by:
+Sport.
+City.
+Locality.
+PIN code.
+Age group.
+Training schedule.
+Fee range.
+Trial availability.
+Additional requirements:
+Pagination.
+Sorting.
+Clear filters.
+URL-based search parameters.
+Responsive results.
+Useful no-results state.
+Only approved, published academies in results.
+Antigravity prompt
+Implement Phase 5: Public Sports Ghuru Website.
+Build a complete responsive public website connected
+to the real backend API.
+PAGES:
+1. Homepage.
+2. Explore Sports.
+3. Academy Search.
+4. Academy Detail.
+5. Coach Directory.
+6. Coach Detail.
+7. Sports Facility Directory.
+8. Sports Camps.
+9. Tournament Directory.
+10. Tournament Details.
+11. About.
+12. Contact.
+13. List Your Academy.
+ACADEMY SEARCH:
+- Sport filter.
+- City and locality filter.
+- PIN code search.
+- Age-group filter.
+- Fee-range filter.
+- Schedule filter.
+- Trial availability filter.
+- Sort by relevance.
+- Pagination.
+- Clear all filters.
+ACADEMY CARD:
+- Academy logo/image.
+- Academy name.
+- Sports.
+- Location.
+- Age groups.
+- Fee information if available.
+- Verified status only when genuinely verified.
+- Trial availability.
+- View Details.
+- Request Trial.
+ACADEMY DETAIL:
+- Profile information.
+- Image gallery.
+- Sports offered.
+- Coaches.
+- Age groups.
+- Locations.
+- Schedules.
+- Facilities.
+- Fees.
+- Trial enquiry action.
+- Contact details according to privacy settings.
+DESIGN:
+Create a premium sports-tech experience.
+Use strong typography, clean spacing, professional imagery
+and excellent responsive layouts.
+TECHNICAL:
+- Fetch actual data from backend APIs.
+- Do not hardcode fake academy results in production views.
+- Use seed data only in development.
+- Implement loading, empty and error states.
+- Use pagination.
+- Add SEO-friendly page metadata.
+- Use accessible controls.
+- Keep URLs shareable with search filters.
+Test all public routes and search filters in the browser.
+Important design instruction
+Don't accept a generic homepage generated in one attempt.
+Review the homepage and then ask Antigravity to refine individual sections:
+Hero section.
+Search interface.
+Academy cards.
+Sports category cards.
+Featured academies.
+Tournament section.
+Footer.
+This produces a much better result than repeatedly asking it to redesign the entire website.
+11. Phase 6 – Free trial request and booking system
+Most important Sports Ghuru workflow
+MasterSite.ai | Build Pro Websites in Hours, Not Months
+Software de Gestión de Citas Online - ControlInventario.com
+More Ways to Manage, Customize, and Extend Duda Bookings
+10
+Customer-side form
+Fields:
+Academy.
+Sport.
+Participant name, where appropriate.
+Parent or guardian contact, where applicable.
+Age or age group.
+Preferred date.
+Preferred time.
+Optional message.
+Consent.
+Avoid exposing a child's private contact information in public views or notifications.
+Academy-side functionality
+View incoming requests.
+Filter by status.
+View enquiry details.
+Contact the guardian through approved channels.
+Confirm a time.
+Suggest a different time.
+Cancel or close a request with a reason.
+Record attendance.
+Record enrolment outcome.
+Trial status flow
+PENDING
+   |
+   v
+CONTACTED
+   |
+   v
+CONFIRMED
+   |
+   +------> RESCHEDULED
+   |
+   v
+COMPLETED
+   |
+   +------> ENROLLED
+   |
+   +------> NOT_ENROLLED
+Other statuses should include CANCELLED and NO_SHOW.
+Antigravity prompt
+Implement Phase 6: Sports Ghuru Trial Request System.
+This is a critical business workflow.
+CUSTOMER FEATURES:
+1. Request a free trial from an approved academy.
+2. Select sport.
+3. Select participant age group.
+4. Enter guardian/customer contact information.
+5. Select preferred date and time.
+6. Enter optional message.
+7. Submit consent.
+8. Receive request confirmation.
+9. View own request status.
+10. Receive status updates.
+ACADEMY FEATURES:
+1. View incoming requests.
+2. Filter by date, sport and status.
+3. View request details.
+4. Contact the customer through approved channels.
+5. Confirm requested trial.
+6. Suggest an alternate time.
+7. Reschedule.
+8. Cancel with a reason.
+9. Record attendance.
+10. Record enrolment outcome.
+11. Add internal notes.
+12. View trial history.
+STATUSES:
+PENDING
+CONTACTED
+CONFIRMED
+RESCHEDULED
+COMPLETED
+CANCELLED
+NO_SHOW
+ENROLLED
+NOT_ENROLLED
+BACKEND REQUIREMENTS:
+- Create trial request API.
+- Create academy trial management API.
+- Validate academy publication status.
+- Validate user permissions.
+- Prevent duplicate submissions according to agreed rules.
+- Record status changes with timestamps.
+- Maintain an audit trail.
+- Protect customer and child information.
+- Implement notification events.
+- Use database transactions for related changes.
+IMPORTANT:
+A request submission must not automatically be treated
+as a confirmed booking.
+A completed trial must not automatically be treated
+as an enrolment.
+Only authorised academy users can update trial outcomes.
+Create unit, API and end-to-end tests.
+Demonstrate the entire customer-to-academy workflow
+using the browser.
+Acceptance condition: A customer must be able to submit a trial request and see its status. An academy must be able to respond and record the result. Both sides must see consistent information.
+12. Phase 7 – Academy management dashboard
+AcademyOS — AI-powered Football Academy Operating System
+Coaching Software | Bounce
+13
+Dashboard layout
+Recommended sidebar:
+ACADEMY DASHBOARD
+Overview
+My Academy
+Locations
+Coaches
+Sports & Batches
+Schedules
+Trial Requests
+Students / Enrolments
+Tournaments
+Subscription
+Payments
+Reports
+Settings
+Dashboard screens
+Screen
+Functionality
+Overview
+KPIs and recent activity
+My Academy
+Edit academy profile
+Locations
+Manage branches
+Coaches
+Manage coaches
+Sports & Batches
+Manage training programmes
+Schedules
+Manage days and times
+Trial Requests
+Handle enquiries
+Students / Enrolments
+Record enrolment outcomes
+Tournaments
+View relevant events
+Subscription
+View and manage plan
+Payments
+View payment records
+Reports
+Enquiry and conversion reports
+Settings
+Account and notification settings
+Important dashboard metrics
+Total enquiries
+128
+Illustrative demo value
+Pending trials
+18
+Illustrative demo value
+Completed trials
+76
+Illustrative demo value
+Recorded enrolments
+31
+Illustrative demo value
+These are visual examples only. The production dashboard must calculate its figures from actual records.
+Antigravity prompt
+Implement Phase 7: Academy Management Dashboard.
+Create a professional dashboard for academy owners
+and authorised academy staff.
+SIDEBAR:
+- Overview
+- Academy Profile
+- Locations
+- Coaches
+- Sports and Batches
+- Schedules
+- Trial Requests
+- Students and Enrolments
+- Tournaments
+- Subscription
+- Payments
+- Reports
+- Settings
+OVERVIEW:
+Display:
+- Total trial requests.
+- Pending requests.
+- Confirmed trials.
+- Completed trials.
+- Recorded enrolments.
+- Profile completion.
+- Subscription status.
+- Recent activities.
+TRIAL MANAGEMENT:
+Build a complete table with:
+- Customer/guardian name.
+- Sport.
+- Age group.
+- Preferred date.
+- Preferred time.
+- Request status.
+- Created date.
+- Actions.
+Add:
+- Search.
+- Filters.
+- Pagination.
+- Status update.
+- Request detail view.
+- Internal notes.
+ACADEMY MANAGEMENT:
+Allow owners to update:
+- Profile.
+- Locations.
+- Sports.
+- Coaches.
+- Schedules.
+- Fees.
+- Facilities.
+- Trial availability.
+BASIC ENROLMENT TRACKING:
+Allow authorised users to record whether a completed
+trial resulted in enrolment.
+Do not build a complete ERP or fee-management system
+in this phase.
+REPORTS:
+- Enquiries by month.
+- Trials by status.
+- Completed trials.
+- Enrolment outcomes.
+- Trial-to-enrolment conversion.
+All dashboard metrics must use real backend data.
+Enforce academy ownership and staff permissions.
+Add loading, empty and error states.
+Test the dashboard with two different academy accounts
+to ensure that their data remains isolated.
+13. Phase 8 – Subscription and payment system
+This is where Sports Ghuru becomes a commercial platform.
+Plans and Pricing Page Design by Md Jahid Hasan on Dribbble
+Subscription and Plan Overview by Diana Palavandishvili for Fintory
+Magic Checkout Case Study | Fire-Boltt
+11
+Proposed subscription packages
+Feature
+Basic
+Growth
+Premium
+Monthly price
+₹999
+₹2,499
+₹4,999
+Academy profile
+Yes
+Yes
+Yes
+Contact details
+Yes
+Yes
+Yes
+Trial enquiries
+Basic
+Full
+Full
+Enhanced profile
+—
+Yes
+Yes
+Priority listing
+—
+—
+Yes
+Reports
+Basic
+Enhanced
+Advanced
+Promotional opportunities
+—
+Selected
+Yes
+The original business plan proposes these prices. The feature limits and exact entitlements still need business approval.
+Payment workflow
+Academy selects a subscription plan.
+Backend retrieves the active plan and price.
+Backend creates a payment order.
+Customer completes payment using the payment provider.
+Provider sends a verified payment notification.
+Backend verifies and records the transaction.
+Subscription is activated after confirmed payment.
+Invoice and subscription details become available.
+Admin subscription management
+Admin should be able to:
+Create plans.
+Edit plan pricing.
+Enable or disable plans.
+Define included features.
+Configure limits.
+View subscriptions.
+View invoices.
+View payment records.
+Handle cancellations.
+Record refunds.
+View revenue reports.
+Antigravity prompt
+Implement Phase 8: Subscription and Payment Management.
+Create a configurable subscription system for Sports Ghuru.
+INITIAL PLANS:
+BASIC: ₹999 per month
+GROWTH: ₹2,499 per month
+PREMIUM: ₹4,999 per month
+Prices and feature entitlements must be stored in the
+database and managed through the admin panel.
+ACADEMY FEATURES:
+1. View available plans.
+2. Compare plan benefits.
+3. Select a plan.
+4. Start checkout.
+5. View current subscription.
+6. View renewal date.
+7. View payment history.
+8. Download invoices.
+9. Request cancellation.
+10. View subscription status.
+ADMIN FEATURES:
+1. Create plans.
+2. Edit plans.
+3. Enable/disable plans.
+4. Configure plan benefits.
+5. View subscriptions.
+6. View payment records.
+7. View invoices.
+8. Record refunds.
+9. View revenue reports.
+PAYMENT INTEGRATION:
+Use Razorpay in test mode first.
+Requirements:
+- Create payment orders on the backend.
+- Verify payment signatures on the backend.
+- Verify webhook signatures.
+- Handle duplicate webhooks idempotently.
+- Record transaction references.
+- Handle failed payments.
+- Handle refunds.
+- Prevent unauthorised subscription activation.
+- Never trust payment success information sent only
+  by the frontend.
+SECURITY:
+Do not store card information.
+Do not hardcode API keys.
+Use environment variables.
+Do not activate a paid plan before verified payment.
+Create automated tests for payment and subscription states.
+Do not use real payment credentials or live mode.
+Wait for my approval before enabling production payments.
+Important: The agent should build a working test-mode integration, but you must configure your own payment-provider account and credentials. Do not share live secret keys in Antigravity prompts or commit them to GitHub.
+14. Phase 9 – Additional Sports Ghuru modules
+Build these one at a time. Do not ask Antigravity to implement all five simultaneously.
+14.1 Coach directory
+Dream Sports - Sports Booking & Management Admin Dashboard
+dreamsports.dreamstechnologies.com
+Features:
+Coach profile creation.
+Sports specialisation.
+Experience.
+Qualifications.
+Associated academies.
+Training locations.
+Availability.
+Profile approval.
+Enquiry option.
+Prompt:
+Implement the Sports Ghuru Coach Directory.
+Create:
+1. Coach registration.
+2. Coach profile.
+3. Sports specialisation.
+4. Experience and qualifications.
+5. Academy association.
+6. Training locations.
+7. Age groups coached.
+8. Availability information.
+9. Admin verification.
+10. Public coach search.
+11. Coach detail pages.
+12. Enquiry functionality.
+Support coaches associated with multiple academies.
+Do not claim qualifications are verified unless an
+admin has completed the relevant verification process.
+Use real database records and enforce permissions.
+Add tests for coach ownership and public visibility.
+14.2 Sports ground and facility finder
+Book Turfs & Sports Coaches Near You | Turfos
+turfos.co
+Features:
+Facility registration.
+Facility categories.
+Location.
+Indoor/outdoor.
+Photos.
+Amenities.
+Operating hours.
+Capacity.
+Price information.
+Enquiry option.
+Prompt:
+Implement the Sports Ground and Facility Directory.
+Support:
+- Cricket grounds and nets.
+- Football grounds.
+- Badminton courts.
+- Tennis courts.
+- Basketball courts.
+- Swimming facilities.
+- Indoor sports complexes.
+Create facility registration and admin approval.
+Create public facility search with:
+- Sport.
+- City.
+- Locality.
+- Facility type.
+- Indoor/outdoor.
+- Amenities.
+Create facility detail pages.
+Add contact/enquiry functionality.
+For the first release, this is a facility directory,
+not a real-time booking engine.
+Do not display invented slot availability.
+Keep real-time availability, online slot payments
+and cancellation management for a later phase.
+14.3 Sports camps
+CITY Sports — Branding & Website :: Behance
+behance.net
+Features:
+Camp creation.
+Sport.
+Organiser.
+Location.
+Date range.
+Age eligibility.
+Schedule.
+Coach information.
+Fee.
+Capacity.
+Registration deadline.
+Enquiry or registration.
+14.4 Tournament management
+Tournament Management Dashboard UI Design by Mithun 🔥 on Dribbble
+Cricket Tournament Registration Form Template | Formester
+SportsHive
+14
+Organiser dashboard:
+Create tournament.
+Add sport.
+Add event categories.
+Add age eligibility.
+Add dates and venue.
+Add registration fee.
+Set deadline.
+Set capacity.
+Add rules.
+Submit for approval.
+View registrations.
+Export registrations.
+Close registration.
+Manage cancellation and refunds.
+Prompt:
+Implement Sports Ghuru Tournament Management.
+Build two experiences:
+A. Tournament Organiser Dashboard
+B. Public Tournament Discovery and Registration
+ORGANISER FEATURES:
+- Create tournament.
+- Edit draft tournament.
+- Select sport.
+- Set event categories.
+- Set venue and dates.
+- Set age eligibility.
+- Define rules.
+- Set registration deadline.
+- Set participant/team limit.
+- Set fee.
+- Submit for admin approval.
+- View registrations.
+- Export registration information.
+- Close registration.
+- Cancel tournament with reason.
+PUBLIC FEATURES:
+- Tournament listing.
+- Sport filter.
+- Location filter.
+- Date filter.
+- Age category filter.
+- Tournament details.
+- Eligibility and rules.
+- Registration form.
+- Payment integration when enabled.
+- Registration confirmation.
+ADMIN:
+- Review tournament.
+- Approve.
+- Reject with reason.
+- Suspend.
+- Monitor registrations.
+Implement secure registration, duplicate prevention,
+payment verification where applicable and audit records.
+Do not implement advanced fixtures, live scoring or rankings
+in this phase. Keep those for a future release.
+14.5 Athlete profiles
+Supermob - Player Analytics Dashboard by Emura on Dribbble
+dribbble.com
+Features:
+Athlete profile.
+Sport.
+Achievements.
+Competition participation.
+Awards.
+Approved media.
+Academy association.
+Profile privacy settings.
+Child safety must be implemented before enabling public athlete profiles. Minors should have guardian-controlled access where applicable, restricted profile visibility and no publicly exposed personal contact details or live location.
+15. Phase 10 – Admin panel, content management and reporting
+The admin panel should provide control over the whole Sports Ghuru platform.
+Sports Management Dashboard Portfolio :: Behance
+AI-powered Business Verification Solution | Vespia
+Diggama - The Headless CMS for Modern Teams
+12
+Admin sidebar
+SPORTS GHURU ADMIN
+Overview
+Users
+Academies
+Coaches
+Facilities
+Trial Requests
+Camps
+Tournaments
+Registrations
+Subscriptions
+Payments
+Refunds
+Leads
+Content Management
+Sports Categories
+Reviews and Reports
+Notifications
+Analytics
+Audit Logs
+Settings
+Admin KPIs
+Total users.
+Total academies.
+Verified academies.
+Published academies.
+Pending approvals.
+Paying academies.
+Monthly recurring revenue.
+Trial requests.
+Completed trials.
+Recorded enrolments.
+Tournament registrations.
+Payment failures.
+Refund totals.
+Content management
+Admin should be able to manage:
+Sports categories.
+Homepage banners.
+Featured academies.
+Featured tournaments.
+Sports articles.
+SEO title and description.
+Promotional sections.
+Media library.
+Antigravity prompt
+Implement Phase 10: Sports Ghuru Admin Panel.
+Create a secure admin dashboard.
+MODULES:
+1. Overview.
+2. Users.
+3. Academies.
+4. Coaches.
+5. Facilities.
+6. Trial requests.
+7. Camps.
+8. Tournaments.
+9. Registrations.
+10. Subscriptions.
+11. Payments.
+12. Refunds.
+13. Leads.
+14. Content management.
+15. Sports categories.
+16. Reviews and reports.
+17. Notifications.
+18. Analytics.
+19. Audit logs.
+20. Settings.
+ADMIN CAPABILITIES:
+- Search and filter records.
+- View record details.
+- Approve or reject listings.
+- Suspend or reactivate providers.
+- Manage categories.
+- Manage subscription plans.
+- Review payments and refunds.
+- Monitor trial activity.
+- Review reported content.
+- Manage homepage content.
+- View revenue reports.
+REPORTS:
+- Monthly revenue.
+- Active subscriptions.
+- Paying academies.
+- Academy approval rate.
+- Trial request volume.
+- Trial completion rate.
+- Recorded enrolments.
+- Tournament registrations.
+IMPORTANT:
+- Enforce admin roles on the backend.
+- Keep audit logs for critical operations.
+- Do not expose sensitive user information unnecessarily.
+- Do not let ordinary admins alter super-admin privileges.
+- Use real database data for all reports.
+Create tests for all administrative permissions.
+16. Phase 11 – Notifications, security and quality assurance
+Before launch, the system must be tested as one connected product.
+16.1 Notification events
+Event
+Recipient
+Registration completed
+User
+Academy registration submitted
+Academy owner and admin
+Academy approved
+Academy owner
+Academy changes requested
+Academy owner
+Trial request submitted
+Customer and academy
+Trial confirmed
+Customer/guardian
+Trial rescheduled
+Customer/guardian
+Trial cancelled
+Customer/guardian
+Subscription payment successful
+Academy owner
+Payment failed
+Academy owner
+Tournament registration successful
+Participant/guardian and organiser
+Tournament approved
+Organiser
+Start with email notifications. Add WhatsApp notifications only after you have configured an approved provider and obtained the required user consent.
+16.2 Security checklist
+Password hashing.
+Secure sessions and cookies.
+Server-side permissions.
+Academy ownership checks.
+Input validation.
+API rate limiting.
+Secure image uploads.
+Payment webhook verification.
+Audit logs.
+Database backups.
+Error handling.
+No secrets in GitHub.
+Appropriate retention and deletion rules.
+Child privacy controls.
+Protection against unauthorised data access.
+16.3 Testing checklist
+Test area
+What to verify
+Authentication
+Registration, login and logout
+Permissions
+Each role sees only authorised information
+Academy
+Registration, verification and publication
+Search
+Sport, location and other filters
+Trials
+Submission, response and attendance
+Subscription
+Plan selection and payment status
+Tournament
+Creation, approval and registration
+Mobile
+Forms, navigation and cards
+Security
+Unauthorised access and data leakage
+Performance
+Search and dashboard loading
+Antigravity prompt
+Perform a full Sports Ghuru quality assurance and
+security review.
+Do not redesign the application or add new features.
+Review the existing implementation.
+TEST:
+1. Authentication.
+2. Role permissions.
+3. Academy registration.
+4. Academy verification.
+5. Public search.
+6. Academy profiles.
+7. Trial request workflow.
+8. Academy dashboard.
+9. Subscription workflow.
+10. Payment verification.
+11. Tournament creation.
+12. Tournament registration.
+13. Admin panel.
+14. Notifications.
+15. Responsive layouts.
+SECURITY REVIEW:
+- Broken access control.
+- Cross-academy data exposure.
+- Insecure authentication.
+- Input validation failures.
+- File upload vulnerabilities.
+- Payment webhook vulnerabilities.
+- Sensitive information exposure.
+- Child profile privacy.
+- Rate limiting.
+- Secret leakage.
+RUN:
+- Unit tests.
+- API tests.
+- Integration tests.
+- End-to-end tests.
+- TypeScript checks.
+- ESLint.
+- Production builds.
+Use browser automation to test the actual application.
+For every issue:
+1. Explain the issue.
+2. Identify its cause.
+3. Fix it.
+4. Add a regression test.
+5. Retest the affected workflow.
+Produce a QA report showing:
+- Passed tests.
+- Failed tests.
+- Fixed issues.
+- Remaining issues.
+- Security concerns.
+- Launch blockers.
+Do not claim the product is production-ready if
+critical tests are failing.
+17. Phase 12 – Deployment and launch
+Recommended production arrangement:
+sportsghuru.in
+Public website and academy dashboard
+Frontend hosting
+api.sportsghuru.in
+Node.js / Express API hosting
+PostgreSQL database
+Production database, backups and migrations
+External services
+Razorpay · Cloudinary · Email provider
+Deployment sequence
+Create production hosting accounts.
+Create the production PostgreSQL database.
+Configure backend environment variables.
+Run production database migrations.
+Deploy the backend API.
+Configure CORS and domain settings.
+Deploy the frontend.
+Connect the custom domain.
+Configure SSL.
+Configure payment webhooks.
+Verify email notifications.
+Test critical workflows in production.
+Configure backups and monitoring.
+Launch with selected academy partners.
+Important
+Use development, staging and production environments separately.
+Do not connect your development application to the live payment account. Do not run production migrations without reviewing their effects and having a backup and rollback plan.
+Deployment prompt
+Prepare Sports Ghuru for production deployment.
+Do not deploy automatically.
+First inspect the project and create:
+1. Production environment checklist.
+2. Frontend deployment instructions.
+3. Backend deployment instructions.
+4. PostgreSQL setup instructions.
+5. Environment variable documentation.
+6. Domain and CORS configuration.
+7. Payment webhook configuration.
+8. Database migration instructions.
+9. Backup and restore instructions.
+10. Monitoring and error logging instructions.
+Check:
+- No secrets committed to Git.
+- Production build succeeds.
+- Database migrations are ready.
+- CORS is restricted appropriately.
+- Cookies use secure production settings.
+- Payment webhooks are verified.
+- API health check works.
+- Frontend uses the correct production API URL.
+Do not run destructive commands.
+Do not use live payment credentials.
+Do not deploy without my explicit approval.
+Provide a deployment report and a manual launch checklist.
+18. Phase 13 – Advanced features after MVP
+Only start these after the first marketplace workflow has been validated with real academies and users.
+Feature
+Suggested implementation
+AI academy search
+Natural-language query converted into structured search filters
+AI recommendations
+Suggest academies based on approved preferences and availability
+AI profile assistant
+Help academies write profile descriptions
+Lead categorisation
+Organise enquiries by sport, locality and age group
+Sports marketplace
+Product catalogue and seller management
+Ground booking
+Availability calendar and slot booking
+Athlete portfolios
+Guardian-managed profiles and achievements
+Tournament fixtures
+Brackets, match schedules and results
+Brand campaigns
+Sponsored placements and campaign reporting
+Advanced analytics
+Provider conversion and retention reporting
+Do not start AI by building a chatbot that has no reliable academy data to work with. First build accurate records, filters, availability and business workflows. AI can then make those services easier to use.
+19. How to work with Antigravity throughout development
+This is particularly important. The quality of the application will depend on how you assign work to the agent.
+Rule 1: One major module per task
+Avoid prompts like:
+Build the complete Sports Ghuru website with backend, dashboard, payments, AI and all features.
+Instead, assign smaller tasks:
+Create academy database models.
+Implement academy registration API.
+Implement academy registration form.
+Connect registration form to API.
+Implement admin verification.
+Test the complete onboarding workflow.
+This makes errors easier to find and fix.
+Rule 2: Ask for a plan before complex implementation
+For each major module, start with:
+Before writing code, inspect the existing project.
+Explain:
+1. Files that need modification.
+2. New files required.
+3. Database changes.
+4. API changes.
+5. Frontend changes.
+6. Dependencies.
+7. Security considerations.
+8. Testing requirements.
+Do not implement yet. Wait for my approval.
+After reviewing the plan, ask it to implement.
+Rule 3: Make the agent verify its own work
+After each module:
+Review the implementation you just completed.
+Run the application.
+Check the backend.
+Check the frontend.
+Run tests.
+Check TypeScript errors.
+Check the browser interface.
+Fix all issues related to this module.
+Show me:
+- Files created.
+- Files modified.
+- APIs created.
+- Database changes.
+- Tests completed.
+- Remaining issues.
+Do not move to another module.
+Antigravity's browser and task artifacts are useful here: inspect screenshots, code changes and browser recordings instead of relying only on the agent's written claim that something works. 
+Google Antigravity Docs+1
+Rule 4: Commit after every stable milestone
+Suggested Git commits:
+01 - Initial project setup
+02 - Shared design system
+03 - Authentication and roles
+04 - Academy onboarding
+05 - Academy verification
+06 - Public academy directory
+07 - Academy search and filters
+08 - Trial request system
+09 - Academy dashboard
+10 - Subscription management
+11 - Payment integration
+12 - Coach directory
+13 - Facility directory
+14 - Sports camps
+15 - Tournament management
+16 - Admin panel
+17 - Security and testing
+18 - Production preparation
+This makes it much easier to revert a faulty implementation without losing the entire project.
+Rule 5: Use separate agents only for independent tasks
+Antigravity supports multiple agents and isolated workspaces/worktrees in supported surfaces. This can help with parallel work, but don't allow multiple agents to modify the same core files or database schema simultaneously. 
+Google Antigravity Docs+1
+Good parallel tasks after the foundation is stable:
+Agent
+Responsibility
+Agent A
+Public website UI
+Agent B
+Academy dashboard UI
+Agent C
+Sports content and SEO
+Agent D
+QA and test planning
+Keep one primary agent or technical owner responsible for architecture, database changes and integration.
+20. Demo data to create during development
+Ask Antigravity to seed realistic development data. This will help you test the website before real academies join.
+Suggested development data:
+Record type
+Suggested quantity
+Sports categories
+12
+Demo academies
+15
+Coaches
+20
+Sports facilities
+10
+Trial requests
+30
+Camps
+8
+Tournaments
+10
+Demo users
+15
+Subscription plans
+3
+Suggested sports:
+Cricket
+Football
+Badminton
+Tennis
+Basketball
+Volleyball
+Swimming
+Athletics
+Kabaddi
+Hockey
+Table Tennis
+Chess
+Suggested localities for demo search:
+Anna Nagar
+Ambattur
+Mogappair
+Velachery
+Adyar
+T. Nagar
+Porur
+Tambaram
+Use fictional academy names and clearly labelled demo records. Do not represent fabricated academies, reviews, coaches or qualifications as real verified businesses.
+Seed-data prompt
+Create development seed data for Sports Ghuru.
+Create:
+- 12 sports categories.
+- 15 fictional academies.
+- 20 fictional coach profiles.
+- 10 fictional sports facilities.
+- 30 trial requests in different statuses.
+- 8 fictional sports camps.
+- 10 fictional tournaments.
+- 3 subscription plans.
+- Demo accounts for relevant roles.
+Use Chennai localities for testing.
+Requirements:
+- Clearly mark all records as development/demo data.
+- Do not use real people's personal information.
+- Do not create fake real-world verification claims.
+- Include records with different statuses.
+- Include enough data to test search, filtering,
+  pagination and dashboard charts.
+Provide a documented set of demo login accounts.
+Never use production credentials or production data.
+21. Recommended development schedule
+For a solo developer using Antigravity, I would plan this as a multi-stage project rather than promise a complete marketplace in 30 days.
+Period
+Work
+Milestone
+Week 1
+Requirements, architecture, wireframes
+Approved blueprint
+Week 2
+Project setup and design system
+Running application
+Week 3
+Authentication and roles
+Secure account system
+Week 4
+Academy onboarding and verification
+Academy publication
+Week 5
+Public website and academy search
+Discovery working
+Week 6
+Trial booking engine
+Enquiry workflow working
+Week 7
+Academy dashboard
+Provider operations working
+Week 8
+Subscription and payments
+Commercial foundation
+Week 9
+Coaches and facilities
+Marketplace expansion
+Week 10
+Camps and tournaments
+Event workflows
+Week 11
+Admin panel, notifications and reports
+Management complete
+Week 12
+QA, security and pilot
+MVP launch candidate
+This is a planning estimate. Actual duration depends on the existing project, development hours, Antigravity usage, integrations, testing and how many features need revision.
+MVP launch criteria
+First launch target
+The first public pilot should have these working:
+Academy registration.
+Admin verification.
+Public academy directory.
+Sport and locality search.
+Academy detail pages.
+Trial request form.
+Academy trial dashboard.
+Trial status updates.
+Basic enrolment tracking.
+Admin dashboard.
+Basic subscription functionality.
+Child privacy safeguards.
+Error handling and security testing.
+Coach discovery, facility bookings, athlete portfolios, merchandise and advanced AI can follow.
+22. Final master prompt for Antigravity
+After creating your project and adding the development rules, you can use this as the main project instruction.
+You are the Lead Software Architect, UI/UX Designer,
+Senior Full-Stack Developer and QA Engineer for Sports Ghuru.
+PROJECT:
+Sports Ghuru is an India-focused sports discovery,
+academy management and tournament platform.
+The initial target market is Chennai.
+MAIN USERS:
+1. Parents and athletes.
+2. Sports academies.
+3. Coaches.
+4. Facility owners.
+5. Tournament organisers.
+6. Sports Ghuru administrators.
+PRODUCT MODULES:
+- Public sports discovery website.
+- Sports categories.
+- Academy directory.
+- Academy registration.
+- Academy verification.
+- Academy profile management.
+- Coach directory.
+- Sports facility directory.
+- Free trial request system.
+- Academy dashboard.
+- Basic enrolment tracking.
+- Sports camps.
+- Tournament management.
+- Tournament registration.
+- Athlete profiles with strict privacy controls.
+- Subscription management.
+- Payments.
+- Notifications.
+- Admin dashboard.
+- Content management.
+- Analytics.
+- Future AI discovery.
+TECHNOLOGY:
+Frontend:
+React + Vite + TypeScript + Tailwind CSS.
+Backend:
+Node.js + Express + TypeScript.
+Database:
+PostgreSQL + Prisma.
+Other integrations:
+Razorpay, Cloudinary and email notifications.
+ARCHITECTURE:
+Use a modular monolith.
+Separate frontend and backend.
+Use reusable components.
+Use service-based business logic.
+Use secure authentication.
+Use role-based access control.
+Use database migrations.
+Use API validation.
+Use environment variables.
+DEVELOPMENT APPROACH:
+Build the application phase by phase.
+PHASE 1:
+Requirements and architecture.
+PHASE 2:
+Project setup and design system.
+PHASE 3:
+Authentication and roles.
+PHASE 4:
+Academy onboarding and verification.
+PHASE 5:
+Public website and academy discovery.
+PHASE 6:
+Trial request and booking system.
+PHASE 7:
+Academy dashboard.
+PHASE 8:
+Subscriptions and payments.
+PHASE 9:
+Coaches, facilities, camps and tournaments.
+PHASE 10:
+Admin panel, notifications and reporting.
+PHASE 11:
+Security, testing and quality assurance.
+PHASE 12:
+Deployment and launch.
+PHASE 13:
+AI, merchandise and advanced features.
+DESIGN EXPECTATIONS:
+Build a premium sports technology brand.
+The design should be:
+- Modern.
+- Professional.
+- Mobile-first.
+- Responsive.
+- Visually distinctive.
+- Easy to navigate.
+- Fast-loading.
+- Accessible.
+Avoid generic templates and unnecessary animations.
+IMPORTANT BUSINESS WORKFLOW:
+Academy registration
+-> Admin approval
+-> Public publication
+-> Academy discovery
+-> Trial request
+-> Academy response
+-> Trial attendance
+-> Enrolment outcome
+-> Reporting.
+QUALITY EXPECTATIONS:
+Every major feature must include:
+- Frontend.
+- Backend.
+- Database.
+- Validation.
+- Authentication and permissions.
+- Loading and error states.
+- Tests.
+- Browser verification.
+NEVER:
+- Build fake buttons.
+- Use hardcoded production data.
+- Trust frontend permissions.
+- Expose private child information.
+- Store real secrets in source files.
+- Activate payments without backend verification.
+- Deploy without approval.
+- Claim that an untested feature works.
+FIRST TASK:
+Start with Phase 1 only.
+Inspect the project folder.
+Create the complete technical documentation.
+Identify missing business decisions.
+Present the architecture.
+Wait for my approval.
+Do not generate the complete application in one attempt.
+23. My final recommendation
+Build Sports Ghuru in this order:
+First build these five things
+1. Academy registration and verification
+2. Public academy search and profiles
+3. Trial request and response system
+4. Academy management dashboard
+5. Admin and subscription management
+Then expand into coaches, facilities, camps, tournaments, AI and merchandise.
+One important business decision remains before finalising the database and registration screens:
+Should Sports Ghuru allow only academy owners to register, or should independent coaches, ground owners and tournament organisers also be able to create their own accounts and manage their listings?
+My recommendation is to support all these provider types through a shared business-account system, while keeping their individual dashboards and permissions separate. This avoids rebuilding the account architecture when the marketplace expands.
