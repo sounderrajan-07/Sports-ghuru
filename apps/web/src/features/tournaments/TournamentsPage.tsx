@@ -125,3 +125,4 @@ export const TournamentsPage: React.FC = () => {
     </div>
   );
 };
+

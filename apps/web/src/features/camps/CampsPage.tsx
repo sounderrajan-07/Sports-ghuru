@@ -99,3 +99,4 @@ export const CampsPage: React.FC = () => {
     </div>
   );
 };
+

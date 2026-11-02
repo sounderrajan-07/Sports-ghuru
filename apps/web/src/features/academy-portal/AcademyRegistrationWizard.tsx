@@ -535,3 +535,4 @@ export const AcademyRegistrationWizard: React.FC = () => {
     </div>
   );
 };
+

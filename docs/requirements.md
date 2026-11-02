@@ -73,3 +73,4 @@ Academy Registration
 - **Availability**: 99.9% uptime design using stateless modular Express backend with PostgreSQL / Prisma.
 - **Responsiveness**: Mobile-first UI optimized for Android Chrome, iOS Safari, tablets, and desktop resolutions.
 - **Data Integrity**: Relational constraints, cascading rules, and database transactions for all status transitions and payment orders.
+

@@ -80,3 +80,4 @@
 - `GET /analytics`: System-wide KPIs (MRR, user growth, trial volume, conversion).
 - `GET /audit-logs`: Review platform audit trail.
 - `POST /plans`: Admin create/modify subscription packages and pricing.
+

@@ -8,3 +8,4 @@ router.get('/', controller.getFacilities);
 router.get('/:id', controller.getFacilityById);
 
 export const facilityRoutes = router;
+

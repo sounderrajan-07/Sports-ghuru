@@ -39,3 +39,4 @@
 - **Never trust client-side role claims**: Every incoming API request validates the server-signed JWT and checks database ownership.
 - **Cross-Academy Isolation**: An academy owner attempting to query `/api/v1/trials/academy/:otherAcademyId` is immediately rejected with `403 Forbidden` and flagged in security audit logs.
 - **Child Information Shielding**: Minor athlete phone/email fields are strictly concealed from public API payloads. Only approved academies receive guardian contact details specifically for confirmed trial communications.
+

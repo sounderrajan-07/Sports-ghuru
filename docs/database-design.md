@@ -118,3 +118,4 @@ erDiagram
 
 ### `Tournament` & `TournamentRegistration`
 - Supports tournament title, sport, venue, city, start/end dates, eligibility categories, registration fee, capacity limits, rules, and entry registrations.
+

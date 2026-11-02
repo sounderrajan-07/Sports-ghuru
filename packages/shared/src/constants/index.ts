@@ -79,3 +79,4 @@ export const DEFAULT_SPORTS = [
   { id: 'chess', name: 'Chess', icon: 'crown', slug: 'chess' },
   { id: 'martial-arts', name: 'Martial Arts', icon: 'swords', slug: 'martial-arts' },
 ] as const;
+

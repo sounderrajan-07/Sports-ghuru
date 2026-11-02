@@ -124,3 +124,4 @@ export interface TournamentDto {
   status: 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
   createdAt: string;
 }
+

@@ -16,3 +16,4 @@ router.post(
 router.post('/register', controller.registerParticipant);
 
 export const tournamentRoutes = router;
+

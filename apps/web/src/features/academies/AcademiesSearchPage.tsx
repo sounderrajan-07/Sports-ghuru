@@ -357,3 +357,4 @@ export const AcademiesSearchPage: React.FC = () => {
     </div>
   );
 };
+

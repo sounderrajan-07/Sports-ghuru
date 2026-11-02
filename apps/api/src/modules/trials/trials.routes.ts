@@ -18,3 +18,4 @@ router.patch('/:trialId/status', requireAuth, controller.updateStatus);
 router.post('/:trialId/enrol', requireAuth, controller.recordEnrolment);
 
 export const trialRoutes = router;
+

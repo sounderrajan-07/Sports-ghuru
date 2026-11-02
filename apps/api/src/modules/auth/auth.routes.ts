@@ -11,3 +11,4 @@ router.post('/logout', controller.logout);
 router.get('/me', requireAuth, controller.me);
 
 export const authRoutes = router;
+

@@ -279,3 +279,4 @@ export const TournamentDetailPage: React.FC = () => {
     </div>
   );
 };
+

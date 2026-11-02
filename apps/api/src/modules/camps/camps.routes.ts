@@ -8,3 +8,4 @@ router.get('/', controller.getCamps);
 router.get('/:id', controller.getCampById);
 
 export const campRoutes = router;
+

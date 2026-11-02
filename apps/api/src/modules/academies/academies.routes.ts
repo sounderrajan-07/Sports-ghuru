@@ -16,3 +16,4 @@ router.get('/portal/my-academy', requireAuth, controller.getMyAcademy);
 router.put('/:id', requireAuth, requireAcademyOwnerOrStaff, controller.updateAcademy);
 
 export const academyRoutes = router;
+

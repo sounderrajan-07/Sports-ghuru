@@ -11,3 +11,4 @@ app.listen(config.port, () => {
   console.log(`🩺 Health: http://localhost:${config.port}/api/v1/health`);
   console.log(`===============================================`);
 });
+

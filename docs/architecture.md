@@ -114,3 +114,4 @@ sports-ghuru/
 - **Energetic Accents**: Electric Cyan / Cobalt (`#2563EB` / `#0284C7`) & Energetic Sports Green (`#10B981` / `#059669`)
 - **Neutral Canvas**: Crisp Off-White (`#F8FAFC`), Pure White (`#FFFFFF`), Border Slate (`#E2E8F0`)
 - **Typography**: Inter / Outfit sans-serif typeface pairing for high sports-tech impact and clarity.
+

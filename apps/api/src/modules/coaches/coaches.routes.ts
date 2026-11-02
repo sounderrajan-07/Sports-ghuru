@@ -8,3 +8,4 @@ router.get('/', controller.getCoaches);
 router.get('/:id', controller.getCoachById);
 
 export const coachRoutes = router;
+

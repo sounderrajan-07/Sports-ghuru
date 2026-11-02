@@ -15,3 +15,4 @@ router.get('/academy/:academyId', requireAuth, requireAcademyOwnerOrStaff, contr
 router.get('/academy/:academyId/invoices', requireAuth, requireAcademyOwnerOrStaff, controller.getInvoices);
 
 export const subscriptionRoutes = router;
+

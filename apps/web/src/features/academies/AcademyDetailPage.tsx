@@ -325,3 +325,4 @@ export const AcademyDetailPage: React.FC = () => {
     </div>
   );
 };
+

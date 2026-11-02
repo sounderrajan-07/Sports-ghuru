@@ -734,3 +734,4 @@ export const AcademyPortal: React.FC = () => {
     </div>
   );
 };
+
