@@ -50,6 +50,38 @@ export class AuthController {
     }
   }
 
+  async adminLogin(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = loginSchema.parse(req.body);
+      const result = await authService.login(validated);
+
+      if (result.user.role !== 'SUPER_ADMIN' && result.user.role !== 'SPORTS_ADMIN') {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message: 'Access Denied: Administrative credentials required. Unauthorized login attempts are audited.',
+          },
+        });
+      }
+
+      res.cookie('sports_ghuru_token', result.token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      });
+
+      res.json({
+        success: true,
+        data: result,
+        message: 'Administrator authenticated successfully with high-privacy clearance',
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async logout(req: Request, res: Response) {
     res.clearCookie('sports_ghuru_token');
     res.json({

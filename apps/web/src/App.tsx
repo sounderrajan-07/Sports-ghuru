@@ -23,6 +23,7 @@ import { TournamentDetailPage } from './features/tournaments/TournamentDetailPag
 import { AcademyRegistrationWizard } from './features/academy-portal/AcademyRegistrationWizard.js';
 import { AcademyPortal } from './features/academy-portal/AcademyPortal.js';
 import { AdminPortal } from './features/admin/AdminPortal.js';
+import { AdminLoginPage } from './features/admin/AdminLoginPage.js';
 import { LoginPage } from './features/auth/LoginPage.js';
 import { RegisterPage } from './features/auth/RegisterPage.js';
 
@@ -60,6 +61,7 @@ export const App: React.FC = () => {
               <Route path="/list-your-academy" element={<AcademyRegistrationWizard />} />
               <Route path="/academy-portal" element={<AcademyPortal />} />
               <Route path="/admin" element={<AdminPortal />} />
+              <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
             </Routes>

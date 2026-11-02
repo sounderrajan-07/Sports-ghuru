@@ -89,6 +89,9 @@ export const Footer: React.FC = () => {
             <span className="hover:text-white cursor-pointer">Privacy & Child Protection Policy</span>
             <span className="hover:text-white cursor-pointer">Terms of Service</span>
             <span className="hover:text-white cursor-pointer">Child Safety Standards</span>
+            <Link to="/admin/login" className="text-slate-600 hover:text-slate-400">
+              Admin Gateway
+            </Link>
           </div>
         </div>
       </div>

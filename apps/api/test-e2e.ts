@@ -181,7 +181,7 @@ async function runE2ETests() {
         body: JSON.stringify({
           academyId: ownerAcademyId,
           razorpayOrderId: orderData.data.orderId,
-          razorpayPaymentId: 'pay_test_suite_verified_001',
+          razorpayPaymentId: `pay_test_suite_${Date.now()}`,
           tier: 'GROWTH',
         }),
       });
@@ -238,6 +238,48 @@ async function runE2ETests() {
       const regData: any = await regRes.json();
       if (!regData.success) {
         throw new Error(`Tournament registration failed: ${JSON.stringify(regData)}`);
+      }
+    });
+
+    // 13. Dedicated High-Privacy Admin Login
+    await testStep('Dedicated Admin Gateway Login (POST /auth/admin-login)', async () => {
+      const res = await fetch(`${baseUrl}/auth/admin-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@sportsghuru.in', password: 'Admin@123' }),
+      });
+      const data: any = await res.json();
+      if (!data.success || !data.data?.token) {
+        throw new Error(`Admin Gateway login failed: ${JSON.stringify(data)}`);
+      }
+    });
+
+    // 14. Unauthorized Rejection on Admin Gateway (Non-Admin 403 Forbidden)
+    await testStep('Unauthorized Non-Admin Rejection on Admin Gateway (403 Forbidden)', async () => {
+      const res = await fetch(`${baseUrl}/auth/admin-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'owner@chennaicricket.com', password: 'Password@123' }),
+      });
+      if (res.status !== 403) {
+        throw new Error(`Expected 403 Forbidden on non-admin login, received: ${res.status}`);
+      }
+    });
+
+    // 15. Admin Central Management (News, Scores, Events)
+    await testStep('Admin Central Management Inspection (GET /admin/news, scores, events)', async () => {
+      const [newsRes, scoresRes, eventsRes] = await Promise.all([
+        fetch(`${baseUrl}/admin/news`, { headers: { Authorization: `Bearer ${adminToken}` } }),
+        fetch(`${baseUrl}/admin/scores`, { headers: { Authorization: `Bearer ${adminToken}` } }),
+        fetch(`${baseUrl}/admin/events`, { headers: { Authorization: `Bearer ${adminToken}` } }),
+      ]);
+      const [newsData, scoresData, eventsData]: any = await Promise.all([
+        newsRes.json(),
+        scoresRes.json(),
+        eventsRes.json(),
+      ]);
+      if (!newsData.success || !scoresData.success || !eventsData.success) {
+        throw new Error(`Admin management retrieval failed`);
       }
     });
 

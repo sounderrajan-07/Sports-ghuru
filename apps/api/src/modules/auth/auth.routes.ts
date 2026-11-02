@@ -7,6 +7,7 @@ const controller = new AuthController();
 
 router.post('/register', controller.register);
 router.post('/login', controller.login);
+router.post('/admin-login', controller.adminLogin);
 router.post('/logout', controller.logout);
 router.get('/me', requireAuth, controller.me);
 
