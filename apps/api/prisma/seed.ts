@@ -985,6 +985,369 @@ async function main() {
     });
   }
 
+  // 10. Create Rich Sports News Articles (News Ghuru / Adutha Thalaimurai Style)
+  console.log('📰 Creating sports news articles & breaking stories...');
+  await prisma.newsArticle.deleteMany();
+  await prisma.liveMatch.deleteMany();
+  await prisma.sportsEvent.deleteMany();
+
+  const newsArticles = [
+    {
+      title: 'IPL 2026: CSK Secures Rising Tamil Nadu All-Rounder in Record Bid at Chepauk',
+      slug: 'csk-secures-rising-tamil-nadu-all-rounder-record-bid-chepauk',
+      summary: 'Chennai Super Kings bolstered their core with explosive local talent from Coimbatore after a high-voltage bidding war against Mumbai Indians.',
+      content: `In what turned out to be one of the most electric bidding sessions for Tamil Nadu cricket talent, Chennai Super Kings secured Coimbatore-born pace-bowling all-rounder S. Kavin for a landmark sum at the mini-auction held ahead of IPL 2026.
+
+Kavin, who clocked over 142 km/h in the recent Tamil Nadu Premier League (TNPL) while maintaining a batting strike rate of 168.4 in the death overs, caught the eye of CSK scouts during selection trials conducted across Chennai academies.
+
+"We have monitored Kavin's growth through the TNCA first division league and our talent development programs," said CSK Head Coach. "His ability to hit hard lengths in the powerplay and clear boundaries at Chepauk makes him an invaluable asset for our campaign."
+
+Local fans gathered outside the MA Chidambaram Stadium to celebrate the signing, marking another proud chapter in Tamil Nadu grassroots cricket feeding into the highest tier of international franchise cricket.`,
+      sport: 'Cricket',
+      category: 'BREAKING',
+      imageUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'R. Senthil Nathan',
+      authorRole: 'Chief Cricket Editor, Sports Ghuru',
+      readTimeMinutes: 4,
+      isBreaking: true,
+      isTrending: true,
+      viewsCount: 14820,
+      tags: ['CSK', 'IPL 2026', 'TNPL', 'Chepauk', 'Cricket News'],
+    },
+    {
+      title: 'Pro Kabaddi 2026: Tamil Thalaivas Clinch Thrilling 38-36 Victory Against Puneri Paltan in Chennai Leg',
+      slug: 'tamil-thalaivas-thrilling-victory-puneri-paltan-chennai',
+      summary: 'A heart-stopping buzzer raid by Narender Kandola ignited the packed SDAT Nehru Indoor Stadium as Thalaivas pulled off an unforgettable comeback.',
+      content: `The roof almost blew off the SDAT Nehru Indoor Stadium on Monday night as Tamil Thalaivas edged past reigning finalists Puneri Paltan 38-36 in one of the most intense Pro Kabaddi clashes seen this season.
+
+Trailing by 5 points with less than 4 minutes on the clock, Thalaivas staged a heroic defensive masterclass. Corner defender Sagar Rathi produced a pivotal Super Tackle, pinning down the opposition raider to tilt momentum decisively.
+
+With the scores tied at 36-36 and 18 seconds remaining on the clock, star raider Narender Kandola went in for the do-or-die buzzer raid. Evading a vicious ankle block at the right corner, he crossed the midline to seal two golden points, sending thousands of Chennai kabaddi loyalists into euphoric celebrations.
+
+"This win is dedicated to the Chennai crowd," captain Sagar said post-match. "Their thunderous energy pushed us through the final minutes."`,
+      sport: 'Kabaddi',
+      category: 'MATCH_REPORT',
+      imageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'M. Anand Kumar',
+      authorRole: 'Senior Sports Analyst',
+      readTimeMinutes: 3,
+      isBreaking: true,
+      isTrending: true,
+      viewsCount: 9230,
+      tags: ['Pro Kabaddi', 'Tamil Thalaivas', 'Kabaddi', 'Chennai Sports'],
+    },
+    {
+      title: 'Chennai Grandmaster Chess 2026: 18-Year-Old Prodigy Defeats World No. 4 in 41 Moves',
+      slug: 'chennai-grandmaster-chess-2026-prodigy-defeats-world-no-4',
+      summary: 'Demonstrating sublime positional mastery with the Sicilian Defense, Chennai prodigy marks a historic milestone at the international invitational.',
+      content: `Chennai cemented its standing as the Chess Capital of the world once again as 18-year-old Grandmaster from Anna Nagar pulled off a sensational victory over the World No. 4 in Round 6 of the Chennai Masters International Tournament.
+
+Playing with the black pieces against the King's Indian Attack, the teenager sacrificed a central knight on move 23 to open up an unstoppable king-side pawn storm. The international commentator hailed the tactical combination as "reminiscent of Anand in his prime."
+
+With this victory, the young grandmaster crosses the elusive 2720 FIDE live rating mark, virtually securing an invitation to the Candidates tournament next spring.
+
+Tamil Nadu Sports Minister and chess enthusiasts felicitated the champion, noting the importance of local Chennai chess academies that nurture prodigies from age 5.`,
+      sport: 'Chess',
+      category: 'EXCLUSIVE',
+      imageUrl: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'Kavitha Raman',
+      authorRole: 'Chess & Strategy Correspondent',
+      readTimeMinutes: 5,
+      isBreaking: false,
+      isTrending: true,
+      viewsCount: 11450,
+      tags: ['Chess', 'FIDE', 'Chennai Masters', 'Grandmaster'],
+    },
+    {
+      title: 'Tamil Nadu State Athletics Meet: Tirunelveli Sprinter Shatters 100m State Record at Nehru Stadium',
+      slug: 'tamil-nadu-state-athletics-100m-record-shattered-chennai',
+      summary: 'Blistering speed of 10.21 seconds sets a new championship record, qualifying for the upcoming Asian Athletics Championships.',
+      content: `The opening day of the 98th Tamil Nadu State Senior Athletics Championships witnessed history at the Jawaharlal Nehru Stadium in Chennai as 21-year-old sprinter from Tirunelveli clocked an astonishing 10.21 seconds in the Men's 100m final.
+
+Exploding off the blocks with a reaction time of 0.138s, he led from the 30-meter mark and powered through a gentle tailwind of +1.2 m/s to shatter the previous 14-year-old state record by 0.08 seconds.
+
+"All credit goes to my coach and the synthetic track training we did in Chennai over the winter," said the jubilant sprinter, clutching the gold medal. The performance secures his spot on the Indian national squad for the Asian Athletics Championship trials.`,
+      sport: 'Athletics',
+      category: 'TOP_STORY',
+      imageUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'Sanjay Natarajan',
+      authorRole: 'Track & Field Correspondent',
+      readTimeMinutes: 3,
+      isBreaking: false,
+      isTrending: false,
+      viewsCount: 6540,
+      tags: ['Athletics', '100m Record', 'Nehru Stadium', 'Tamil Nadu Sports'],
+    },
+    {
+      title: 'Chennaiyin FC Stun League Leaders With 94th-Minute Dramatic Header at Marina Arena',
+      slug: 'chennaiyin-fc-stun-league-leaders-94th-minute-header',
+      summary: 'Marina Machans stay alive in the ISL playoffs chase following a heroic stoppage-time corner finish in front of 22,000 cheering fans.',
+      content: `Chennaiyin FC produced one of their trademark stirring comebacks at the Marina Arena, overturning a one-goal deficit to defeat the league leaders 2-1 in a nail-biting Indian Super League encounter.
+
+After conceding early in the first half, the Machans regrouped under head coach tactical changes, shifting to an aggressive 3-4-3 formation that pressured the opposition defense into repeated turnovers.
+
+The equalizer came in the 72nd minute courtesy of a rifled half-volley from 25 yards out. But the pinnacle moment arrived in the 4th minute of stoppage time when a pinpoint corner found the towering header of Chennai's vice-captain, sparking jubilant scenes among the B-Stand Blues faithful.`,
+      sport: 'Football',
+      category: 'MATCH_REPORT',
+      imageUrl: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'V. Sundaram',
+      authorRole: 'Senior Football Writer',
+      readTimeMinutes: 4,
+      isBreaking: false,
+      isTrending: true,
+      viewsCount: 13200,
+      tags: ['Chennaiyin FC', 'ISL', 'Indian Football', 'Marina Arena'],
+    },
+    {
+      title: 'Indian Open Badminton 2026: Sensational Comeback Win for Chennai Shuttler in Quarterfinals',
+      slug: 'indian-open-badminton-2026-sensational-comeback-chennai-shuttler',
+      summary: 'Displaying relentless grit and deceptive net play, Velachery-trained shuttler books semifinal berth in three thrilling games.',
+      content: `In a match lasting 78 grueling minutes, Chennai's 20-year-old rising badminton star produced the upset of the tournament, overcoming the third-seeded Indonesian rival 18-21, 21-17, 22-20 to enter the semifinals of the Indian Open BWF World Tour event.
+
+Training out of Smash Point Arena in Velachery, the shuttler utilized deceptive slice drops and court coverage to wear down the hard-hitting Indonesian opponent in a tense third game that featured four match points saved.
+
+"The stamina drills and footwork training I underwent this year made all the difference in the final rallies," she remarked after collapsing to the floor in emotion following the final match-winning cross-court smash.`,
+      sport: 'Badminton',
+      category: 'TOP_STORY',
+      imageUrl: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'Priya Narayanan',
+      authorRole: 'Badminton Correspondent',
+      readTimeMinutes: 3,
+      isBreaking: false,
+      isTrending: false,
+      viewsCount: 7890,
+      tags: ['Badminton', 'BWF', 'Indian Open', 'Chennai Shuttlers'],
+    },
+    {
+      title: 'Grassroots Revolution: Sports Ghuru Launches Free Academy Trial Scheme Across 15 Chennai Zones',
+      slug: 'sports-ghuru-launches-free-academy-trial-scheme-chennai',
+      summary: 'Parents can now discover certified NIS coaches, inspect turf infrastructure, and attend zero-cost practice sessions before committing.',
+      content: `In a landmark move aimed at boosting grassroots sports participation across Tamil Nadu, digital platform Sports Ghuru announced the unified rollout of its Free Trial Session initiative covering cricket, football, badminton, tennis, swimming, and kabaddi academies across Chennai.
+
+Starting this week, parents in Anna Nagar, Velachery, Adyar, Mogappair, T. Nagar, and Tambaram can browse verified sports centers, review coaching certifications, and book free introductory trial batches without upfront registration fees.
+
+Over 15 verified Chennai sports academies and 20 certified coaches have partnered with the platform to offer structured coaching evaluations, physical agility assessments, and child-safe training environments for youth athletes aged 5 to 18.`,
+      sport: 'General',
+      category: 'EXCLUSIVE',
+      imageUrl: 'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1200&q=80',
+      authorName: 'Sports Ghuru Editorial Desk',
+      authorRole: 'Special Feature',
+      readTimeMinutes: 3,
+      isBreaking: true,
+      isTrending: true,
+      viewsCount: 18900,
+      tags: ['Grassroots Sports', 'Academy Trials', 'Chennai Sports', 'Sports Ghuru'],
+    },
+  ];
+
+  for (const art of newsArticles) {
+    await prisma.newsArticle.create({
+      data: {
+        title: art.title,
+        slug: art.slug,
+        summary: art.summary,
+        content: art.content,
+        sport: art.sport,
+        category: art.category,
+        imageUrl: art.imageUrl,
+        authorName: art.authorName,
+        authorRole: art.authorRole,
+        readTimeMinutes: art.readTimeMinutes,
+        isBreaking: art.isBreaking,
+        isTrending: art.isTrending,
+        viewsCount: art.viewsCount,
+        tagsJson: JSON.stringify(art.tags),
+      },
+    });
+  }
+
+  // 11. Create Real-Time Dynamic Live Match Scorecards
+  console.log('⚡ Creating live sports scores & scorecards...');
+  const liveMatches = [
+    {
+      sport: 'Cricket',
+      tournamentName: 'IPL 2026 - Match 28',
+      team1Name: 'Chennai Super Kings',
+      team1Score: '186/4 (18.4 ov)',
+      team1Logo: 'CSK',
+      team2Name: 'Mumbai Indians',
+      team2Score: '182/7 (20.0 ov)',
+      team2Logo: 'MI',
+      status: 'LIVE',
+      statusDetail: 'CSK need 4 runs from 8 balls. Ruturaj 82* (48), Shivam Dube 38* (18)',
+      venue: 'MA Chidambaram Stadium, Chepauk',
+      city: 'Chennai',
+      matchTime: 'Today, 07:30 PM',
+      summaryNotes: 'Target: 183. Current Run Rate: 9.96. Required Run Rate: 3.00',
+    },
+    {
+      sport: 'Football',
+      tournamentName: 'Indian Super League 2026',
+      team1Name: 'Chennaiyin FC',
+      team1Score: '2',
+      team1Logo: 'CFC',
+      team2Name: 'Bengaluru FC',
+      team2Score: '1',
+      team2Logo: 'BFC',
+      status: 'LIVE',
+      statusDetail: '89th Min: Corner to Chennaiyin FC. Goalscorers: Murray 24\', Edwards 72\' | Chhetri 41\'',
+      venue: 'Jawaharlal Nehru Marina Arena',
+      city: 'Chennai',
+      matchTime: 'Today, 07:30 PM',
+      summaryNotes: 'High-voltage Southern Derby clash with playoff spot at stake.',
+    },
+    {
+      sport: 'Kabaddi',
+      tournamentName: 'Pro Kabaddi League - Season 12',
+      team1Name: 'Tamil Thalaivas',
+      team1Score: '34',
+      team1Logo: 'THAL',
+      team2Name: 'Dabang Delhi KC',
+      team2Score: '31',
+      team2Logo: 'DEL',
+      status: 'LIVE',
+      statusDetail: '2nd Half - 36th Min: Super Tackle opportunity for Tamil Thalaivas!',
+      venue: 'SDAT Nehru Indoor Stadium',
+      city: 'Chennai',
+      matchTime: 'Today, 08:30 PM',
+      summaryNotes: 'Narender Kandola leading raid points (11). Sagar with 4 tackle points.',
+    },
+    {
+      sport: 'Badminton',
+      tournamentName: 'India Open BWF Super 750',
+      team1Name: 'H.S. Prannoy (IND)',
+      team1Score: '19 (Game 3)',
+      team1Logo: 'IND',
+      team2Name: 'Shi Yuqi (CHN)',
+      team2Score: '18 (Game 3)',
+      team2Logo: 'CHN',
+      status: 'LIVE',
+      statusDetail: 'Deciding 3rd Game: 18-21, 21-17, 19-18. Thrilling 42-shot rally!',
+      venue: 'KD Jadhav Indoor Arena',
+      city: 'New Delhi',
+      matchTime: 'Today, 05:45 PM',
+      summaryNotes: 'Quarterfinals men singles showdown.',
+    },
+    {
+      sport: 'Cricket',
+      tournamentName: 'Ranji Trophy 2026 - Elite Group B',
+      team1Name: 'Tamil Nadu',
+      team1Score: '348 & 182/3',
+      team1Logo: 'TN',
+      team2Name: 'Karnataka',
+      team2Score: '294 all out',
+      team2Logo: 'KAR',
+      status: 'COMPLETED',
+      statusDetail: 'Match Drawn - Tamil Nadu took 1st innings lead (3 points)',
+      venue: 'MAC Turf, Chepauk',
+      city: 'Chennai',
+      matchTime: 'Day 4 Stumps',
+      summaryNotes: 'Sai Sudharsan 142 in 1st innings, Sai Kishore 5/72.',
+    },
+  ];
+
+  for (const m of liveMatches) {
+    await prisma.liveMatch.create({
+      data: m,
+    });
+  }
+
+  // 12. Create Sports Events & Competitions Details
+  console.log('🏅 Creating sports events & competition calendars...');
+  const sportsEvents = [
+    {
+      title: 'Chennai International City Marathon 2026',
+      slug: 'chennai-international-marathon-2026',
+      sport: 'Athletics',
+      eventType: 'MARATHON',
+      venue: 'Besant Nagar Promenade to Marina Lighthouse',
+      city: 'Chennai',
+      startDate: '2026-11-29',
+      endDate: '2026-11-29',
+      organizer: 'Chennai Runners & Tamil Nadu Athletics Association',
+      entryFeeInr: 800,
+      prizePoolInr: 2500000,
+      eligibility: 'Open to all runners (Full 42k, Half 21k, 10k & 5k Fun Run)',
+      imageUrl: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=80',
+      description: 'The premier scenic coastal marathon in South India featuring over 25,000 national and international runners with timing chips, hydration hubs, and official medals.',
+      status: 'UPCOMING',
+    },
+    {
+      title: 'TNCA 1st Division Senior Cricket League 2026-27',
+      slug: 'tnca-1st-division-cricket-league-2026',
+      sport: 'Cricket',
+      eventType: 'LEAGUE',
+      venue: 'Chepauk, Guru Nanak College, MRF Pace Foundation',
+      city: 'Chennai',
+      startDate: '2026-12-01',
+      endDate: '2027-02-28',
+      organizer: 'Tamil Nadu Cricket Association',
+      entryFeeInr: 0,
+      prizePoolInr: 1500000,
+      eligibility: 'Affiliated TNCA First Division Senior Clubs',
+      imageUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80',
+      description: 'The golden cradle of Tamil Nadu cricket where Ranji, IPL, and Indian national team players compete over 2-day red ball encounters.',
+      status: 'UPCOMING',
+    },
+    {
+      title: 'Tamil Nadu State Open Junior Badminton Championship',
+      slug: 'tamil-nadu-state-open-junior-badminton-championship-2026',
+      sport: 'Badminton',
+      eventType: 'CHAMPIONSHIP',
+      venue: 'Smash Point Badminton Arena, Velachery',
+      city: 'Chennai',
+      startDate: '2026-12-08',
+      endDate: '2026-12-11',
+      organizer: 'Tamil Nadu Badminton Association (TNBA)',
+      entryFeeInr: 600,
+      prizePoolInr: 500000,
+      eligibility: 'Under-13, Under-15, and Under-17 Boys & Girls Singles/Doubles',
+      imageUrl: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=1200&q=80',
+      description: 'Official state ranking tournament for junior national selection points with Yonex shuttlecocks provided on 8 Olympic-grade wooden synthetic courts.',
+      status: 'UPCOMING',
+    },
+    {
+      title: 'Tamil Nadu State Youth Football Selection Trials',
+      slug: 'tamil-nadu-youth-football-selection-trials-2026',
+      sport: 'Football',
+      eventType: 'SELECTION_TRIALS',
+      venue: 'Marina Football Grounds, Besant Nagar',
+      city: 'Chennai',
+      startDate: '2026-12-14',
+      endDate: '2026-12-16',
+      organizer: 'Chennai Football Association & Sports Ghuru',
+      entryFeeInr: 0,
+      prizePoolInr: 0,
+      eligibility: 'Boys born between Jan 1, 2010 and Dec 31, 2012 (U-15)',
+      imageUrl: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1200&q=80',
+      description: 'Open state trials to select the 22-man Tamil Nadu squad for the upcoming Junior National Football Championship (B.C. Roy Trophy).',
+      status: 'UPCOMING',
+    },
+    {
+      title: 'South Zone Inter-University Basketball Tournament',
+      slug: 'south-zone-inter-university-basketball-2026',
+      sport: 'Basketball',
+      eventType: 'CHAMPIONSHIP',
+      venue: 'Loyola College Indoor Stadium, Nungambakkam',
+      city: 'Chennai',
+      startDate: '2026-12-20',
+      endDate: '2026-12-24',
+      organizer: 'Association of Indian Universities (AIU)',
+      entryFeeInr: 0,
+      prizePoolInr: 300000,
+      eligibility: 'Recognized collegiate university teams across South India',
+      imageUrl: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80',
+      description: 'Top collegiate hoopers battling for the South Zone university title on FIBA approved hardwood courts.',
+      status: 'UPCOMING',
+    },
+  ];
+
+  for (const ev of sportsEvents) {
+    await prisma.sportsEvent.create({
+      data: ev,
+    });
+  }
+
   console.log('✅ Sports Ghuru database seeding completed successfully!');
 }
 

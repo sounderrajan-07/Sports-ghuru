@@ -16,6 +16,9 @@ import { coachRoutes } from './modules/coaches/coaches.routes.js';
 import { facilityRoutes } from './modules/facilities/facilities.routes.js';
 import { campRoutes } from './modules/camps/camps.routes.js';
 import { adminRoutes } from './modules/admin/admin.routes.js';
+import { newsRoutes } from './modules/news/news.routes.js';
+import { scoreRoutes } from './modules/scores/scores.routes.js';
+import { eventRoutes } from './modules/events/events.routes.js';
 
 export function createApp() {
   const app = express();
@@ -55,6 +58,9 @@ export function createApp() {
   app.use('/api/v1/facilities', facilityRoutes);
   app.use('/api/v1/camps', campRoutes);
   app.use('/api/v1/admin', adminRoutes);
+  app.use('/api/v1/news', newsRoutes);
+  app.use('/api/v1/scores', scoreRoutes);
+  app.use('/api/v1/events', eventRoutes);
 
   // Global error handler
   app.use(errorHandler);

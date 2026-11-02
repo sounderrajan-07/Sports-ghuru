@@ -1,11 +1,18 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.js';
+import { LiveScoreTicker } from './components/common/LiveScoreTicker.js';
 import { Navbar } from './components/common/Navbar.js';
 import { Footer } from './components/common/Footer.js';
 
-// Pages
+// Sports News & Live Scores & Events Pages
 import { HomePage } from './features/home/HomePage.js';
+import { NewsListPage } from './features/news/NewsListPage.js';
+import { NewsDetailPage } from './features/news/NewsDetailPage.js';
+import { LiveScoreCenterPage } from './features/scores/LiveScoreCenterPage.js';
+import { SportsEventsPage } from './features/events/SportsEventsPage.js';
+
+// Academy & Booking Features
 import { AcademiesSearchPage } from './features/academies/AcademiesSearchPage.js';
 import { AcademyDetailPage } from './features/academies/AcademyDetailPage.js';
 import { CoachesPage } from './features/coaches/CoachesPage.js';
@@ -24,10 +31,23 @@ export const App: React.FC = () => {
     <AuthProvider>
       <BrowserRouter>
         <div className="flex flex-col min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-slate-950">
+          {/* Top Live Breaking News & Score Ticker */}
+          <LiveScoreTicker />
+
+          {/* Main Navigation */}
           <Navbar />
+
+          {/* Core App View */}
           <main className="flex-1">
             <Routes>
+              {/* Sports News & Scores */}
               <Route path="/" element={<HomePage />} />
+              <Route path="/news" element={<NewsListPage />} />
+              <Route path="/news/:slug" element={<NewsDetailPage />} />
+              <Route path="/scores" element={<LiveScoreCenterPage />} />
+              <Route path="/events" element={<SportsEventsPage />} />
+
+              {/* Academy Discovery & Bookings */}
               <Route path="/academies" element={<AcademiesSearchPage />} />
               <Route path="/academies/:slug" element={<AcademyDetailPage />} />
               <Route path="/coaches" element={<CoachesPage />} />
@@ -35,6 +55,8 @@ export const App: React.FC = () => {
               <Route path="/camps" element={<CampsPage />} />
               <Route path="/tournaments" element={<TournamentsPage />} />
               <Route path="/tournaments/:slug" element={<TournamentDetailPage />} />
+
+              {/* Academy Management & Portals */}
               <Route path="/list-your-academy" element={<AcademyRegistrationWizard />} />
               <Route path="/academy-portal" element={<AcademyPortal />} />
               <Route path="/admin" element={<AdminPortal />} />
@@ -42,10 +64,11 @@ export const App: React.FC = () => {
               <Route path="/register" element={<RegisterPage />} />
             </Routes>
           </main>
+
+          {/* Footer */}
           <Footer />
         </div>
       </BrowserRouter>
     </AuthProvider>
   );
 };
-

@@ -281,3 +281,68 @@ model AuditLog {
   ipAddress    String?
   createdAt    DateTime @default(now())
 }
+
+model NewsArticle {
+  id              String   @id @default(uuid())
+  title           String
+  slug            String   @unique
+  summary         String
+  content         String
+  sport           String   // Cricket, Football, Kabaddi, Badminton, Chess, Athletics, Tennis, General
+  category        String   // BREAKING, TOP_STORY, MATCH_REPORT, GRASSROOTS, EXCLUSIVE, INTERVIEW
+  imageUrl        String
+  authorName      String   @default("Sports Ghuru Editorial Desk")
+  authorRole      String   @default("Senior Sports Correspondent")
+  readTimeMinutes Int      @default(3)
+  isBreaking      Boolean  @default(false)
+  isTrending      Boolean  @default(false)
+  viewsCount      Int      @default(0)
+  tagsJson        String   // JSON stringified array of tags
+  publishedAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model LiveMatch {
+  id            String   @id @default(uuid())
+  sport         String   // Cricket, Football, Kabaddi, Badminton, Tennis
+  tournamentName String
+  team1Name     String
+  team1Score    String
+  team1Logo     String?
+  team2Name     String
+  team2Score    String
+  team2Logo     String?
+  status        String   @default("LIVE") // LIVE, COMPLETED, UPCOMING
+  statusDetail  String   // e.g. "Over 17.4: CSK 178/4, need 14 runs from 14 balls"
+  venue         String
+  city          String   @default("Chennai")
+  matchTime     String   // e.g. "Today, 07:30 PM"
+  summaryNotes  String?
+  isFeatured    Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model SportsEvent {
+  id              String   @id @default(uuid())
+  title           String
+  slug            String   @unique
+  sport           String
+  eventType       String   // CHAMPIONSHIP, MARATHON, SELECTION_TRIALS, LEAGUE, OPEN_MEET
+  venue           String
+  city            String   @default("Chennai")
+  startDate       String
+  endDate         String
+  organizer       String
+  entryFeeInr     Int      @default(0)
+  prizePoolInr    Int      @default(0)
+  eligibility     String   // e.g. "Under-14 & Under-17 Boys & Girls"
+  registrationUrl String?
+  imageUrl        String?
+  description     String
+  status          String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
