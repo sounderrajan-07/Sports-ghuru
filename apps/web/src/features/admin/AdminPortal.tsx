@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { Badge } from '../../components/common/Badge.js';
 import { Modal } from '../../components/common/Modal.js';
+import { AdminLoginPage } from './AdminLoginPage.js';
 import {
   Shield,
   CheckCircle2,
@@ -27,6 +28,7 @@ import {
   Activity,
   LogOut,
   RefreshCw,
+  Globe,
 } from 'lucide-react';
 
 export const AdminPortal: React.FC = () => {
@@ -99,13 +101,7 @@ export const AdminPortal: React.FC = () => {
   const [modalAction, setModalAction] = useState<'reject' | 'changes'>('reject');
   const [feedbackReason, setFeedbackReason] = useState<string>('');
 
-  useEffect(() => {
-    if (!isLoading) {
-      if (!isAuthenticated || (user?.role !== 'SUPER_ADMIN' && user?.role !== 'SPORTS_ADMIN')) {
-        navigate('/admin/login');
-      }
-    }
-  }, [isLoading, isAuthenticated, user, navigate]);
+  // Remove redirect; unauthenticated state renders AdminLoginPage directly in-place on /admin
 
   const loadAllAdminData = async () => {
     setLoading(true);
@@ -343,6 +339,19 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-400" />
+      </div>
+    );
+  }
+
+  // Amaze Times pattern: Unauthenticated visits directly render the secure Admin Login form on /admin
+  if (!isAuthenticated || (user?.role !== 'SUPER_ADMIN' && user?.role !== 'SPORTS_ADMIN')) {
+    return <AdminLoginPage onLoginSuccess={loadAllAdminData} />;
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
@@ -376,6 +385,14 @@ export const AdminPortal: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-4">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>View Website</span>
+            </Link>
+
             <button
               onClick={loadAllAdminData}
               title="Refresh Data"
@@ -390,9 +407,8 @@ export const AdminPortal: React.FC = () => {
             </div>
 
             <button
-              onClick={() => {
-                logout();
-                navigate('/admin/login');
+              onClick={async () => {
+                await logout();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/60 text-xs font-bold transition-colors"
             >

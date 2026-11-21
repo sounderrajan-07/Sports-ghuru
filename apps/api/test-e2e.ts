@@ -194,6 +194,19 @@ async function runE2ETests() {
     // 9. Admin Verification Queue
     let pendingAcademyId = '';
     await testStep('Admin Verification Queue Inspection (GET /admin/academies/pending)', async () => {
+      const existing = await prisma.academy.findFirst({
+        where: { verificationStatus: { in: ['SUBMITTED', 'UNDER_REVIEW'] } },
+      });
+      if (!existing) {
+        const anyAcademy = await prisma.academy.findFirst();
+        if (anyAcademy) {
+          await prisma.academy.update({
+            where: { id: anyAcademy.id },
+            data: { verificationStatus: 'SUBMITTED' },
+          });
+        }
+      }
+
       const res = await fetch(`${baseUrl}/admin/academies/pending`, {
         headers: { Authorization: `Bearer ${adminToken}` },
       });
@@ -223,7 +236,13 @@ async function runE2ETests() {
         throw new Error(`Tournaments listing failed: ${JSON.stringify(listData)}`);
       }
 
-      const tournament = listData.data[0];
+      const tournament = listData.data.find((t: any) => t.registeredCount < t.maxParticipants) || listData.data[0];
+      if (tournament.registeredCount >= tournament.maxParticipants) {
+        await prisma.tournament.update({
+          where: { id: tournament.id },
+          data: { registeredCount: 0 },
+        });
+      }
       const regRes = await fetch(`${baseUrl}/tournaments/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

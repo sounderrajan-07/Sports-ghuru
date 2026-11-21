@@ -15,7 +15,11 @@ import {
   Fingerprint,
 } from 'lucide-react';
 
-export const AdminLoginPage: React.FC = () => {
+interface AdminLoginPageProps {
+  onLoginSuccess?: () => void;
+}
+
+export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onLoginSuccess }) => {
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
 
@@ -36,7 +40,11 @@ export const AdminLoginPage: React.FC = () => {
         const { token: jwtToken } = res.data.data;
         localStorage.setItem('sports_ghuru_token', jwtToken);
         await refreshUser();
-        navigate('/admin');
+        if (onLoginSuccess) {
+          onLoginSuccess();
+        } else {
+          navigate('/admin');
+        }
       }
     } catch (err: any) {
       console.error('Admin login error', err);
