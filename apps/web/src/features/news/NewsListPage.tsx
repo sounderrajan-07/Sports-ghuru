@@ -16,12 +16,18 @@ import {
 
 const SPORTS_FILTERS = [
   { id: 'ALL', label: 'All Sports' },
-  { id: 'Cricket', label: '🏏 Cricket' },
-  { id: 'Football', label: '⚽ Football' },
+  { id: 'GIRLS_SPORTS', label: '👧 Women & Girls Sports' },
+  { id: 'Silambam', label: '🎋 Silambam (சிலம்பம்)' },
+  { id: 'Boxing', label: '🥊 Boxing' },
+  { id: 'Cricket', label: '🏏 Cricket & WPL' },
+  { id: 'Football', label: '⚽ Football & IWL' },
+  { id: 'Hockey', label: '🏒 Hockey' },
   { id: 'Kabaddi', label: '🤼 Kabaddi' },
   { id: 'Badminton', label: '🏸 Badminton' },
   { id: 'Chess', label: '♟️ Chess' },
   { id: 'Athletics', label: '🏃 Athletics' },
+  { id: 'Basketball', label: '🏀 Basketball' },
+  { id: 'Skating', label: '⛸️ Skating' },
 ];
 
 const CATEGORY_FILTERS = [

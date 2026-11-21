@@ -12,7 +12,23 @@ export class NewsController {
       const skip = (page - 1) * limit;
 
       const where: any = {};
-      if (sport && sport !== 'ALL') where.sport = sport;
+      if (sport && sport !== 'ALL') {
+        if (sport === 'GIRLS_SPORTS' || sport === 'WOMEN') {
+          where.OR = [
+            { title: { contains: 'Women' } },
+            { title: { contains: 'Girl' } },
+            { title: { contains: 'WPL' } },
+            { title: { contains: 'IWL' } },
+            { summary: { contains: 'Women' } },
+            { summary: { contains: 'Girl' } },
+            { tagsJson: { contains: 'Women' } },
+            { tagsJson: { contains: 'Girls' } },
+            { tagsJson: { contains: 'WPL' } },
+          ];
+        } else {
+          where.sport = sport;
+        }
+      }
       if (category && category !== 'ALL') where.category = category;
       if (search) {
         where.OR = [

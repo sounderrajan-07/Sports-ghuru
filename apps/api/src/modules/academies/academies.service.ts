@@ -38,7 +38,18 @@ export class AcademiesService {
     }
 
     if (filters.sport) {
-      where.sportsJson = { contains: filters.sport };
+      if (filters.sport === 'GIRLS_SPORTS' || filters.sport === 'WOMEN') {
+        where.OR = [
+          { name: { contains: 'Girls' } },
+          { name: { contains: 'Women' } },
+          { name: { contains: 'Veera Mangai' } },
+          { description: { contains: 'girls' } },
+          { description: { contains: 'women' } },
+          { facilitiesJson: { contains: 'Girls' } },
+        ];
+      } else {
+        where.sportsJson = { contains: filters.sport };
+      }
     }
 
     if (filters.hasTrial !== undefined) {

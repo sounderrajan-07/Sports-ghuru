@@ -101,6 +101,21 @@ export const HomePage: React.FC = () => {
   const secondaryStories = news.length > 1 ? news.slice(1, 4) : [];
   const cricketStories = news.filter((n) => n.sport === 'Cricket').slice(0, 3);
   const footballStories = news.filter((n) => n.sport === 'Football').slice(0, 3);
+  const girlsStories = news.filter((n) =>
+    n.title?.toLowerCase().includes('girl') ||
+    n.title?.toLowerCase().includes('women') ||
+    n.title?.toLowerCase().includes('wpl') ||
+    n.title?.toLowerCase().includes('vaishali') ||
+    n.title?.toLowerCase().includes('silambam') ||
+    n.summary?.toLowerCase().includes('women') ||
+    n.summary?.toLowerCase().includes('girl')
+  ).slice(0, 4);
+  const girlsEvents = sportsEvents.filter((ev) =>
+    ev.title?.toLowerCase().includes('girl') ||
+    ev.title?.toLowerCase().includes('women') ||
+    ev.eligibility?.toLowerCase().includes('girl') ||
+    ev.eligibility?.toLowerCase().includes('women')
+  ).slice(0, 3);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -396,17 +411,21 @@ export const HomePage: React.FC = () => {
               >
                 All Sports
               </button>
-              {['Cricket', 'Badminton', 'Football', 'Tennis', 'Swimming', 'Basketball'].map((sp) => (
+              {['GIRLS_SPORTS', 'Silambam', 'Boxing', 'Hockey', 'Cricket', 'Badminton', 'Football', 'Tennis', 'Swimming', 'Basketball'].map((sp) => (
                 <button
                   key={sp}
                   onClick={() => handleFilterAcademies(sp, selectedLocality)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                     selectedSport === sp
-                      ? 'bg-emerald-500 text-slate-950'
+                      ? sp === 'GIRLS_SPORTS'
+                        ? 'bg-pink-600 text-white'
+                        : 'bg-emerald-500 text-slate-950'
+                      : sp === 'GIRLS_SPORTS'
+                      ? 'bg-pink-950/60 text-pink-300 border border-pink-700/50 hover:bg-pink-900/60'
                       : 'bg-slate-800 text-slate-300 hover:text-white'
                   }`}
                 >
-                  {sp}
+                  {sp === 'GIRLS_SPORTS' ? '👧 Girls Batches' : sp === 'Silambam' ? '🎋 Silambam' : sp === 'Boxing' ? '🥊 Boxing' : sp === 'Hockey' ? '🏒 Hockey' : sp}
                 </button>
               ))}
             </div>
@@ -587,7 +606,172 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. Sport-Specific Editorial Rows (Cricket & Football) */}
+      {/* 4. DEDICATED SPOTLIGHT: EMPOWERING GIRLS IN SPORTS / பெண்கள் விளையாட்டு அரங்கம் */}
+      <section className="bg-gradient-to-b from-slate-950 via-pink-950/20 to-slate-950 border-t border-b border-pink-900/30 py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Section Header */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-pink-500/20 border border-pink-500/40 text-pink-300 text-xs font-black mb-3">
+                <Sparkles className="w-4 h-4 text-pink-400" />
+                <span>VEERA MAGAL: GIRLS & WOMEN IN SPORTS</span>
+              </div>
+              <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight flex items-center gap-3">
+                <span>Empowering Girls in Sports</span>
+                <span className="text-pink-400 text-2xl sm:text-3xl font-bold font-serif hidden sm:inline">| பெண்கள் விளையாட்டு அரங்கம்</span>
+              </h2>
+              <p className="mt-2 text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
+                Dedicated spotlight on Tamil Nadu’s rising female champions, girls-only selection trials, certified women coaches, and child-safe academy batches.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <Link
+                to="/news?sport=GIRLS_SPORTS"
+                className="px-5 py-2.5 bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-pink-600/20 transition-all flex items-center gap-1.5"
+              >
+                <span>Girls Sports News Desk</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/academies?sport=GIRLS_SPORTS"
+                className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-pink-300 border border-pink-500/30 font-bold text-xs rounded-xl transition-all"
+              >
+                Girls Batches & Free Trials
+              </Link>
+            </div>
+          </div>
+
+          {/* 3 Impact Stat Pillars */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            <div className="bg-slate-900/80 border border-pink-900/40 rounded-2xl p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
+                <Award className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-white font-bold text-sm">100% Free Selection Trials</h4>
+                <p className="text-xs text-slate-400 mt-0.5">TNCA U-15/U-19 Girls Cricket, SDAT Silambam & Boxing trials.</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-900/80 border border-pink-900/40 rounded-2xl p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
+                <UserCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-white font-bold text-sm">Certified Women Coaches</h4>
+                <p className="text-xs text-slate-400 mt-0.5">NIS, BWF, BCCI, and FIBA accredited female mentors.</p>
+              </div>
+            </div>
+
+            <div className="bg-slate-900/80 border border-pink-900/40 rounded-2xl p-5 flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-white font-bold text-sm">Safe Campus & Locker Suites</h4>
+                <p className="text-xs text-slate-400 mt-0.5">CCTV monitored, dedicated girls changing rooms & female staff.</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Girls News Stories Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+            {girlsStories.map((item) => (
+              <Link
+                key={item.id}
+                to={`/news/${item.slug}`}
+                className="group bg-slate-900 border border-slate-800 hover:border-pink-500/50 rounded-2xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-xl hover:shadow-pink-500/5"
+              >
+                <div className="relative h-44 overflow-hidden">
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
+                  <span className="absolute top-2 left-2 bg-pink-600/90 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-sm">
+                    {item.sport}
+                  </span>
+                </div>
+                <div className="p-4 flex-1 flex flex-col justify-between">
+                  <h3 className="font-bold text-sm text-white group-hover:text-pink-300 transition-colors line-clamp-2 leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                    {item.summary}
+                  </p>
+                  <div className="mt-4 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+                    <span>{item.authorName}</span>
+                    <span className="text-pink-400 font-bold flex items-center">
+                      Read <ChevronRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+
+          {/* Girls Selection Trials & Competitions Strip */}
+          {girlsEvents.length > 0 && (
+            <div className="bg-slate-900/90 border border-pink-900/40 rounded-3xl p-6 sm:p-8">
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2.5">
+                  <Trophy className="w-5 h-5 text-pink-400" />
+                  <div>
+                    <h3 className="font-black text-white text-lg">Girls Open Selection Trials & Championships</h3>
+                    <p className="text-xs text-slate-400">Register directly for district & state scouting camps</p>
+                  </div>
+                </div>
+                <Link
+                  to="/events?sport=GIRLS_SPORTS"
+                  className="text-xs font-bold text-pink-400 hover:text-pink-300 flex items-center gap-1"
+                >
+                  View All Girls Events <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {girlsEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="bg-slate-950/80 border border-slate-800 hover:border-pink-500/30 rounded-2xl p-4 flex flex-col justify-between transition-all"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-[10px] text-pink-400 font-bold mb-2">
+                        <span className="uppercase">{ev.sport} • {ev.eventType?.replace('_', ' ')}</span>
+                        {ev.entryFeeInr === 0 ? (
+                          <span className="text-emerald-400 font-extrabold uppercase">FREE ENTRY</span>
+                        ) : (
+                          <span className="text-amber-400 font-bold">₹{ev.entryFeeInr}</span>
+                        )}
+                      </div>
+                      <h4 className="font-bold text-sm text-white leading-snug line-clamp-2">
+                        {ev.title}
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-1 line-clamp-2">
+                        {ev.eligibility}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+                      <span className="text-slate-400 font-semibold">{ev.venue}</span>
+                      <Link
+                        to="/events"
+                        className="text-pink-400 font-bold hover:underline"
+                      >
+                        Register →
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 5. Sport-Specific Editorial Rows (Cricket & Football) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-12">
         <div>
           <div className="flex items-center justify-between mb-6">

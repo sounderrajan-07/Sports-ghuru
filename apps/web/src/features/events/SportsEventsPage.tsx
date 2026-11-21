@@ -25,13 +25,18 @@ const EVENT_TYPES = [
 ];
 
 const SPORT_OPTIONS = [
-  'ALL',
-  'Cricket',
-  'Football',
-  'Athletics',
-  'Badminton',
-  'Kabaddi',
-  'Chess',
+  { id: 'ALL', label: 'All Sports' },
+  { id: 'GIRLS_SPORTS', label: '👧 Girls Only Trials & Meets' },
+  { id: 'Silambam', label: '🎋 Silambam (சிலம்பம்)' },
+  { id: 'Boxing', label: '🥊 Boxing' },
+  { id: 'Hockey', label: '🏒 Hockey' },
+  { id: 'Cricket', label: '🏏 Cricket' },
+  { id: 'Football', label: '⚽ Football' },
+  { id: 'Athletics', label: '🏃 Athletics' },
+  { id: 'Badminton', label: '🏸 Badminton' },
+  { id: 'Basketball', label: '🏀 Basketball' },
+  { id: 'Kabaddi', label: '🤼 Kabaddi' },
+  { id: 'Chess', label: '♟️ Chess' },
 ];
 
 export const SportsEventsPage: React.FC = () => {
@@ -151,15 +156,17 @@ export const SportsEventsPage: React.FC = () => {
             </span>
             {SPORT_OPTIONS.map((sport) => (
               <button
-                key={sport}
-                onClick={() => setSelectedSport(sport)}
+                key={sport.id}
+                onClick={() => setSelectedSport(sport.id)}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  selectedSport === sport
-                    ? 'bg-blue-600 text-white font-bold'
+                  selectedSport === sport.id
+                    ? sport.id === 'GIRLS_SPORTS'
+                      ? 'bg-pink-600 text-white font-bold'
+                      : 'bg-blue-600 text-white font-bold'
                     : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80'
                 }`}
               >
-                {sport === 'ALL' ? 'All Sports' : sport}
+                {sport.label}
               </button>
             ))}
           </div>
@@ -212,8 +219,16 @@ export const SportsEventsPage: React.FC = () => {
                         {event.sport}
                       </span>
                       <span className="bg-blue-600/90 backdrop-blur-md text-white font-bold text-[10px] px-2.5 py-1 rounded-md uppercase tracking-wider">
-                        {event.eventType.replace('_', ' ')}
+                        {event.eventType?.replace('_', ' ')}
                       </span>
+                      {(event.title?.toLowerCase().includes('girl') ||
+                        event.eligibility?.toLowerCase().includes('girl') ||
+                        event.title?.toLowerCase().includes('women') ||
+                        event.eligibility?.toLowerCase().includes('women')) && (
+                        <span className="bg-pink-600/95 backdrop-blur-md text-white font-black text-[10px] px-2.5 py-1 rounded-md uppercase tracking-wider">
+                          👧 Girls & Women
+                        </span>
+                      )}
                     </div>
 
                     {event.prizePool && (

@@ -16,9 +16,12 @@ import {
 
 const SPORTS_TABS = [
   { id: 'ALL', label: 'All Matches' },
-  { id: 'Cricket', label: '🏏 Cricket' },
-  { id: 'Football', label: '⚽ Football' },
-  { id: 'Kabaddi', label: '🤼 Pro Kabaddi' },
+  { id: 'GIRLS_SPORTS', label: '👧 Women & Girls Sports' },
+  { id: 'Cricket', label: '🏏 Cricket & WPL' },
+  { id: 'Football', label: '⚽ Football & IWL' },
+  { id: 'Silambam', label: '🎋 Silambam (சிலம்பம்)' },
+  { id: 'Hockey', label: '🏒 Hockey' },
+  { id: 'Kabaddi', label: '🤼 Kabaddi' },
   { id: 'Badminton', label: '🏸 Badminton' },
 ];
 
@@ -187,6 +190,15 @@ export const LiveScoreCenterPage: React.FC = () => {
                         <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
                           {m.sport}
                         </span>
+                        {(m.tournamentName?.toLowerCase().includes('women') ||
+                          m.tournamentName?.toLowerCase().includes('wpl') ||
+                          m.tournamentName?.toLowerCase().includes('iwl') ||
+                          m.tournamentName?.toLowerCase().includes('girls') ||
+                          m.team1Name?.toLowerCase().includes('women')) && (
+                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 border border-pink-500/40">
+                            👧 Women's
+                          </span>
+                        )}
                         <span className="text-xs font-bold text-slate-300 truncate max-w-[220px]">
                           {m.tournamentName}
                         </span>

@@ -9,7 +9,20 @@ export class EventsController {
       const city = req.query.city as string | undefined;
 
       const where: any = {};
-      if (sport && sport !== 'ALL') where.sport = sport;
+      if (sport && sport !== 'ALL') {
+        if (sport === 'GIRLS_SPORTS' || sport === 'WOMEN') {
+          where.OR = [
+            { title: { contains: 'Girls' } },
+            { title: { contains: 'Women' } },
+            { eligibility: { contains: 'Girls' } },
+            { eligibility: { contains: 'Women' } },
+            { description: { contains: 'Girls' } },
+            { description: { contains: 'female' } },
+          ];
+        } else {
+          where.sport = sport;
+        }
+      }
       if (eventType && eventType !== 'ALL') where.eventType = eventType;
       if (city) where.city = city;
 

@@ -69,14 +69,30 @@ export const DEFAULT_SPORTS = [
   { id: 'cricket', name: 'Cricket', icon: 'cricket', slug: 'cricket' },
   { id: 'football', name: 'Football', icon: 'football', slug: 'football' },
   { id: 'badminton', name: 'Badminton', icon: 'badminton', slug: 'badminton' },
+  { id: 'silambam', name: 'Silambam (சிலம்பம்)', icon: 'swords', slug: 'silambam' },
+  { id: 'boxing', name: 'Boxing', icon: 'shield', slug: 'boxing' },
+  { id: 'hockey', name: 'Hockey', icon: 'activity', slug: 'hockey' },
   { id: 'tennis', name: 'Tennis', icon: 'tennis', slug: 'tennis' },
   { id: 'basketball', name: 'Basketball', icon: 'basketball', slug: 'basketball' },
   { id: 'swimming', name: 'Swimming', icon: 'swimming', slug: 'swimming' },
   { id: 'athletics', name: 'Athletics', icon: 'running', slug: 'athletics' },
+  { id: 'skating', name: 'Skating', icon: 'activity', slug: 'skating' },
+  { id: 'archery', name: 'Archery', icon: 'shield', slug: 'archery' },
   { id: 'table-tennis', name: 'Table Tennis', icon: 'table-tennis', slug: 'table-tennis' },
   { id: 'volleyball', name: 'Volleyball', icon: 'volleyball', slug: 'volleyball' },
   { id: 'kabaddi', name: 'Kabaddi', icon: 'shield', slug: 'kabaddi' },
   { id: 'chess', name: 'Chess', icon: 'crown', slug: 'chess' },
   { id: 'martial-arts', name: 'Martial Arts', icon: 'swords', slug: 'martial-arts' },
+  { id: 'gymnastics', name: 'Gymnastics', icon: 'activity', slug: 'gymnastics' },
+  { id: 'taekwondo', name: 'Taekwondo', icon: 'shield', slug: 'taekwondo' },
+  { id: 'weightlifting', name: 'Weightlifting', icon: 'activity', slug: 'weightlifting' },
 ] as const;
+
+export const GIRLS_SPORTS_INITIATIVES = [
+  { id: 'girls-selection-trials', label: '🎯 Girls Open Selection Trials', description: 'Zero entry fee district and state selection trials for U-13, U-15, U-19 and Senior girls.' },
+  { id: 'female-coaches', label: '👩‍🏫 Certified Female Coaches', description: 'NIS, BWF, BCCI, and AIFF certified women coaches fostering safe, empowering training.' },
+  { id: 'girls-only-batches', label: '🛡️ Girls-Only Batches & Safe Campus', description: 'Dedicated training slots with female physical trainers, secure locker rooms, and CCTV monitoring.' },
+  { id: 'scholarships', label: '🏆 Girl Athlete Scholarships & Kits', description: 'Financial grants, tournament travel stipends, and free sports gear for rising grassroots stars.' },
+] as const;
+
 

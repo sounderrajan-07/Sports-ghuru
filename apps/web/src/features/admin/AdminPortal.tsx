@@ -942,11 +942,17 @@ export const AdminPortal: React.FC = () => {
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
               >
                 <option value="Cricket">Cricket</option>
+                <option value="Silambam">Silambam (சிலம்பம்)</option>
+                <option value="Boxing">Boxing</option>
+                <option value="Hockey">Hockey</option>
                 <option value="Football">Football</option>
                 <option value="Kabaddi">Kabaddi</option>
                 <option value="Badminton">Badminton</option>
                 <option value="Chess">Chess</option>
                 <option value="Athletics">Athletics</option>
+                <option value="Basketball">Basketball</option>
+                <option value="Skating">Skating</option>
+                <option value="General">General / Multi-Sport</option>
               </select>
             </div>
 
@@ -1080,9 +1086,14 @@ export const AdminPortal: React.FC = () => {
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
               >
                 <option value="Cricket">Cricket</option>
+                <option value="Silambam">Silambam (சிலம்பம்)</option>
+                <option value="Boxing">Boxing</option>
+                <option value="Hockey">Hockey</option>
                 <option value="Football">Football</option>
                 <option value="Athletics">Athletics</option>
                 <option value="Badminton">Badminton</option>
+                <option value="Basketball">Basketball</option>
+                <option value="Skating">Skating</option>
                 <option value="Kabaddi">Kabaddi</option>
                 <option value="Chess">Chess</option>
               </select>
@@ -1198,9 +1209,13 @@ export const AdminPortal: React.FC = () => {
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
               >
                 <option value="Cricket">Cricket</option>
+                <option value="Silambam">Silambam (சிலம்பம்)</option>
+                <option value="Boxing">Boxing</option>
+                <option value="Hockey">Hockey</option>
                 <option value="Football">Football</option>
                 <option value="Kabaddi">Kabaddi</option>
                 <option value="Badminton">Badminton</option>
+                <option value="Basketball">Basketball</option>
               </select>
             </div>
             <div>

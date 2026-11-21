@@ -117,6 +117,7 @@ export const AcademiesSearchPage: React.FC = () => {
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Sports</option>
+                <option value="GIRLS_SPORTS">👧 Women & Girls Sports Batches</option>
                 {DEFAULT_SPORTS.map((s) => (
                   <option key={s.id} value={s.name}>{s.name}</option>
                 ))}
@@ -268,6 +269,14 @@ export const AcademiesSearchPage: React.FC = () => {
                         <ShieldCheck className="w-3 h-3" />
                         Verified
                       </Badge>
+                      {(academy.name?.toLowerCase().includes('girls') ||
+                        academy.name?.toLowerCase().includes('veera mangai') ||
+                        academy.description?.toLowerCase().includes('girl') ||
+                        academy.facilities?.some((f: string) => f.toLowerCase().includes('girl'))) && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 border border-pink-500/40">
+                          👧 Girls Batches
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-lg font-bold text-white group-hover:text-blue-400 transition-colors">

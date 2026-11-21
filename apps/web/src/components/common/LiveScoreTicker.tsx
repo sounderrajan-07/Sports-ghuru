@@ -5,6 +5,17 @@ import { Radio, Flame, ChevronRight, Activity } from 'lucide-react';
 
 const FALLBACK_MATCHES = [
   {
+    id: 'wpl-rcb-mi',
+    sport: 'Cricket',
+    tournamentName: 'WPL 2026',
+    team1Name: 'RCB Women',
+    team1Score: '174/4 (18.4)',
+    team2Name: 'Mumbai Indians W',
+    team2Score: '171/6 (20.0)',
+    status: 'LIVE',
+    statusDetail: 'RCBW need 3 runs from 8 balls - Perry 54*',
+  },
+  {
     id: 'csk-mi',
     sport: 'Cricket',
     tournamentName: 'IPL 2026',
@@ -14,6 +25,17 @@ const FALLBACK_MATCHES = [
     team2Score: '192/8 (20.0)',
     status: 'LIVE',
     statusDetail: 'CSK need 4 runs from 2 balls',
+  },
+  {
+    id: 'iwl-sethu',
+    sport: 'Football',
+    tournamentName: 'IWL 2026',
+    team1Name: 'Sethu FC (TN)',
+    team1Score: '2',
+    team2Name: 'Gokulam Kerala',
+    team2Score: '1',
+    status: 'LIVE',
+    statusDetail: '78th Min: Sethu FC pressing high',
   },
   {
     id: 'cfc-kb',
@@ -36,6 +58,17 @@ const FALLBACK_MATCHES = [
     team2Score: '31',
     status: 'LIVE',
     statusDetail: '2nd Half - 36th Min: Super Tackle!',
+  },
+  {
+    id: 'silambam-finals',
+    sport: 'Silambam',
+    tournamentName: 'State Girls Youth Cup',
+    team1Name: 'Chennai Veera Girls',
+    team1Score: '26 pts',
+    team2Name: 'Madurai Wings',
+    team2Score: '23 pts',
+    status: 'LIVE',
+    statusDetail: 'Round 3: Por-Silambam staff touch',
   },
   {
     id: 'prannoy',
@@ -153,9 +186,21 @@ export const LiveScoreTicker: React.FC = () => {
                 className="inline-flex items-center gap-2 bg-slate-800/90 hover:bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700/80 shrink-0 text-slate-200 hover:border-emerald-500/60 transition-all hover:scale-[1.02] shadow-xs"
                 title={`${m.team1Name} vs ${m.team2Name} - Click to open Match Center`}
               >
-                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 bg-slate-700 text-slate-300 rounded">
-                  {m.sport}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-black uppercase px-1.5 py-0.5 bg-slate-700 text-slate-300 rounded">
+                    {m.sport}
+                  </span>
+                  {(m.tournamentName?.toLowerCase().includes('women') ||
+                    m.tournamentName?.toLowerCase().includes('wpl') ||
+                    m.tournamentName?.toLowerCase().includes('iwl') ||
+                    m.tournamentName?.toLowerCase().includes('girl') ||
+                    m.team1Name?.toLowerCase().includes('women') ||
+                    m.team1Name?.toLowerCase().includes('girls')) && (
+                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 bg-pink-500/20 text-pink-300 border border-pink-500/40 rounded">
+                      👧 WOMEN'S
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-1.5 font-bold text-xs text-white">
                   <span>

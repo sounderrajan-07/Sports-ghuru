@@ -8,7 +8,22 @@ export class ScoresController {
       const status = req.query.status as string | undefined;
 
       const where: any = {};
-      if (sport && sport !== 'ALL') where.sport = sport;
+      if (sport && sport !== 'ALL') {
+        if (sport === 'GIRLS_SPORTS' || sport === 'WOMEN') {
+          where.OR = [
+            { tournamentName: { contains: 'Women' } },
+            { tournamentName: { contains: 'WPL' } },
+            { tournamentName: { contains: 'IWL' } },
+            { tournamentName: { contains: 'Girls' } },
+            { team1Name: { contains: 'Women' } },
+            { team1Name: { contains: 'Girls' } },
+            { team2Name: { contains: 'Women' } },
+            { team2Name: { contains: 'Girls' } },
+          ];
+        } else {
+          where.sport = sport;
+        }
+      }
       if (status && status !== 'ALL') where.status = status;
 
       const matches = await prisma.liveMatch.findMany({

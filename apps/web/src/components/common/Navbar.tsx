@@ -171,22 +171,33 @@ export const Navbar: React.FC = () => {
 
       {/* Sub-bar with Sports Categories Navigation (News Ghuru / Adutha Thalaimurai style) */}
       <div className="bg-slate-950 border-t border-slate-800 px-4 sm:px-6 lg:px-8 py-2 overflow-x-auto no-scrollbar scrollbar-none">
-        <div className="max-w-7xl mx-auto flex items-center gap-4 text-xs font-bold text-slate-300">
-          <span className="text-slate-500 uppercase tracking-wider text-[10px]">Categories:</span>
+        <div className="max-w-7xl mx-auto flex items-center gap-3 text-xs font-bold text-slate-300">
+          <span className="text-slate-500 uppercase tracking-wider text-[10px] shrink-0">Categories:</span>
+          <Link
+            to="/news?sport=GIRLS_SPORTS"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 hover:bg-pink-500/30 whitespace-nowrap text-xs font-black shadow-sm transition-all"
+          >
+            👧 Girls & Women in Sports
+          </Link>
           {[
-            { label: '🏏 Cricket', path: '/news?sport=Cricket' },
-            { label: '⚽ Football', path: '/news?sport=Football' },
-            { label: '🤼 Pro Kabaddi', path: '/news?sport=Kabaddi' },
+            { label: '🏏 Cricket & WPL', path: '/news?sport=Cricket' },
+            { label: '⚽ Football & IWL', path: '/news?sport=Football' },
+            { label: '🎋 Silambam (சிலம்பம்)', path: '/news?sport=Silambam' },
+            { label: '🥊 Boxing', path: '/news?sport=Boxing' },
+            { label: '🤼 Kabaddi', path: '/news?sport=Kabaddi' },
             { label: '🏸 Badminton', path: '/news?sport=Badminton' },
+            { label: '🏒 Hockey', path: '/news?sport=Hockey' },
             { label: '♟️ Chess', path: '/news?sport=Chess' },
             { label: '🏃 Athletics', path: '/news?sport=Athletics' },
-            { label: '🌴 Tamil Nadu Sports', path: '/news?category=GRASSROOTS' },
+            { label: '⛸️ Skating', path: '/news?sport=Skating' },
+            { label: '🏀 Basketball', path: '/news?sport=Basketball' },
+            { label: '🌴 TN Grassroots', path: '/news?category=GRASSROOTS' },
             { label: '🔴 Breaking News', path: '/news?category=BREAKING' },
           ].map((cat) => (
             <Link
               key={cat.label}
               to={cat.path}
-              className="whitespace-nowrap hover:text-emerald-400 transition-colors"
+              className="whitespace-nowrap hover:text-emerald-400 transition-colors shrink-0"
             >
               {cat.label}
             </Link>
