@@ -170,7 +170,7 @@ export const Navbar: React.FC = () => {
       </div>
 
       {/* Sub-bar with Sports Categories Navigation (News Ghuru / Adutha Thalaimurai style) */}
-      <div className="bg-slate-950 border-t border-slate-800 px-4 sm:px-6 lg:px-8 py-2 overflow-x-auto no-scrollbar">
+      <div className="bg-slate-950 border-t border-slate-800 px-4 sm:px-6 lg:px-8 py-2 overflow-x-auto no-scrollbar scrollbar-none">
         <div className="max-w-7xl mx-auto flex items-center gap-4 text-xs font-bold text-slate-300">
           <span className="text-slate-500 uppercase tracking-wider text-[10px]">Categories:</span>
           {[

@@ -126,7 +126,7 @@ export const HomePage: React.FC = () => {
         </div>
 
         {/* Matches Horizontal Scroll */}
-        <div className="max-w-7xl mx-auto flex items-stretch gap-3 overflow-x-auto no-scrollbar pb-1">
+        <div className="max-w-7xl mx-auto flex items-stretch gap-3 overflow-x-auto no-scrollbar scrollbar-none pb-1">
           {liveMatches.slice(0, 4).map((m) => (
             <Link
               key={m.id}

@@ -20,3 +20,66 @@
   box-shadow: 0 0 25px rgba(16, 185, 129, 0.25);
 }
 
+/* =========================================================
+   CONTINUOUS MARQUEE & AUTO-SCROLL ANIMATIONS
+   ========================================================= */
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: inline-flex;
+  animation: marquee 35s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-slow {
+  display: inline-flex;
+  animation: marquee 55s linear infinite;
+  will-change: transform;
+}
+
+/* Pause auto-scroll on hover or touch focus so users can read and click */
+.animate-marquee:hover,
+.group\/ticker:hover .animate-marquee,
+.group-hover\/ticker\:\[animation-play-state\:paused\]:hover {
+  animation-play-state: paused !important;
+}
+
+/* =========================================================
+   HIDE UGLY HORIZONTAL SCROLLBARS ON ALL BROWSERS
+   ========================================================= */
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar,
+.scrollbar-none {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+/* Sleek dark scrollbar for the vertical page */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 0px;
+}
+::-webkit-scrollbar-track {
+  background: #020617;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
