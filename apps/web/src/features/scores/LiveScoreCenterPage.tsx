@@ -101,8 +101,14 @@ export const LiveScoreCenterPage: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-slate-700 transition-all shadow-md active:scale-95"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-                <span>Refresh Scores</span>
+                Refresh
               </button>
+              <Link
+                to="/matches"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950 transition-all shadow-lg shadow-emerald-500/20"
+              >
+                <Trophy className="w-3.5 h-3.5" /> Interactive Scorecards
+              </Link>
               <div className="text-[11px] text-slate-400 hidden sm:block">
                 Updated: <span className="text-slate-200 font-semibold">{lastUpdated.toLocaleTimeString()}</span>
               </div>
@@ -239,7 +245,7 @@ export const LiveScoreCenterPage: React.FC = () => {
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className="text-lg sm:text-2xl font-black text-white">
+                          <span className="text-lg sm:text-2xl font-black text-emerald-400 tabular-nums">
                             {m.team1Score || '-'}
                           </span>
                         </div>
@@ -261,7 +267,7 @@ export const LiveScoreCenterPage: React.FC = () => {
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className="text-lg sm:text-2xl font-black text-white">
+                          <span className="text-lg sm:text-2xl font-black text-amber-400 tabular-nums">
                             {m.team2Score || '-'}
                           </span>
                         </div>

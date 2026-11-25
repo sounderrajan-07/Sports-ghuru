@@ -1,5 +1,5 @@
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -344,5 +344,124 @@ model SportsEvent {
   status          String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+}
+
+model AthleteProfile {
+  id           String   @id @default(uuid())
+  userId       String?
+  shareSlug    String   @unique
+  displayName  String
+  photoUrl     String?
+  ageCategory  String   @default("Open")
+  gender       String   @default("Male")
+  city         String   @default("Chennai")
+  locality     String?
+  bio          String?
+  isMinor      Boolean  @default(false)
+  isPublic     Boolean  @default(true)
+  isVerified   Boolean  @default(false)
+  academyId    String?
+  coachName    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sportProfiles AthleteSportProfile[]
+  teamMembers   TeamMember[]
+}
+
+model AthleteSportProfile {
+  id               String         @id @default(uuid())
+  athleteProfileId String
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  sport            String
+  playingRole      String
+  battingStyle     String?
+  bowlingStyle     String?
+  preferredFoot    String?
+  playingHand      String?
+  eventDiscipline  String?
+  personalBest     String?
+  experienceYears  Int            @default(1)
+  achievementsJson String         @default("[]")
+  statsJson        String         @default("{}")
+  isVerified       Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model Team {
+  id          String   @id @default(uuid())
+  name        String
+  shortCode   String
+  sport       String
+  city        String   @default("Chennai")
+  academyId   String?
+  ownerUserId String?
+  captainName String?
+  rosterJson  String   @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     TeamMember[]
+}
+
+model TeamMember {
+  id               String          @id @default(uuid())
+  teamId           String
+  team             Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  athleteProfileId String?
+  athleteProfile   AthleteProfile? @relation(fields: [athleteProfileId], references: [id], onDelete: SetNull)
+  playerName       String
+  role             String          @default("Player")
+  jerseyNumber     Int?
+}
+
+model ScoringMatch {
+  id                  String   @id @default(uuid())
+  title               String
+  sport               String   // Cricket, Football, Badminton, Basketball, Volleyball, Tennis, Kabaddi
+  format              String   @default("T20")
+  competitionCategory String   @default("Open")
+  venue               String
+  city                String   @default("Chennai")
+  scheduledAt         String
+  status              String   @default("SCHEDULED") // DRAFT, SCHEDULED, LIVE, PAUSED, COMPLETED, ABANDONED, CANCELLED
+  tournamentId        String?
+  academyId           String?
+  createdByUserId     String?
+  scorerUserId        String?
+  team1Id             String?
+  team2Id             String?
+  team1Name           String
+  team2Name           String
+  team1ScoreDisplay   String   @default("0")
+  team2ScoreDisplay   String   @default("0")
+  winnerName          String?
+  resultSummary       String?
+  rulesConfigJson     String   @default("{}")
+  stateJson           String   @default("{}")
+  isVerified          Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  events              MatchEvent[]
+}
+
+model MatchEvent {
+  id                 String       @id @default(uuid())
+  matchId            String
+  match              ScoringMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  sequenceNo         Int
+  sport              String
+  eventType          String
+  actorName          String?
+  secondaryActorName String?
+  teamName           String?
+  value              Int          @default(0)
+  payloadJson        String       @default("{}")
+  commentary         String
+  isReverted         Boolean      @default(false)
+  recordedByUserId   String?
+  createdAt          DateTime     @default(now())
 }
 

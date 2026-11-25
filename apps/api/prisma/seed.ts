@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { computeMatchState } from '../src/modules/scoring/scoring.engine.js';
 
 const prisma = new PrismaClient();
 
@@ -423,7 +424,7 @@ async function main() {
       reviewCount: 28,
       isFeatured: false,
       verificationStatus: 'APPROVED',
-      coverImageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=1200&q=80',
+      coverImageUrl: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1200&q=80',
       locations: [
         { branchName: 'Tambaram Camp', addressLine1: 'GST Road, Tambaram Sanatorium', locality: 'Tambaram', pinCode: '600047' },
       ],
@@ -497,7 +498,7 @@ async function main() {
       isFeatured: true,
       verificationStatus: 'APPROVED',
       coverImageUrl: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?auto=format&fit=crop&w=1200&q=80',
-      logoUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=200&q=80',
+      logoUrl: 'https://images.unsplash.com/photo-1555597673-b21d5c935865?auto=format&fit=crop&w=200&q=80',
       locations: [
         { branchName: 'Anna Nagar Campus', addressLine1: '6th Avenue, Anna Nagar East', locality: 'Anna Nagar', pinCode: '600102' },
         { branchName: 'Mylapore Kalari', addressLine1: 'South Mada Street, Mylapore', locality: 'Mylapore', pinCode: '600004' },
@@ -1176,7 +1177,7 @@ With the scores tied at 36-36 and 18 seconds remaining on the clock, star raider
 "This win is dedicated to the Chennai crowd," captain Sagar said post-match. "Their thunderous energy pushed us through the final minutes."`,
       sport: 'Kabaddi',
       category: 'MATCH_REPORT',
-      imageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=1200&q=80',
+      imageUrl: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1200&q=80',
       authorName: 'M. Anand Kumar',
       authorRole: 'Senior Sports Analyst',
       readTimeMinutes: 3,
@@ -1423,7 +1424,7 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
 "When you empower a girl in sports, you build an invincible generation of leaders," stated the initiative's chief patron. Applications are now live on the Sports Ghuru portal.`,
       sport: 'General',
       category: 'EXCLUSIVE',
-      imageUrl: 'https://images.unsplash.com/photo-1517649763962-0c623266ddc0?auto=format&fit=crop&w=1200&q=80',
+      imageUrl: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=1200&q=80',
       authorName: 'Sports Ghuru Editorial Desk',
       authorRole: 'Community Special',
       readTimeMinutes: 3,
@@ -1822,6 +1823,436 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
   for (const ev of sportsEvents) {
     await prisma.sportsEvent.create({
       data: ev,
+    });
+  }
+
+  // 13. Seed Multi-Sport Athlete Profiles, Teams & Match Scoring Data
+  console.log('🏅 Creating athlete profiles, teams, and multi-sport scored matches...');
+  await prisma.matchEvent.deleteMany();
+  await prisma.scoringMatch.deleteMany();
+  await prisma.teamMember.deleteMany();
+  await prisma.team.deleteMany();
+  await prisma.athleteSportProfile.deleteMany();
+  await prisma.athleteProfile.deleteMany();
+
+  const athleteUser = await prisma.user.create({
+    data: {
+      email: 'athlete@sportsghuru.in',
+      fullName: 'S. Kavin Kumar',
+      phone: '9840778899',
+      passwordHash,
+      role: 'ATHLETE',
+      status: 'ACTIVE',
+    },
+  });
+
+  const scorerUser = await prisma.user.create({
+    data: {
+      email: 'scorer@sportsghuru.in',
+      fullName: 'Arvindhan Scorer',
+      phone: '9840778800',
+      passwordHash,
+      role: 'SCORER',
+      status: 'ACTIVE',
+    },
+  });
+
+  const athletesSeed = [
+    {
+      userId: athleteUser.id,
+      shareSlug: 's-kavin-kumar-cricket',
+      displayName: 'S. Kavin Kumar',
+      ageCategory: 'Senior / U-23',
+      gender: 'Male',
+      city: 'Chennai',
+      locality: 'Anna Nagar',
+      bio: 'TNCA 1st Division Pace All-Rounder. Passionate about high-strike-rate death batting and 138+ kmph outswingers.',
+      isMinor: false,
+      isPublic: true,
+      isVerified: true,
+      coachName: 'R. Ashwin Kumar',
+      photoUrl: 'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=400&q=80',
+      sports: [
+        {
+          sport: 'Cricket',
+          playingRole: 'Pace All-Rounder',
+          battingStyle: 'Right-Hand Bat',
+          bowlingStyle: 'Right-Arm Fast Medium',
+          experienceYears: 7,
+          achievements: ['TNCA 1st Division Player of the Match (3x)', 'Coimbatore District U-23 Captain'],
+          stats: {
+            matches: 45,
+            runs: 1250,
+            balls: 972,
+            average: 31.25,
+            strikeRate: 128.5,
+            wickets: 38,
+            economy: 6.8,
+            highestScore: 92,
+            fifties: 8,
+            hundreds: 0,
+            monthlyTrend: [
+              { month: 'Jul', runs: 145, wickets: 5 },
+              { month: 'Aug', runs: 210, wickets: 7 },
+              { month: 'Sep', runs: 185, wickets: 6 },
+              { month: 'Oct', runs: 290, wickets: 9 },
+              { month: 'Nov', runs: 420, wickets: 11 },
+            ],
+          },
+        },
+        {
+          sport: 'Badminton',
+          playingRole: 'Singles & Doubles',
+          playingHand: 'Right-Handed',
+          experienceYears: 3,
+          achievements: ['Anna Nagar Club Semifinalist'],
+          stats: { matches: 18, wins: 12, losses: 6, winPercentage: 66.7 },
+        },
+      ],
+    },
+    {
+      userId: null,
+      shareSlug: 'ananya-ramachandran-badminton',
+      displayName: 'Ananya Ramachandran',
+      ageCategory: 'U-19 Girls',
+      gender: 'Female',
+      city: 'Chennai',
+      locality: 'Velachery',
+      bio: 'State-ranked U-19 Badminton shuttler & TNCA Women Cricket opening batter training in Velachery.',
+      isMinor: false,
+      isPublic: true,
+      isVerified: true,
+      coachName: 'Coach Priya Swaminathan',
+      photoUrl: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=400&q=80',
+      sports: [
+        {
+          sport: 'Badminton',
+          playingRole: 'Singles Specialist',
+          playingHand: 'Right-Handed',
+          experienceYears: 6,
+          achievements: ['TNBA U-19 State Gold Medalist', 'South Zone Quarterfinalist'],
+          stats: {
+            matches: 52,
+            wins: 41,
+            losses: 11,
+            winPercentage: 78.8,
+            monthlyTrend: [
+              { month: 'Jul', wins: 6, points: 142 },
+              { month: 'Aug', wins: 8, points: 180 },
+              { month: 'Sep', wins: 7, points: 165 },
+              { month: 'Oct', wins: 9, points: 210 },
+              { month: 'Nov', wins: 11, points: 245 },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      userId: null,
+      shareSlug: 'dinesh-varma-football',
+      displayName: 'Dinesh Varma',
+      ageCategory: 'Senior',
+      gender: 'Male',
+      city: 'Chennai',
+      locality: 'Adyar',
+      bio: 'Attacking midfielder for Marina Waves FC. Known for dead-ball precision and high press.',
+      isMinor: false,
+      isPublic: true,
+      isVerified: true,
+      coachName: 'Karthik Subramanian',
+      photoUrl: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=400&q=80',
+      sports: [
+        {
+          sport: 'Football',
+          playingRole: 'Attacking Midfielder (CAM)',
+          preferredFoot: 'Left',
+          experienceYears: 8,
+          achievements: ['CFA Senior Division Top Assister 2025'],
+          stats: { matches: 34, goals: 16, assists: 22, passingAccuracy: 84.5 },
+        },
+      ],
+    },
+    {
+      userId: null,
+      shareSlug: 'kavitha-kabaddi-tn',
+      displayName: 'Kavitha Selvaraj',
+      ageCategory: 'Senior Women',
+      gender: 'Female',
+      city: 'Chennai',
+      locality: 'Tambaram',
+      bio: 'Lead Raider for Tamil Nadu Senior Women Kabaddi squad. Specializes in running hand touches and bonus points.',
+      isMinor: false,
+      isPublic: true,
+      isVerified: true,
+      coachName: 'P. Manikandan',
+      photoUrl: 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=400&q=80',
+      sports: [
+        {
+          sport: 'Kabaddi',
+          playingRole: 'Lead Raider',
+          experienceYears: 6,
+          achievements: ['Senior National Kabaddi Bronze Medalist'],
+          stats: { matches: 29, raidPoints: 184, superRaids: 7, tacklePoints: 14 },
+        },
+      ],
+    },
+    {
+      userId: parent1.id,
+      shareSlug: 'aarav-narayanan-u14',
+      displayName: 'Aarav Narayanan',
+      ageCategory: 'Under-14',
+      gender: 'Male',
+      city: 'Chennai',
+      locality: 'Anna Nagar',
+      bio: 'Junior academy cricketer (minor profile, private by default).',
+      isMinor: true,
+      isPublic: false,
+      isVerified: false,
+      coachName: 'R. Ashwin Kumar',
+      sports: [
+        {
+          sport: 'Cricket',
+          playingRole: 'Opening Batter',
+          battingStyle: 'Left-Hand Bat',
+          experienceYears: 2,
+          achievements: ['Inter-School U-14 Best Batter'],
+          stats: { matches: 11, runs: 284, strikeRate: 112.3, highestScore: 64 },
+        },
+      ],
+    },
+  ];
+
+  for (const a of athletesSeed) {
+    const created = await prisma.athleteProfile.create({
+      data: {
+        userId: a.userId,
+        shareSlug: a.shareSlug,
+        displayName: a.displayName,
+        photoUrl: (a as any).photoUrl || null,
+        ageCategory: a.ageCategory,
+        gender: a.gender,
+        city: a.city,
+        locality: a.locality,
+        bio: a.bio,
+        isMinor: a.isMinor,
+        isPublic: a.isPublic,
+        isVerified: a.isVerified,
+        coachName: a.coachName,
+      },
+    });
+    for (const sp of a.sports) {
+      await prisma.athleteSportProfile.create({
+        data: {
+          athleteProfileId: created.id,
+          sport: sp.sport,
+          playingRole: sp.playingRole,
+          battingStyle: (sp as any).battingStyle || null,
+          bowlingStyle: (sp as any).bowlingStyle || null,
+          preferredFoot: (sp as any).preferredFoot || null,
+          playingHand: (sp as any).playingHand || null,
+          experienceYears: sp.experienceYears,
+          achievementsJson: JSON.stringify(sp.achievements),
+          statsJson: JSON.stringify(sp.stats),
+          isVerified: a.isVerified,
+        },
+      });
+    }
+  }
+
+  // Create Teams
+  const team1 = await prisma.team.create({
+    data: {
+      name: 'Anna Nagar Super Strikers',
+      shortCode: 'ANSS',
+      sport: 'Cricket',
+      city: 'Chennai',
+      ownerUserId: owner1.id,
+      captainName: 'S. Kavin Kumar',
+      rosterJson: JSON.stringify([
+        { playerName: 'S. Kavin Kumar', role: 'All-Rounder', jerseyNumber: 7 },
+        { playerName: 'R. Vignesh', role: 'Opening Batter', jerseyNumber: 18 },
+        { playerName: 'M. Karthik', role: 'Wicketkeeper', jerseyNumber: 1 },
+        { playerName: 'P. Arjun', role: 'Fast Bowler', jerseyNumber: 24 },
+      ]),
+    },
+  });
+
+  const team2 = await prisma.team.create({
+    data: {
+      name: 'Mylapore Royals XI',
+      shortCode: 'MRXI',
+      sport: 'Cricket',
+      city: 'Chennai',
+      ownerUserId: owner2.id,
+      captainName: 'S. Pradeep',
+      rosterJson: JSON.stringify([
+        { playerName: 'S. Pradeep', role: 'Captain / Batter', jerseyNumber: 10 },
+        { playerName: 'V. Harish', role: 'Off Spinner', jerseyNumber: 99 },
+        { playerName: 'K. Deepak', role: 'Pace Bowler', jerseyNumber: 14 },
+      ]),
+    },
+  });
+
+  // Create LIVE Cricket Scoring Match with real ball-by-ball events
+  const cricketEventsInput = [
+    { sequenceNo: 1, sport: 'Cricket', eventType: 'SET_PLAYERS', actorName: 'S. Kavin Kumar', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 0, payloadJson: JSON.stringify({ striker: 'S. Kavin Kumar', nonStriker: 'R. Vignesh', bowler: 'K. Deepak' }), commentary: 'Innings started: S. Kavin Kumar & R. Vignesh at the crease. K. Deepak to open the bowling.', isReverted: false },
+    { sequenceNo: 2, sport: 'Cricket', eventType: 'BALL', actorName: 'S. Kavin Kumar', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 4, payloadJson: JSON.stringify({ runsOffBat: 4, striker: 'S. Kavin Kumar', bowler: 'K. Deepak' }), commentary: '0.1: K. Deepak to S. Kavin Kumar, FOUR! Crisp cover drive to the boundary!', isReverted: false },
+    { sequenceNo: 3, sport: 'Cricket', eventType: 'BALL', actorName: 'S. Kavin Kumar', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 1, payloadJson: JSON.stringify({ runsOffBat: 1, striker: 'S. Kavin Kumar', bowler: 'K. Deepak' }), commentary: '0.2: Tucked away to fine leg for a quick single.', isReverted: false },
+    { sequenceNo: 4, sport: 'Cricket', eventType: 'BALL', actorName: 'R. Vignesh', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 6, payloadJson: JSON.stringify({ runsOffBat: 6, striker: 'R. Vignesh', bowler: 'K. Deepak' }), commentary: '0.3: R. Vignesh launches it over long-on for a massive SIX!', isReverted: false },
+    { sequenceNo: 5, sport: 'Cricket', eventType: 'BALL', actorName: 'R. Vignesh', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 0, payloadJson: JSON.stringify({ runsOffBat: 0, isWide: true, extraRuns: 1, striker: 'R. Vignesh', bowler: 'K. Deepak' }), commentary: '0.3: Wide ball down the leg side, 1 extra.', isReverted: false },
+    { sequenceNo: 6, sport: 'Cricket', eventType: 'BALL', actorName: 'R. Vignesh', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 0, payloadJson: JSON.stringify({ runsOffBat: 0, isWicket: true, wicketType: 'Caught', fielder: 'S. Pradeep', dismissedBatter: 'R. Vignesh', nextBatter: 'M. Karthik', striker: 'R. Vignesh', bowler: 'K. Deepak' }), commentary: '0.4: WICKET! R. Vignesh caught at mid-off by S. Pradeep!', isReverted: false },
+    { sequenceNo: 7, sport: 'Cricket', eventType: 'BALL', actorName: 'M. Karthik', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 2, payloadJson: JSON.stringify({ runsOffBat: 2, striker: 'M. Karthik', bowler: 'K. Deepak' }), commentary: '0.5: M. Karthik punches through covers for a brace.', isReverted: false },
+    { sequenceNo: 8, sport: 'Cricket', eventType: 'BALL', actorName: 'M. Karthik', secondaryActorName: 'K. Deepak', teamName: 'Anna Nagar Super Strikers', value: 4, payloadJson: JSON.stringify({ runsOffBat: 4, striker: 'M. Karthik', bowler: 'K. Deepak' }), commentary: '0.6: Edged past slip for FOUR! End of a dramatic first over.', isReverted: false },
+  ];
+
+  const cricketComputed = computeMatchState('Cricket', team1.name, team2.name, 'T20', { overs: 20 }, cricketEventsInput.map((e, idx) => ({ ...e, id: String(idx), createdAt: new Date() })), 'LIVE');
+
+  const cricketMatch = await prisma.scoringMatch.create({
+    data: {
+      title: 'TNCA Club T20: Anna Nagar Super Strikers vs Mylapore Royals XI',
+      sport: 'Cricket',
+      format: 'T20',
+      competitionCategory: 'Senior Club',
+      venue: 'Chepauk MAC B-Ground',
+      city: 'Chennai',
+      scheduledAt: '2026-11-25T15:30',
+      status: 'LIVE',
+      createdByUserId: scorerUser.id,
+      scorerUserId: scorerUser.id,
+      team1Id: team1.id,
+      team2Id: team2.id,
+      team1Name: team1.name,
+      team2Name: team2.name,
+      team1ScoreDisplay: cricketComputed.team1ScoreDisplay,
+      team2ScoreDisplay: cricketComputed.team2ScoreDisplay,
+      resultSummary: cricketComputed.resultSummary,
+      rulesConfigJson: JSON.stringify({ overs: 20 }),
+      stateJson: JSON.stringify(cricketComputed.state),
+      isVerified: true,
+    },
+  });
+
+  for (const ev of cricketEventsInput) {
+    await prisma.matchEvent.create({
+      data: {
+        matchId: cricketMatch.id,
+        sequenceNo: ev.sequenceNo,
+        sport: ev.sport,
+        eventType: ev.eventType,
+        actorName: ev.actorName,
+        secondaryActorName: ev.secondaryActorName,
+        teamName: ev.teamName,
+        value: ev.value,
+        payloadJson: ev.payloadJson,
+        commentary: ev.commentary,
+        isReverted: false,
+        recordedByUserId: scorerUser.id,
+      },
+    });
+  }
+
+  // Create LIVE Football Scoring Match
+  const fbEventsInput = [
+    { sequenceNo: 1, sport: 'Football', eventType: 'GOAL', actorName: 'Dinesh Varma', secondaryActorName: 'R. Sanjay', teamName: 'Marina Waves FC', value: 18, payloadJson: JSON.stringify({ minute: "18'" }), commentary: "18': GOAL! Dinesh Varma curls a left-footed strike into the top corner (Assist: R. Sanjay).", isReverted: false },
+    { sequenceNo: 2, sport: 'Football', eventType: 'YELLOW_CARD', actorName: 'K. Manoj', secondaryActorName: null, teamName: 'Adyar United FC', value: 31, payloadJson: JSON.stringify({ minute: "31'" }), commentary: "31': Yellow Card shown to K. Manoj for tactical foul.", isReverted: false },
+    { sequenceNo: 3, sport: 'Football', eventType: 'GOAL', actorName: 'A. Pravin', secondaryActorName: null, teamName: 'Adyar United FC', value: 44, payloadJson: JSON.stringify({ minute: "44'" }), commentary: "44': GOAL! A. Pravin equalizes right before half-time!", isReverted: false },
+    { sequenceNo: 4, sport: 'Football', eventType: 'SECOND_HALF', actorName: null, secondaryActorName: null, teamName: null, value: 46, payloadJson: JSON.stringify({}), commentary: '2nd Half underway at Marina Turf.', isReverted: false },
+    { sequenceNo: 5, sport: 'Football', eventType: 'GOAL', actorName: 'Dinesh Varma', secondaryActorName: null, teamName: 'Marina Waves FC', value: 72, payloadJson: JSON.stringify({ minute: "72'" }), commentary: "72': GOAL! Dinesh Varma bags his brace from the penalty spot!", isReverted: false },
+  ];
+
+  const fbComputed = computeMatchState('Football', 'Marina Waves FC', 'Adyar United FC', '90 Min', {}, fbEventsInput.map((e, idx) => ({ ...e, id: String(idx), createdAt: new Date() })), 'LIVE');
+
+  const fbMatch = await prisma.scoringMatch.create({
+    data: {
+      title: 'CFA League Matchday 7: Marina Waves FC vs Adyar United FC',
+      sport: 'Football',
+      format: '90 Min',
+      competitionCategory: 'Senior Division',
+      venue: 'Besant Nagar AstroTurf',
+      city: 'Chennai',
+      scheduledAt: '2026-11-25T16:00',
+      status: 'LIVE',
+      createdByUserId: scorerUser.id,
+      scorerUserId: scorerUser.id,
+      team1Name: 'Marina Waves FC',
+      team2Name: 'Adyar United FC',
+      team1ScoreDisplay: fbComputed.team1ScoreDisplay,
+      team2ScoreDisplay: fbComputed.team2ScoreDisplay,
+      resultSummary: fbComputed.resultSummary,
+      rulesConfigJson: JSON.stringify({ halfMinutes: 45 }),
+      stateJson: JSON.stringify(fbComputed.state),
+      isVerified: true,
+    },
+  });
+
+  for (const ev of fbEventsInput) {
+    await prisma.matchEvent.create({
+      data: {
+        matchId: fbMatch.id,
+        sequenceNo: ev.sequenceNo,
+        sport: ev.sport,
+        eventType: ev.eventType,
+        actorName: ev.actorName,
+        secondaryActorName: ev.secondaryActorName,
+        teamName: ev.teamName,
+        value: ev.value,
+        payloadJson: ev.payloadJson,
+        commentary: ev.commentary,
+        isReverted: false,
+        recordedByUserId: scorerUser.id,
+      },
+    });
+  }
+
+  // Create LIVE Badminton Match
+  const badEventsInput = [
+    { sequenceNo: 1, sport: 'Badminton', eventType: 'POINT', actorName: 'Ananya Ramachandran', teamName: 'Ananya Ramachandran', value: 21, payloadJson: JSON.stringify({}), commentary: 'Set 1: Ananya wins 21-16 with sharp cross-court smashes.', isReverted: false },
+    { sequenceNo: 2, sport: 'Badminton', eventType: 'POINT', actorName: 'Meera Krishnan', teamName: 'Meera Krishnan', value: 16, payloadJson: JSON.stringify({}), commentary: 'Set 1: Meera Krishnan scores 16.', isReverted: false },
+    { sequenceNo: 3, sport: 'Badminton', eventType: 'NEXT_SET', teamName: null, value: 0, payloadJson: JSON.stringify({}), commentary: 'Set 2 begins.', isReverted: false },
+    { sequenceNo: 4, sport: 'Badminton', eventType: 'POINT', actorName: 'Ananya Ramachandran', teamName: 'Ananya Ramachandran', value: 14, payloadJson: JSON.stringify({}), commentary: 'Set 2: Ananya leads 14-11.', isReverted: false },
+    { sequenceNo: 5, sport: 'Badminton', eventType: 'POINT', actorName: 'Meera Krishnan', teamName: 'Meera Krishnan', value: 11, payloadJson: JSON.stringify({}), commentary: 'Set 2: Meera fighting back at 11.', isReverted: false },
+  ];
+
+  const badComputed = computeMatchState('Badminton', 'Ananya Ramachandran', 'Meera Krishnan', 'Best of 3', { bestOfSets: 3 }, badEventsInput.map((e, idx) => ({ ...e, id: String(idx), createdAt: new Date() })), 'LIVE');
+
+  const badMatch = await prisma.scoringMatch.create({
+    data: {
+      title: 'TNBA U-19 Girls Semifinal: Ananya Ramachandran vs Meera Krishnan',
+      sport: 'Badminton',
+      format: 'Best of 3 (21 pts)',
+      competitionCategory: 'U-19 Girls Singles',
+      venue: 'Smash Point Badminton Arena, Velachery',
+      city: 'Chennai',
+      scheduledAt: '2026-11-25T17:00',
+      status: 'LIVE',
+      createdByUserId: scorerUser.id,
+      scorerUserId: scorerUser.id,
+      team1Name: 'Ananya Ramachandran',
+      team2Name: 'Meera Krishnan',
+      team1ScoreDisplay: badComputed.team1ScoreDisplay,
+      team2ScoreDisplay: badComputed.team2ScoreDisplay,
+      resultSummary: badComputed.resultSummary,
+      rulesConfigJson: JSON.stringify({ bestOfSets: 3, pointsPerSet: 21 }),
+      stateJson: JSON.stringify(badComputed.state),
+      isVerified: true,
+    },
+  });
+
+  for (const ev of badEventsInput) {
+    await prisma.matchEvent.create({
+      data: {
+        matchId: badMatch.id,
+        sequenceNo: ev.sequenceNo,
+        sport: ev.sport,
+        eventType: ev.eventType,
+        actorName: ev.actorName || null,
+        teamName: ev.teamName || null,
+        value: ev.value,
+        payloadJson: ev.payloadJson,
+        commentary: ev.commentary,
+        isReverted: false,
+        recordedByUserId: scorerUser.id,
+      },
     });
   }
 

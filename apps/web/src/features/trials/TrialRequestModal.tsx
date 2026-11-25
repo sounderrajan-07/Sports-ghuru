@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Modal } from '../../components/common/Modal.js';
 import { api } from '../../lib/api.js';
-import { CheckCircle2, AlertCircle, Calendar, Clock, User, Phone, Mail } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Calendar, Clock, User, Phone, Mail, QrCode } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
+import { VerificationPassModal } from '../../components/common/VerificationPassModal.js';
 
 interface TrialRequestModalProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export const TrialRequestModal: React.FC<TrialRequestModalProps> = ({
   const [preferredTimeSlot, setPreferredTimeSlot] = useState<string>('06:30 AM - 08:00 AM (Morning)');
   const [message, setMessage] = useState<string>('');
   const [consent, setConsent] = useState<boolean>(true);
+  const [showQrPass, setShowQrPass] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,12 +131,31 @@ export const TrialRequestModal: React.FC<TrialRequestModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={handleResetAndClose}
-            className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-colors"
-          >
-            Done
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowQrPass(true)}
+              className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl transition-colors flex items-center justify-center gap-1.5 text-xs"
+            >
+              <QrCode className="w-4 h-4" /> View QR Trial Pass
+            </button>
+            <button
+              onClick={handleResetAndClose}
+              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl transition-colors text-xs"
+            >
+              Done
+            </button>
+          </div>
+
+          <VerificationPassModal
+            isOpen={showQrPass}
+            onClose={() => setShowQrPass(false)}
+            passType="TRIAL"
+            title={`${participantName} (${sport})`}
+            subtitle={`${academyName} • ${preferredDate} • ${preferredTimeSlot}`}
+            codeValue={`SG-TRIAL|${academyId}|${participantName}|${sport}|${preferredDate}`}
+            badgeText="FREE TRIAL PASS"
+          />
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4 text-left">

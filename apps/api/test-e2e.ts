@@ -302,6 +302,102 @@ async function runE2ETests() {
       }
     });
 
+    // 16. Public Athletes Directory & Minor Privacy Enforcement
+    await testStep('Athletes Directory & Minor Privacy Enforcement (GET /athletes)', async () => {
+      const res = await fetch(`${baseUrl}/athletes`);
+      const data: any = await res.json();
+      if (!data.success || !Array.isArray(data.data) || data.data.length === 0) {
+        throw new Error('Failed to fetch public athletes');
+      }
+      const minorRes = await fetch(`${baseUrl}/athletes/aarav-narayanan-u14`);
+      if (minorRes.status !== 403) {
+        throw new Error(`Expected 403 for private minor profile, got ${minorRes.status}`);
+      }
+    });
+
+    // 17. Multi-Sport Match Creation, Cricket Ball-by-Ball Scoring & Undo Audit
+    let createdMatchId = '';
+    await testStep('Cricket Match Creation & Ball-by-Ball Scoring + Undo (POST /matches)', async () => {
+      const createRes = await fetch(`${baseUrl}/matches`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          title: 'E2E Test Cricket T20',
+          sport: 'Cricket',
+          format: 'T20',
+          venue: 'Chepauk Test Turf',
+          city: 'Chennai',
+          scheduledAt: '2026-11-26T16:00',
+          team1Name: 'Test Strikers',
+          team2Name: 'Test Royals',
+          rulesConfig: { overs: 20 },
+        }),
+      });
+      const createData: any = await createRes.json();
+      if (!createData.success || !createData.data?.id) {
+        throw new Error(`Match creation failed: ${JSON.stringify(createData)}`);
+      }
+      createdMatchId = createData.data.id;
+
+      const ballRes = await fetch(`${baseUrl}/matches/${createdMatchId}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          eventType: 'BALL',
+          actorName: 'S. Kavin Kumar',
+          secondaryActorName: 'K. Deepak',
+          value: 6,
+          payload: { runsOffBat: 6, striker: 'S. Kavin Kumar', bowler: 'K. Deepak' },
+          commentary: 'SIX!',
+        }),
+      });
+      const ballData: any = await ballRes.json();
+      if (!ballData.success || !ballData.data.team1ScoreDisplay.startsWith('6/0')) {
+        throw new Error(`Cricket scoring calculation mismatch: ${JSON.stringify(ballData.data?.team1ScoreDisplay)}`);
+      }
+
+      const undoRes = await fetch(`${baseUrl}/matches/${createdMatchId}/undo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const undoData: any = await undoRes.json();
+      if (!undoData.success || !undoData.data.team1ScoreDisplay.startsWith('0/0')) {
+        throw new Error(`Undo failed to revert score: ${JSON.stringify(undoData.data?.team1ScoreDisplay)}`);
+      }
+    });
+
+    // 18. Match Completion & Official Verification
+    await testStep('Match Completion & Official Verification (PATCH /status & POST /verify)', async () => {
+      const compRes = await fetch(`${baseUrl}/matches/${createdMatchId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      });
+      const compData: any = await compRes.json();
+      if (!compData.success || compData.data.status !== 'COMPLETED') {
+        throw new Error('Failed to complete match');
+      }
+
+      const verRes = await fetch(`${baseUrl}/matches/${createdMatchId}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ isVerified: true }),
+      });
+      const verData: any = await verRes.json();
+      if (!verData.success || !verData.data.isVerified) {
+        throw new Error('Failed to verify match');
+      }
+    });
+
+    // 19. Leaderboards & Player of the Week
+    await testStep('Leaderboards & Milestone Badges (GET /athletes/leaderboard)', async () => {
+      const res = await fetch(`${baseUrl}/athletes/leaderboard`);
+      const data: any = await res.json();
+      if (!data.success || !data.data?.playerOfTheWeek || !Array.isArray(data.data?.leaders)) {
+        throw new Error(`Leaderboard response invalid: ${JSON.stringify(data)}`);
+      }
+    });
+
   } finally {
     server.close();
   }

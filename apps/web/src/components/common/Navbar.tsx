@@ -13,12 +13,15 @@ import {
   LayoutDashboard,
   LogOut,
   Flame,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
+import { PersonalizeModal } from './PersonalizeModal.js';
 
 export const Navbar: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showPersonalize, setShowPersonalize] = useState(false);
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -27,79 +30,107 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
+    <header className="sticky top-0 z-50 w-full overflow-x-clip bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
       {/* Main Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2 h-16 sm:h-20">
           {/* Logo Brand */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-blue-600 via-emerald-400 to-amber-400 p-0.5 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
+          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-blue-600 via-emerald-400 to-amber-400 p-0.5 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
               <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                <Trophy className="w-6 h-6 text-emerald-400" />
+                <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black tracking-tight text-white flex items-center gap-1">
+              <span className="text-lg sm:text-xl xl:text-2xl font-black tracking-tight text-white flex items-center gap-0.5 whitespace-nowrap">
                 SPORTS<span className="text-emerald-400">GHURU</span>
               </span>
-              <span className="text-[10px] uppercase font-extrabold tracking-widest text-blue-400 block -mt-1">
-                Sports News • Live Scores • Events
+              <span className="hidden sm:block text-[9px] xl:text-[10px] uppercase font-extrabold tracking-widest text-blue-400 -mt-0.5 whitespace-nowrap">
+                News • Live Scores • Events
               </span>
             </div>
           </Link>
 
           {/* Desktop Nav Links */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
             <Link
               to="/news"
-              className="px-3 py-2 text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
             >
-              <Newspaper className="w-4 h-4 text-emerald-400" />
-              Sports News
+              <Newspaper className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              News
             </Link>
 
             <Link
               to="/scores"
-              className="px-3 py-2 text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
             >
-              <span className="relative flex h-2 w-2 mr-0.5">
+              <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
               </span>
-              Live Scores
+              Scores
             </Link>
 
             <Link
               to="/events"
-              className="px-3 py-2 text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
             >
-              <Calendar className="w-4 h-4 text-blue-400" />
-              Competitions & Events
+              <Calendar className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              Events
             </Link>
 
             <Link
               to="/academies"
-              className="px-3 py-2 text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
             >
-              <Search className="w-4 h-4 text-teal-400" />
-              Academies & Trials
+              <Search className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+              Academies
             </Link>
 
             <Link
               to="/facilities"
-              className="px-3 py-2 text-sm font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
             >
-              Turfs & Grounds
+              Turfs
+            </Link>
+
+            <Link
+              to="/matches"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-emerald-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Scoring
+            </Link>
+
+            <Link
+              to="/athletes"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-blue-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Athletes
+            </Link>
+
+            <Link
+              to="/leaderboards"
+              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-amber-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Leaders
             </Link>
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-1.5 xl:gap-2 shrink-0">
+            <button
+              onClick={() => setShowPersonalize(true)}
+              title="Personalize My Feed"
+              className="p-2 text-slate-300 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors border border-slate-800 shrink-0"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
             <Link
               to="/list-your-academy"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-800/50 px-3 py-2 rounded-lg transition-all"
+              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-800/50 px-2.5 py-2 rounded-lg transition-all whitespace-nowrap shrink-0"
             >
-              <PlusCircle className="w-4 h-4" />
+              <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               List Academy
             </Link>
 
@@ -239,10 +270,49 @@ export const Navbar: React.FC = () => {
           <Link
             to="/facilities"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
+            className="block px-3 py-2.5 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
           >
             Turfs & Grounds
           </Link>
+          <Link
+            to="/matches"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2.5 text-sm font-bold text-emerald-400 hover:bg-slate-800 rounded-lg"
+          >
+            🏆 Match Scoring & Teams
+          </Link>
+          <Link
+            to="/athletes"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2.5 text-sm font-bold text-blue-400 hover:bg-slate-800 rounded-lg"
+          >
+            👤 Athletes & Performance Stats
+          </Link>
+          <Link
+            to="/leaderboards"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2.5 text-sm font-bold text-amber-400 hover:bg-slate-800 rounded-lg"
+          >
+            🥇 Leaderboards & Player of the Week
+          </Link>
+          <button
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowPersonalize(true);
+            }}
+            className="w-full text-left px-3 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-800 rounded-lg flex items-center gap-2"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-emerald-400" /> Personalize Area & Sports
+          </button>
+          {isAuthenticated && (
+            <Link
+              to="/athlete-portal"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2.5 text-sm font-bold text-amber-400 hover:bg-slate-800 rounded-lg"
+            >
+              📊 My Athlete Dashboard
+            </Link>
+          )}
 
           <div className="pt-4 border-t border-slate-800">
             {isAuthenticated ? (
@@ -296,6 +366,8 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PersonalizeModal isOpen={showPersonalize} onClose={() => setShowPersonalize(false)} />
     </header>
   );
 };

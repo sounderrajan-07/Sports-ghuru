@@ -128,3 +128,62 @@ export const tournamentCreateSchema = z.object({
 
 export type TournamentCreateInput = z.infer<typeof tournamentCreateSchema>;
 
+export const athleteProfileSchema = z.object({
+  displayName: z.string().min(2, 'Display name is required'),
+  photoUrl: z.string().optional(),
+  ageCategory: z.string().min(2, 'Age category is required'),
+  gender: z.enum(['Male', 'Female', 'Other']).default('Male'),
+  city: z.string().default('Chennai'),
+  locality: z.string().optional(),
+  bio: z.string().optional(),
+  isMinor: z.boolean().default(false),
+  isPublic: z.boolean().default(true),
+  academyId: z.string().optional().nullable(),
+  coachName: z.string().optional().nullable(),
+});
+
+export const athleteSportProfileSchema = z.object({
+  sport: z.string().min(2, 'Sport is required'),
+  playingRole: z.string().min(2, 'Playing role or position is required'),
+  battingStyle: z.string().optional(),
+  bowlingStyle: z.string().optional(),
+  preferredFoot: z.string().optional(),
+  playingHand: z.string().optional(),
+  eventDiscipline: z.string().optional(),
+  personalBest: z.string().optional(),
+  experienceYears: z.coerce.number().int().min(0).max(50).default(1),
+  achievements: z.array(z.string()).default([]),
+});
+
+export const teamCreateSchema = z.object({
+  name: z.string().min(2, 'Team name is required'),
+  shortCode: z.string().min(2).max(6, 'Short code must be 2-6 characters'),
+  sport: z.string().min(2, 'Sport is required'),
+  city: z.string().default('Chennai'),
+  academyId: z.string().optional().nullable(),
+  captainName: z.string().optional(),
+  roster: z.array(z.object({
+    playerName: z.string().min(2),
+    role: z.string().default('Player'),
+    jerseyNumber: z.number().int().optional(),
+    athleteProfileId: z.string().optional(),
+  })).default([]),
+});
+
+export const matchCreateSchema = z.object({
+  title: z.string().min(3, 'Match title is required'),
+  sport: z.string().min(2, 'Sport is required'),
+  format: z.string().default('T20'),
+  competitionCategory: z.string().default('Open'),
+  venue: z.string().min(2, 'Venue is required'),
+  city: z.string().default('Chennai'),
+  scheduledAt: z.string().min(1, 'Match date/time is required'),
+  tournamentId: z.string().optional().nullable(),
+  academyId: z.string().optional().nullable(),
+  team1Id: z.string().optional().nullable(),
+  team2Id: z.string().optional().nullable(),
+  team1Name: z.string().min(2, 'Team 1 / Player 1 name is required'),
+  team2Name: z.string().min(2, 'Team 2 / Player 2 name is required'),
+  rulesConfig: z.record(z.any()).optional(),
+});
+

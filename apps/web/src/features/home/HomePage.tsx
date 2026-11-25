@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { usePreferences } from '../../context/PreferencesContext.js';
 import { Badge } from '../../components/common/Badge.js';
 import { TrialRequestModal } from '../trials/TrialRequestModal.js';
 import {
@@ -32,6 +33,7 @@ import { CHENNAI_LOCALITIES, DEFAULT_SPORTS } from '@sports-ghuru/shared';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const { preferredLocality, preferredSports, language, followedItems } = usePreferences();
 
   // News & Sports Data
   const [news, setNews] = useState<any[]>([]);
@@ -179,6 +181,105 @@ export const HomePage: React.FC = () => {
               </div>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* 1.5 Quick Action Spotlight Strip (High Visibility on Mobile & Desktop) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-4">
+        {(preferredLocality || preferredSports.length > 0 || followedItems.length > 0) && (
+          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-black uppercase text-[10px]">
+                {language === 'ta' ? 'உங்களுக்கானது • For You' : 'Personalized Feed'}
+              </span>
+              {preferredLocality && (
+                <Link to={`/academies?locality=${encodeURIComponent(preferredLocality)}`} className="text-slate-200 hover:text-emerald-400 font-semibold">
+                  📍 {preferredLocality}
+                </Link>
+              )}
+              {preferredSports.slice(0, 3).map((sp) => (
+                <Link key={sp} to={`/news?sport=${encodeURIComponent(sp)}`} className="px-2 py-0.5 rounded bg-slate-800 text-blue-300 hover:text-white font-bold">
+                  {sp}
+                </Link>
+              ))}
+              {followedItems.length > 0 && (
+                <span className="text-amber-400 font-bold">🔔 {followedItems.length} Following</span>
+              )}
+            </div>
+            <Link to="/leaderboards" className="text-amber-400 hover:text-amber-300 font-black flex items-center gap-1">
+              🥇 {language === 'ta' ? 'தரவரிசை / Leaderboards' : 'Leaderboards & Player of the Week'} →
+            </Link>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Link
+            to="/matches"
+            className="group bg-gradient-to-br from-emerald-950/80 to-slate-900 border border-emerald-500/30 hover:border-emerald-400 rounded-2xl p-4 transition-all flex items-start gap-3 shadow-lg"
+          >
+            <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 shrink-0">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-emerald-300 truncate">
+                Live Match Scoring
+              </div>
+              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+                Score Cricket, Football, Badminton & Kabaddi live
+              </div>
+            </div>
+          </Link>
+
+          <Link
+            to="/athletes"
+            className="group bg-gradient-to-br from-blue-950/80 to-slate-900 border border-blue-500/30 hover:border-blue-400 rounded-2xl p-4 transition-all flex items-start gap-3 shadow-lg"
+          >
+            <div className="p-2.5 rounded-xl bg-blue-500/20 text-blue-400 shrink-0">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-blue-300 truncate">
+                Athlete Profiles
+              </div>
+              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+                Verified career stats & shareable portfolios
+              </div>
+            </div>
+          </Link>
+
+          <Link
+            to="/academies"
+            className="group bg-gradient-to-br from-amber-950/60 to-slate-900 border border-amber-500/30 hover:border-amber-400 rounded-2xl p-4 transition-all flex items-start gap-3 shadow-lg"
+          >
+            <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400 shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-amber-300 truncate">
+                Free Academy Trials
+              </div>
+              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+                Book 100% free trial sessions in Chennai
+              </div>
+            </div>
+          </Link>
+
+          <Link
+            to="/news?sport=GIRLS_SPORTS"
+            className="group bg-gradient-to-br from-pink-950/70 to-slate-900 border border-pink-500/30 hover:border-pink-400 rounded-2xl p-4 transition-all flex items-start gap-3 shadow-lg"
+          >
+            <div className="p-2.5 rounded-xl bg-pink-500/20 text-pink-400 shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white group-hover:text-pink-300 truncate">
+                Girls & Women Sports
+              </div>
+              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+                Open selection trials, scholarships & leagues
+              </div>
+            </div>
+          </Link>
         </div>
       </section>
 

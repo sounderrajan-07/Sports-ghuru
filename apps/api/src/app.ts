@@ -19,6 +19,8 @@ import { adminRoutes } from './modules/admin/admin.routes.js';
 import { newsRoutes } from './modules/news/news.routes.js';
 import { scoreRoutes } from './modules/scores/scores.routes.js';
 import { eventRoutes } from './modules/events/events.routes.js';
+import { athleteRoutes } from './modules/athletes/athletes.routes.js';
+import { matchRoutes } from './modules/matches/matches.routes.js';
 
 export function createApp() {
   const app = express();
@@ -61,6 +63,8 @@ export function createApp() {
   app.use('/api/v1/news', newsRoutes);
   app.use('/api/v1/scores', scoreRoutes);
   app.use('/api/v1/events', eventRoutes);
+  app.use('/api/v1/athletes', athleteRoutes);
+  app.use('/api/v1/matches', matchRoutes);
 
   // Global error handler
   app.use(errorHandler);

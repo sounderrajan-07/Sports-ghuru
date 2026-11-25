@@ -5,6 +5,9 @@ export const USER_ROLES = {
   ACADEMY_STAFF: 'ACADEMY_STAFF',
   COACH: 'COACH',
   TOURNAMENT_ORGANISER: 'TOURNAMENT_ORGANISER',
+  TEAM_MANAGER: 'TEAM_MANAGER',
+  SCORER: 'SCORER',
+  OFFICIAL: 'OFFICIAL',
   PARENT: 'PARENT',
   ATHLETE: 'ATHLETE',
 } as const;
@@ -94,5 +97,37 @@ export const GIRLS_SPORTS_INITIATIVES = [
   { id: 'girls-only-batches', label: '🛡️ Girls-Only Batches & Safe Campus', description: 'Dedicated training slots with female physical trainers, secure locker rooms, and CCTV monitoring.' },
   { id: 'scholarships', label: '🏆 Girl Athlete Scholarships & Kits', description: 'Financial grants, tournament travel stipends, and free sports gear for rising grassroots stars.' },
 ] as const;
+
+export const MATCH_STATUS = {
+  DRAFT: 'DRAFT',
+  SCHEDULED: 'SCHEDULED',
+  LIVE: 'LIVE',
+  PAUSED: 'PAUSED',
+  COMPLETED: 'COMPLETED',
+  ABANDONED: 'ABANDONED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type MatchStatus = (typeof MATCH_STATUS)[keyof typeof MATCH_STATUS];
+
+export const SCORING_SPORTS = [
+  'Cricket',
+  'Football',
+  'Badminton',
+  'Basketball',
+  'Volleyball',
+  'Tennis',
+  'Kabaddi',
+] as const;
+
+export type ScoringSport = (typeof SCORING_SPORTS)[number];
+
+export const CRICKET_FORMATS = {
+  T10: { label: 'T10 (10 Overs)', overs: 10, maxInnings: 2 },
+  T20: { label: 'T20 (20 Overs)', overs: 20, maxInnings: 2 },
+  ODI: { label: 'ODI (50 Overs)', overs: 50, maxInnings: 2 },
+  TEST: { label: 'Test / Multi-Day', overs: 90, maxInnings: 4 },
+  CUSTOM: { label: 'Custom Overs', overs: 15, maxInnings: 2 },
+} as const;
 
 

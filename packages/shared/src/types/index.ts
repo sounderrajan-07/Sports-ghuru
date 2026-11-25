@@ -125,3 +125,50 @@ export interface TournamentDto {
   createdAt: string;
 }
 
+export interface CricketBattingEntry {
+  playerName: string;
+  athleteId?: string | null;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  isOut: boolean;
+  dismissalText?: string;
+}
+
+export interface CricketBowlingEntry {
+  playerName: string;
+  athleteId?: string | null;
+  overs: string;
+  balls: number;
+  maidens: number;
+  runsConceded: number;
+  wickets: number;
+  economy: number;
+}
+
+export interface CricketInningsState {
+  inningsNumber: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  oversDisplay: string;
+  extras: {
+    wides: number;
+    noBalls: number;
+    byes: number;
+    legByes: number;
+  };
+  striker: string;
+  nonStriker: string;
+  currentBowler: string;
+  battingCard: CricketBattingEntry[];
+  bowlingCard: CricketBowlingEntry[];
+  fallOfWickets: Array<{ wicketNo: number; score: number; over: string; batter: string }>;
+  target?: number | null;
+  isCompleted: boolean;
+}
+
