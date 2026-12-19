@@ -4,8 +4,8 @@
     "api": {
       "root": "apps/api",
       "framework": "express",
-      "entrypoint": "src/index.ts",
-      "buildCommand": "npm --prefix ../.. run --workspace=@sports-ghuru/shared build && npm run prisma:generate && npm run build"
+      "entrypoint": "dist/index.cjs",
+      "buildCommand": "npm --prefix ../.. run --workspace=@sports-ghuru/shared build && npm run prisma:generate && npm run build && node scripts/build-vercel.mjs"
     },
     "web": {
       "root": "apps/web",
