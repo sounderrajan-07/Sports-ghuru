@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Badge } from '../../components/common/Badge.js';
+import { AcademyCard } from '../../components/ui/AcademyCard.js';
 import { TrialRequestModal } from '../trials/TrialRequestModal.js';
 import {
   Search,
@@ -30,6 +31,13 @@ export const AcademiesSearchPage: React.FC = () => {
   const searchParam = searchParams.get('search') || '';
   const hasTrialParam = searchParams.get('hasTrial') === 'true';
   const pageParam = parseInt(searchParams.get('page') || '1', 10);
+
+  // Local input state, debounced into the URL (300ms) below: previously every
+  // keystroke wrote the URL and fired an API request.
+  const [searchInput, setSearchInput] = useState(searchParam);
+  useEffect(() => {
+    setSearchInput(searchParam);
+  }, [searchParam]);
 
   // Booking Modal State
   const [selectedAcademyForTrial, setSelectedAcademyForTrial] = useState<any | null>(null);
@@ -74,7 +82,15 @@ export const AcademiesSearchPage: React.FC = () => {
 
   const clearAllFilters = () => {
     setSearchParams({});
+    setSearchInput('');
   };
+
+  useEffect(() => {
+    if (searchInput === searchParam) return;
+    const t = setTimeout(() => updateFilter('search', searchInput), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, searchParam]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 py-10">
@@ -94,30 +110,84 @@ export const AcademiesSearchPage: React.FC = () => {
           </p>
         </div>
 
+        {/* Sticky mobile search (desktop search lives in the toolbar below) */}
+        <div className="sticky top-16 z-30 mb-4 md:hidden">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="search"
+              aria-label="Search academies by name or sport"
+              placeholder="Search academies, sports…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="w-full min-h-[48px] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl pl-10 pr-10 py-3 text-base text-white placeholder-slate-500 shadow-lg focus:outline-none focus:border-emerald-500"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput('')}
+                className="touch-target absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Search & Filter Toolbar */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-8 shadow-xl">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+        <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-slate-800 rounded-3xl p-5 sm:p-6 mb-8 shadow-2xl space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-400">
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Filter & Discover Academies</span>
+            </div>
+            <div className="text-xs text-slate-400">
+              Showing <strong className="text-white">{academies.length}</strong> of{' '}
+              <strong className="text-emerald-400">{meta.total}</strong> verified centers
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
             {/* Search Input */}
-            <div className="md:col-span-4 relative">
-              <Search className="w-4 h-4 text-slate-300 absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                placeholder="Search academy by name or sport..."
-                value={searchParam}
-                onChange={(e) => updateFilter('search', e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+            <div className="hidden md:block md:col-span-4">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                Search Name or Sport
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="e.g. Cricket, Silambam, Smash..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-9 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchInput('')}
+                    className="touch-target absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Sport Filter */}
             <div className="md:col-span-3">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                Sport Category
+              </label>
               <select
                 value={sportParam}
                 onChange={(e) => updateFilter('sport', e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
               >
                 <option value="">All Sports</option>
-                <option value="GIRLS_SPORTS">👧 Women & Girls Sports Batches</option>
+                <option value="GIRLS_SPORTS">Women & Girls Sports Batches</option>
                 {DEFAULT_SPORTS.map((s) => (
                   <option key={s.id} value={s.name}>{s.name}</option>
                 ))}
@@ -126,10 +196,13 @@ export const AcademiesSearchPage: React.FC = () => {
 
             {/* Locality Filter */}
             <div className="md:col-span-3">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                Chennai Area
+              </label>
               <select
                 value={localityParam}
                 onChange={(e) => updateFilter('locality', e.target.value)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
               >
                 <option value="">All Chennai Localities</option>
                 {CHENNAI_LOCALITIES.map((loc) => (
@@ -139,13 +212,13 @@ export const AcademiesSearchPage: React.FC = () => {
             </div>
 
             {/* Free Trial Toggle */}
-            <div className="md:col-span-2 flex items-center justify-between sm:justify-end gap-2">
+            <div className="md:col-span-2">
               <button
                 onClick={() => updateFilter('hasTrial', !hasTrialParam)}
-                className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                className={`w-full py-2.5 px-3 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
                   hasTrialParam
-                    ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-lg shadow-emerald-500/20'
+                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-emerald-500/50 hover:text-white'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -154,34 +227,95 @@ export const AcademiesSearchPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Quick Sport Chips */}
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider shrink-0">Quick Sport:</span>
+              {[
+                { val: '', label: 'All' },
+                { val: 'GIRLS_SPORTS', label: 'Girls Batches', pink: true },
+                { val: 'Cricket', label: 'Cricket' },
+                { val: 'Football', label: 'Football' },
+                { val: 'Badminton', label: 'Badminton' },
+                { val: 'Silambam', label: 'Silambam' },
+                { val: 'Boxing', label: 'Boxing' },
+                { val: 'Swimming', label: 'Swimming' },
+                { val: 'Basketball', label: 'Basketball' },
+                { val: 'Chess', label: 'Chess' },
+              ].map((chip) => {
+                const active = sportParam === chip.val;
+                return (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => updateFilter('sport', chip.val)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border ${
+                      active
+                        ? chip.pink
+                          ? 'bg-pink-600 text-white border-pink-500 shadow-md'
+                          : 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md'
+                        : chip.pink
+                        ? 'bg-pink-950/40 text-pink-300 border-pink-700/40 hover:bg-pink-900/50'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Popular Chennai Areas */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              <span className="text-xs font-black text-slate-500 uppercase tracking-wider shrink-0">Top Areas:</span>
+              {['Anna Nagar', 'Velachery', 'Adyar', 'T. Nagar', 'Besant Nagar', 'Mogappair'].map((area) => {
+                const active = localityParam === area;
+                return (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => updateFilter('locality', active ? '' : area)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border flex items-center gap-1 ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-500'
+                        : 'bg-slate-950/80 text-slate-400 border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    <MapPin className="w-3 h-3" /> {area}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Active Filter Pills */}
           {(sportParam || localityParam || searchParam || hasTrialParam) && (
-            <div className="mt-4 pt-4 border-t border-slate-800 flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-300 font-semibold">Active Filters:</span>
+            <div className="pt-3 border-t border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-400 font-semibold">Active:</span>
 
               {sportParam && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                  Sport: {sportParam}
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold">
+                  Sport: {sportParam === 'GIRLS_SPORTS' ? 'Girls Batches' : sportParam}
                   <X className="w-3 h-3 cursor-pointer" onClick={() => updateFilter('sport', '')} />
                 </span>
               )}
 
               {localityParam && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold">
                   Area: {localityParam}
                   <X className="w-3 h-3 cursor-pointer" onClick={() => updateFilter('locality', '')} />
                 </span>
               )}
 
               {searchParam && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-bold">
                   Search: {searchParam}
                   <X className="w-3 h-3 cursor-pointer" onClick={() => updateFilter('search', '')} />
                 </span>
               )}
 
               {hasTrialParam && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
                   Free Trial
                   <X className="w-3 h-3 cursor-pointer" onClick={() => updateFilter('hasTrial', '')} />
                 </span>
@@ -189,20 +323,12 @@ export const AcademiesSearchPage: React.FC = () => {
 
               <button
                 onClick={clearAllFilters}
-                className="text-xs font-semibold text-slate-300 hover:text-red-400 underline ml-2"
+                className="text-xs font-bold text-red-400 hover:text-red-300 underline ml-2"
               >
-                Clear All
+                Reset All
               </button>
             </div>
           )}
-        </div>
-
-        {/* Results Count Summary */}
-        <div className="flex items-center justify-between mb-6 text-xs text-slate-300">
-          <span>
-            Showing <strong className="text-white">{academies.length}</strong> of{' '}
-            <strong className="text-white">{meta.total}</strong> verified academies in Chennai
-          </span>
         </div>
 
         {/* Academies Grid */}
@@ -229,102 +355,7 @@ export const AcademiesSearchPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {academies.map((academy) => (
-              <div
-                key={academy.id}
-                className="group bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden hover:border-slate-700 transition-all shadow-xl hover:-translate-y-1 flex flex-col justify-between"
-              >
-                <div>
-                  {/* Photo Banner */}
-                  <div className="relative h-48 w-full overflow-hidden bg-slate-800">
-                    <img
-                      src={academy.coverImageUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=800&q=80'}
-                      alt={academy.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-80" />
-
-                    {/* Free Trial Badge */}
-                    {academy.hasFreeTrial && (
-                      <div className="absolute top-3 right-3 bg-emerald-500 text-slate-950 text-xs font-black px-2.5 py-1 rounded-full shadow-md flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        FREE TRIAL
-                      </div>
-                    )}
-
-                    {/* Rating */}
-                    <div className="absolute bottom-3 left-3 flex items-center gap-1 bg-slate-900/90 px-2 py-1 rounded-lg border border-slate-700 text-xs font-bold text-amber-400">
-                      <Star className="w-3.5 h-3.5 fill-amber-400" />
-                      <span>{academy.rating}</span>
-                      <span className="text-slate-300">({academy.reviewCount})</span>
-                    </div>
-                  </div>
-
-                  {/* Body Content */}
-                  <div className="p-5">
-                    <div className="flex flex-wrap gap-1.5 mb-2.5">
-                      {academy.sports?.map((s: string) => (
-                        <Badge key={s} variant="sport">{s}</Badge>
-                      ))}
-                      <Badge variant="verified">
-                        <ShieldCheck className="w-3 h-3" />
-                        Verified
-                      </Badge>
-                      {(academy.name?.toLowerCase().includes('girls') ||
-                        academy.name?.toLowerCase().includes('veera mangai') ||
-                        academy.description?.toLowerCase().includes('girl') ||
-                        academy.facilities?.some((f: string) => f.toLowerCase().includes('girl'))) && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 border border-pink-500/40">
-                          👧 Girls Batches
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="text-lg font-bold text-white group-hover:text-blue-400 transition-colors">
-                      <Link to={`/academies/${academy.slug}`}>{academy.name}</Link>
-                    </h3>
-
-                    <p className="text-xs text-slate-300 mt-2 line-clamp-2 leading-relaxed">
-                      {academy.tagline || academy.description}
-                    </p>
-
-                    {/* Branches */}
-                    <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center gap-2 text-xs text-slate-300">
-                      <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      <span className="truncate">
-                        {academy.locations?.map((l: any) => l.locality).join(', ') || 'Chennai'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer Actions */}
-                <div className="p-5 pt-0">
-                  <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[10px] text-slate-300 uppercase block font-semibold">From</span>
-                      <span className="text-sm font-bold text-white">
-                        ₹{academy.monthlyFeeMin?.toLocaleString() || '2,000'}/mo
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={`/academies/${academy.slug}`}
-                        className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition-colors"
-                      >
-                        Details
-                      </Link>
-
-                      <button
-                        onClick={() => setSelectedAcademyForTrial(academy)}
-                        className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold rounded-xl transition-colors shadow-sm"
-                      >
-                        Book Trial
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <AcademyCard key={academy.id} academy={academy} onBookTrial={(a) => setSelectedAcademyForTrial(a)} />
             ))}
           </div>
         )}

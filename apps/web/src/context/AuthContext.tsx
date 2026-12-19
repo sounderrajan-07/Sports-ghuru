@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../lib/api.js';
 
 export interface User {
@@ -13,7 +13,6 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -26,7 +25,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('sports_ghuru_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const fetchCurrentUser = async () => {
@@ -48,38 +46,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch {
       setUser(null);
-      localStorage.removeItem('sports_ghuru_token');
-      setToken(null);
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Auth is an httpOnly cookie set by the API on login/register — the web
+  // app never sees or stores the JWT (nothing readable in localStorage).
   useEffect(() => {
-    if (token) {
-      fetchCurrentUser();
-    } else {
-      setIsLoading(false);
-    }
-  }, [token]);
+    localStorage.removeItem('sports_ghuru_token'); // legacy cleanup
+    fetchCurrentUser();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const login = async (email: string, password: string) => {
     const res = await api.post('/auth/login', { email, password });
     if (res.data.success) {
-      const { user: userData, token: jwtToken } = res.data.data;
-      localStorage.setItem('sports_ghuru_token', jwtToken);
-      setToken(jwtToken);
-      setUser(userData);
+      setUser(res.data.data.user);
+      setIsLoading(false);
     }
   };
 
   const register = async (data: any) => {
     const res = await api.post('/auth/register', data);
     if (res.data.success) {
-      const { user: userData, token: jwtToken } = res.data.data;
-      localStorage.setItem('sports_ghuru_token', jwtToken);
-      setToken(jwtToken);
-      setUser(userData);
+      setUser(res.data.data.user);
+      setIsLoading(false);
     }
   };
 
@@ -89,31 +81,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
-    localStorage.removeItem('sports_ghuru_token');
-    setToken(null);
     setUser(null);
   };
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     await fetchCurrentUser();
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        isAuthenticated: !!user,
-        isLoading,
-        login,
-        register,
-        logout,
-        refreshUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  // Memoised so consumers (Navbar, bell, bottom-nav on every page) don't
+  // re-render whenever unrelated provider state flips.
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      isAuthenticated: !!user,
+      isLoading,
+      login,
+      register,
+      logout,
+      refreshUser,
+    }),
+    // login/register/logout read only the api client + setters (stable).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, isLoading, refreshUser],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {

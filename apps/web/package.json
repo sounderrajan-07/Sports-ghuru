@@ -6,16 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "prerender": "node scripts/prerender.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@sports-ghuru/shared": "*",
+    "@tanstack/react-query": "^5.108.7",
+    "@types/qrcode": "^1.5.6",
     "axios": "^1.7.2",
     "clsx": "^2.1.1",
     "lucide-react": "^0.395.0",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.23.1",
+    "react-router-dom": "^7.18.7",
     "recharts": "^2.12.7",
     "tailwind-merge": "^2.3.0"
   },
@@ -30,4 +34,3 @@
     "vite": "^5.2.13"
   }
 }
-

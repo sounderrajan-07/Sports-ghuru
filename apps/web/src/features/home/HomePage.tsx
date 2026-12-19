@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
@@ -29,7 +30,12 @@ import {
   Building2,
   Compass,
 } from 'lucide-react';
-import { CHENNAI_LOCALITIES, DEFAULT_SPORTS } from '@sports-ghuru/shared';
+import { SportSelectorGrid } from '../../components/ui/SportSelectorGrid.js';
+import { AthleteCard } from '../../components/ui/AthleteCard.js';
+import { NewsCard } from '../../components/ui/NewsCard.js';
+import { AcademyCard } from '../../components/ui/AcademyCard.js';
+import { MatchCard } from '../../components/ui/MatchCard.js';
+import { CHENNAI_LOCALITIES, DEFAULT_SPORTS, SCORING_SPORTS } from '@sports-ghuru/shared';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -41,6 +47,9 @@ export const HomePage: React.FC = () => {
   const [trendingNews, setTrendingNews] = useState<any[]>([]);
   const [liveMatches, setLiveMatches] = useState<any[]>([]);
   const [sportsEvents, setSportsEvents] = useState<any[]>([]);
+  const [tournaments, setTournaments] = useState<any[]>([]);
+  const [trendingAthletes, setTrendingAthletes] = useState<any[]>([]);
+  const [matchPreviewTab, setMatchPreviewTab] = useState<'LIVE' | 'UPCOMING' | 'COMPLETED'>('LIVE');
 
   // Academies & User Ecosystem Data
   const [academies, setAcademies] = useState<any[]>([]);
@@ -52,34 +61,61 @@ export const HomePage: React.FC = () => {
   // Trial Modal State
   const [trialAcademy, setTrialAcademy] = useState<any | null>(null);
 
+  // Cached queries (shared with LiveScoreTicker / Score Centre): revisiting
+  // Home no longer refetches everything, and identical endpoints are deduped.
+  const homeQueries = useQuery({
+    queryKey: ['home-feed'],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [newsRes, breakingRes, trendRes, scoresRes, eventsRes, acRes, trnRes, athRes] =
+        await Promise.allSettled([
+          api.get('/news?limit=10'),
+          api.get('/news/breaking'),
+          api.get('/news/trending'),
+          api.get('/scores/live'),
+          api.get('/events'),
+          api.get('/academies?limit=8'),
+          api.get('/tournaments?limit=4'),
+          api.get('/athletes?limit=4'),
+        ]);
+      const val = (r: PromiseSettledResult<any>) =>
+        r.status === 'fulfilled' && r.value.data.success ? r.value.data.data || [] : [];
+      return {
+        news: val(newsRes),
+        breaking: val(breakingRes),
+        trending: val(trendRes),
+        scores: val(scoresRes),
+        events: val(eventsRes),
+        academies: val(acRes),
+        tournaments: val(trnRes).slice(0, 4),
+        athletes: val(athRes).slice(0, 4),
+      };
+    },
+  });
+
   useEffect(() => {
-    const fetchHomeData = async () => {
-      try {
-        const [newsRes, breakingRes, trendRes, scoresRes, eventsRes, acRes] =
-          await Promise.all([
-            api.get('/news?limit=10'),
-            api.get('/news/breaking'),
-            api.get('/news/trending'),
-            api.get('/scores/live'),
-            api.get('/events'),
-            api.get('/academies?limit=8'),
-          ]);
-
-        if (newsRes.data.success) setNews(newsRes.data.data || []);
-        if (breakingRes.data.success) setBreakingNews(breakingRes.data.data || []);
-        if (trendRes.data.success) setTrendingNews(trendRes.data.data || []);
-        if (scoresRes.data.success) setLiveMatches(scoresRes.data.data || []);
-        if (eventsRes.data.success) setSportsEvents(eventsRes.data.data || []);
-        if (acRes.data.success) setAcademies(acRes.data.data || []);
-      } catch (err) {
-        console.error('Failed to load homepage data', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchHomeData();
-  }, []);
+    const d = homeQueries.data;
+    if (!d) return;
+    setNews(d.news);
+    setBreakingNews(d.breaking);
+    setTrendingNews(d.trending);
+    setLiveMatches(
+      // SG-UI-04: never render the same fixture twice on the homepage.
+      Array.from(
+        new Map(
+          (d.scores || []).map((m: any) => [
+            m.id || `${m.sport}|${m.team1Name}|${m.team2Name}|${String(m.matchTime || m.scheduledAt || '').slice(0, 10)}`,
+            m,
+          ])
+        ).values()
+      )
+    );
+    setSportsEvents(d.events);
+    setAcademies(d.academies);
+    setTournaments(d.tournaments);
+    setTrendingAthletes(d.athletes);
+    setLoading(false);
+  }, [homeQueries.data]);
 
   const handleFilterAcademies = async (sport: string, locality: string) => {
     setSelectedSport(sport);
@@ -119,69 +155,131 @@ export const HomePage: React.FC = () => {
     ev.eligibility?.toLowerCase().includes('women')
   ).slice(0, 3);
 
+  const sportMatchCounts = SCORING_SPORTS.reduce<Record<string, { live: number; upcoming: number }>>((acc, sp) => {
+    const forSport = liveMatches.filter((m) => m.sport === sp);
+    acc[sp] = {
+      live: forSport.filter((m) => m.status === 'LIVE').length,
+      upcoming: forSport.filter((m) => ['SCHEDULED', 'UPCOMING', 'READY', 'SETUP'].includes(m.status)).length,
+    };
+    return acc;
+  }, {});
+
+  const filteredHomeMatches = liveMatches.filter((m) => {
+    const st = String(m.status || '').toUpperCase();
+    if (matchPreviewTab === 'LIVE') return st === 'LIVE';
+    if (matchPreviewTab === 'UPCOMING') return ['SCHEDULED', 'UPCOMING', 'READY', 'SETUP'].includes(st);
+    return st === 'COMPLETED' || st === 'VERIFIED';
+  });
+
+  // Show only the selected tab's matches; empty tabs get a designed empty
+  // state below instead of silently showing other tabs' matches (SG-UI-32).
+  const shownMatches = filteredHomeMatches.slice(0, 3);
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* 1. Live Match Scoreboard Strip */}
-      <section className="bg-slate-900/90 border-b border-slate-800 py-3 px-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-            </span>
-            <span className="text-xs font-black tracking-wider uppercase text-red-400 flex items-center gap-1">
-              <Radio className="w-3.5 h-3.5" /> LIVE MATCH CENTER
-            </span>
+    <div className="min-h-screen bg-brand-midnight text-slate-100">
+      {/* 1. Welcome Hero & Multi-Sport Live Match Hub */}
+      <section className="sg-hero-gradient border-b border-slate-800/80 py-6 sm:py-8 px-4">
+        <div className="max-w-7xl mx-auto space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase sg-primary-text">
+                <Radio className="w-3.5 h-3.5" style={{ color: 'var(--live)' }} aria-hidden="true" />
+                <span>Sports Ghuru • Multi-Sport Arena</span>
+              </div>
+              <h1 className="text-[28px] sm:text-[34px] leading-tight font-extrabold sg-text-ink tracking-tight mt-1.5">
+                Live Scores. Verified Athletes. Chennai Sport.
+              </h1>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Match preview filter">
+              {(['LIVE', 'UPCOMING', 'COMPLETED'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={matchPreviewTab === tab}
+                  onClick={() => setMatchPreviewTab(tab)}
+                  className={`${matchPreviewTab === tab ? 'sg-btn-primary' : 'sg-btn-secondary'} touch-target text-xs`}
+                >
+                  {tab === 'LIVE' ? 'Live Now' : tab === 'UPCOMING' ? 'Upcoming' : 'Results'}
+                </button>
+              ))}
+              <Link
+                to="/scores"
+                className="sg-btn-secondary touch-target text-xs"
+              >
+                All Matches <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
 
-          <Link
-            to="/scores"
-            className="text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1"
-          >
-            All Live Matches <ChevronRight className="w-3.5 h-3.5" />
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" aria-busy="true" aria-label="Loading matches">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="sg-card p-5 space-y-3 animate-pulse" aria-hidden="true">
+                  <div className="h-4 w-32 rounded" style={{ background: 'var(--sg-chip-bg)' }} />
+                  <div className="h-9 w-24 rounded" style={{ background: 'var(--sg-chip-bg)' }} />
+                  <div className="h-9 w-20 rounded" style={{ background: 'var(--sg-chip-bg)' }} />
+                  <div className="h-3 w-40 rounded" style={{ background: 'var(--sg-chip-bg)' }} />
+                </div>
+              ))}
+            </div>
+          ) : shownMatches.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {shownMatches.map((m) => (
+                <MatchCard key={m.id} match={m} />
+              ))}
+            </div>
+          ) : (
+            <div className="sg-card p-8 text-center space-y-2">
+              <span className="sg-live-dot animate-pulse mx-auto" style={{ width: 10, height: 10 }} aria-hidden="true" />
+              <p className="text-base font-bold sg-text-ink">
+                {matchPreviewTab === 'LIVE'
+                  ? 'No live matches right now'
+                  : matchPreviewTab === 'UPCOMING'
+                    ? 'No upcoming matches scheduled'
+                    : 'No results yet'}
+              </p>
+              <p className="text-sm sg-muted-text">
+                {matchPreviewTab === 'LIVE'
+                  ? 'Fixtures are being set up — check what is coming up next.'
+                  : matchPreviewTab === 'UPCOMING'
+                    ? 'New fixtures are added by academies and organisers regularly.'
+                    : 'Completed match results will appear here with verified scorecards.'}
+              </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                {matchPreviewTab !== 'UPCOMING' && (
+                  <button type="button" onClick={() => setMatchPreviewTab('UPCOMING')} className="sg-btn-primary touch-target text-xs">
+                    See upcoming fixtures
+                  </button>
+                )}
+                <Link to="/scores" className="sg-btn-secondary touch-target text-xs">
+                  Score Center <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 1.2 Interactive 7-Sport Selector Hub */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base sm:text-xl font-black text-white">Explore Supported Sports</h2>
+            <p className="text-xs text-slate-400">Tap any sport for live matches, fixtures &amp; rule-driven scorecards</p>
+          </div>
+          <Link to="/leaderboards" className="text-xs font-black text-amber-400 hover:text-amber-300 flex items-center gap-1">
+            Leaderboards <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
-        {/* Matches Horizontal Scroll */}
-        <div className="max-w-7xl mx-auto flex items-stretch gap-3 overflow-x-auto no-scrollbar scrollbar-none pb-1">
-          {liveMatches.slice(0, 4).map((m) => (
-            <Link
-              key={m.id}
-              to="/scores"
-              className="min-w-[280px] sm:min-w-[320px] bg-slate-950/80 hover:bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-3 flex flex-col justify-between transition-all group shrink-0"
-            >
-              <div>
-                <div className="flex items-center justify-between text-[10px] text-slate-400 font-bold mb-2">
-                  <span className="uppercase text-emerald-400">{m.sport} • {m.tournamentName}</span>
-                  {m.status === 'LIVE' ? (
-                    <span className="text-red-400 flex items-center gap-1 animate-pulse">
-                      ● LIVE
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">{m.status}</span>
-                  )}
-                </div>
-
-                <div className="space-y-1.5 my-2">
-                  <div className="flex items-center justify-between font-bold text-xs">
-                    <span className="text-white group-hover:text-emerald-400 transition-colors">
-                      {m.team1Name}
-                    </span>
-                    <span className="text-white font-extrabold">{m.team1Score || '-'}</span>
-                  </div>
-                  <div className="flex items-center justify-between font-bold text-xs">
-                    <span className="text-slate-300">{m.team2Name}</span>
-                    <span className="text-slate-300 font-extrabold">{m.team2Score || '-'}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-[10px] text-blue-400 font-semibold truncate pt-2 border-t border-slate-800/80">
-                {m.statusDetail}
-              </div>
-            </Link>
-          ))}
-        </div>
+        <SportSelectorGrid
+          variant="cards"
+          selectedSport=""
+          counts={sportMatchCounts}
+          onSelect={(sp) => navigate(`/scores?sport=${encodeURIComponent(sp)}`)}
+        />
       </section>
 
       {/* 1.5 Quick Action Spotlight Strip (High Visibility on Mobile & Desktop) */}
@@ -189,12 +287,12 @@ export const HomePage: React.FC = () => {
         {(preferredLocality || preferredSports.length > 0 || followedItems.length > 0) && (
           <div className="bg-slate-900/80 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-black uppercase text-[10px]">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-black uppercase text-xs">
                 {language === 'ta' ? 'உங்களுக்கானது • For You' : 'Personalized Feed'}
               </span>
               {preferredLocality && (
                 <Link to={`/academies?locality=${encodeURIComponent(preferredLocality)}`} className="text-slate-200 hover:text-emerald-400 font-semibold">
-                  📍 {preferredLocality}
+                  {preferredLocality}
                 </Link>
               )}
               {preferredSports.slice(0, 3).map((sp) => (
@@ -203,11 +301,11 @@ export const HomePage: React.FC = () => {
                 </Link>
               ))}
               {followedItems.length > 0 && (
-                <span className="text-amber-400 font-bold">🔔 {followedItems.length} Following</span>
+                <span className="text-amber-400 font-bold">{followedItems.length} Following</span>
               )}
             </div>
             <Link to="/leaderboards" className="text-amber-400 hover:text-amber-300 font-black flex items-center gap-1">
-              🥇 {language === 'ta' ? 'தரவரிசை / Leaderboards' : 'Leaderboards & Player of the Week'} →
+              {language === 'ta' ? 'தரவரிசை / Leaderboards' : 'Leaderboards & Player of the Week'} →
             </Link>
           </div>
         )}
@@ -224,7 +322,7 @@ export const HomePage: React.FC = () => {
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-emerald-300 truncate">
                 Live Match Scoring
               </div>
-              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+              <div className="text-xs text-slate-300 mt-0.5 line-clamp-2">
                 Score Cricket, Football, Badminton & Kabaddi live
               </div>
             </div>
@@ -241,7 +339,7 @@ export const HomePage: React.FC = () => {
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-blue-300 truncate">
                 Athlete Profiles
               </div>
-              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+              <div className="text-xs text-slate-300 mt-0.5 line-clamp-2">
                 Verified career stats & shareable portfolios
               </div>
             </div>
@@ -258,7 +356,7 @@ export const HomePage: React.FC = () => {
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-amber-300 truncate">
                 Free Academy Trials
               </div>
-              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+              <div className="text-xs text-slate-300 mt-0.5 line-clamp-2">
                 Book 100% free trial sessions in Chennai
               </div>
             </div>
@@ -275,7 +373,7 @@ export const HomePage: React.FC = () => {
               <div className="text-xs sm:text-sm font-black text-white group-hover:text-pink-300 truncate">
                 Girls & Women Sports
               </div>
-              <div className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">
+              <div className="text-xs text-slate-300 mt-0.5 line-clamp-2">
                 Open selection trials, scholarships & leagues
               </div>
             </div>
@@ -291,15 +389,16 @@ export const HomePage: React.FC = () => {
             {leadStory && (
               <Link
                 to={`/news/${leadStory.slug}`}
-                className="group block relative rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-all shadow-2xl"
+                className="group block relative overflow-hidden sg-card hover:border-[var(--primary)] transition-all"
               >
                 <div className="relative h-80 sm:h-[400px] w-full overflow-hidden">
                   <img
                     src={leadStory.imageUrl}
                     alt={leadStory.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                    loading="eager" fetchPriority="high" decoding="async"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
+                  <div className="absolute inset-0 sg-hero-scrim" aria-hidden="true" />
 
                   <div className="absolute top-4 left-4 flex items-center gap-2">
                     <span className="bg-emerald-500 text-slate-950 text-xs font-black uppercase px-3 py-1 rounded-full">
@@ -313,24 +412,28 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-6 sm:p-8 -mt-24 relative z-10">
-                  <div className="flex items-center gap-3 text-xs text-slate-400 mb-2">
+                <div className="p-6 sm:p-8">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sg-muted-text mb-2">
                     <span>{leadStory.authorName}</span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
                     <span>{leadStory.readTimeMinutes} min read</span>
-                    <span>•</span>
-                    <span className="text-emerald-400 font-semibold">{leadStory.viewsCount} reads</span>
+                    {Number(leadStory.viewsCount || 0) > 0 && (
+                      <>
+                        <span aria-hidden="true">•</span>
+                        <span className="sg-primary-text font-semibold tabular-nums">{Number(leadStory.viewsCount).toLocaleString('en-IN')} reads</span>
+                      </>
+                    )}
                   </div>
 
-                  <h1 className="text-2xl sm:text-4xl font-black text-white group-hover:text-emerald-400 transition-colors leading-tight">
+                  <h2 className="text-[26px] sm:text-[32px] font-extrabold sg-text-ink leading-tight">
                     {leadStory.title}
-                  </h1>
+                  </h2>
 
-                  <p className="mt-3 text-slate-300 text-sm sm:text-base line-clamp-2 leading-relaxed">
+                  <p className="mt-3 sg-muted-text text-[15px] line-clamp-2 leading-relaxed">
                     {leadStory.summary}
                   </p>
 
-                  <div className="mt-4 flex items-center gap-1 text-xs font-bold text-emerald-400 group-hover:translate-x-1 transition-transform">
+                  <div className="mt-4 flex items-center gap-1 text-xs font-bold sg-primary-text group-hover:translate-x-1 transition-transform">
                     Read Complete Editorial Story <ChevronRight className="w-4 h-4" />
                   </div>
                 </div>
@@ -340,47 +443,21 @@ export const HomePage: React.FC = () => {
             {/* Secondary 3-Story Row */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {secondaryStories.map((story) => (
-                <Link
-                  key={story.id}
-                  to={`/news/${story.slug}`}
-                  className="group bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl overflow-hidden flex flex-col justify-between transition-all"
-                >
-                  <div className="relative h-36 overflow-hidden">
-                    <img
-                      src={story.imageUrl}
-                      alt={story.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <span className="absolute top-2 left-2 bg-slate-950/90 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
-                      {story.sport}
-                    </span>
-                  </div>
-                  <div className="p-4 flex-1 flex flex-col justify-between">
-                    <h3 className="font-bold text-xs sm:text-sm text-white group-hover:text-emerald-400 transition-colors line-clamp-2 leading-snug">
-                      {story.title}
-                    </h3>
-                    <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between">
-                      <span>{story.readTimeMinutes}m</span>
-                      <span className="text-blue-400 font-semibold flex items-center">
-                        Read <ChevronRight className="w-3 h-3" />
-                      </span>
-                    </div>
-                  </div>
-                </Link>
+                <NewsCard key={story.id} story={story} imageHeightClass="h-36" footerLeft={`${story.readTimeMinutes}m`} />
               ))}
             </div>
           </div>
 
           {/* Right Column: Trending News Desk + Upcoming Competitions */}
           <div className="lg:col-span-4 space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl">
+            <div className="sg-card p-6">
               <div className="flex items-center gap-2 mb-4">
-                <div className="p-2 bg-red-950/60 border border-red-800/50 rounded-xl text-red-400">
+                <div className="p-2 sg-chip-neutral rounded-xl sg-primary-text">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-black text-white text-base">Top Trending News</h3>
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wider">Most Read Across Tamil Nadu</p>
+                  <h3 className="font-bold sg-text-ink text-base">Top Trending News</h3>
+                  <p className="text-xs sg-muted-text uppercase tracking-wider">Most Read Across Tamil Nadu</p>
                 </div>
               </div>
 
@@ -391,18 +468,18 @@ export const HomePage: React.FC = () => {
                     to={`/news/${t.slug}`}
                     className="group py-3 first:pt-0 last:pb-0 flex items-start gap-3"
                   >
-                    <span className="text-xl font-black text-slate-700 group-hover:text-emerald-400 transition-colors w-6 shrink-0">
-                      0{idx + 1}
+                    <span className="text-[20px] leading-none font-extrabold sg-primary-text w-7 shrink-0 tabular-nums">
+                      {idx + 1}
                     </span>
-                    <div>
-                      <span className="text-[9px] font-extrabold uppercase text-emerald-400 block">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold uppercase sg-primary-text block">
                         {t.sport}
                       </span>
-                      <h4 className="text-xs font-bold text-slate-200 group-hover:text-white transition-colors leading-snug line-clamp-2">
+                      <h4 className="text-sm font-semibold sg-text-ink transition-colors leading-snug line-clamp-2">
                         {t.title}
                       </h4>
-                      <span className="text-[10px] text-slate-500 mt-1 block">
-                        {t.viewsCount} reads • {t.readTimeMinutes} min
+                      <span className="text-xs sg-muted-text mt-1 block tabular-nums">
+                        {Number(t.viewsCount || 0) > 0 ? `${Number(t.viewsCount).toLocaleString('en-IN')} reads • ` : ''}{t.readTimeMinutes} min
                       </span>
                     </div>
                   </Link>
@@ -411,17 +488,17 @@ export const HomePage: React.FC = () => {
             </div>
 
             {/* Upcoming Marquee Competitions Box */}
-            <div className="bg-gradient-to-br from-blue-950/60 to-slate-900 border border-blue-900/40 rounded-3xl p-6 shadow-xl">
+            <div className="sg-card p-6">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-emerald-400" />
-                  <h3 className="font-black text-white text-base">Upcoming Competitions</h3>
+                  <Calendar className="w-4 h-4 sg-primary-text" />
+                  <h3 className="font-bold sg-text-ink text-base">Upcoming Competitions</h3>
                 </div>
                 <Link
                   to="/events"
-                  className="text-xs font-bold text-emerald-400 hover:text-emerald-300"
+                  className="text-xs font-bold sg-primary-text hover:underline inline-flex items-center gap-0.5"
                 >
-                  View All
+                  View All <ChevronRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
 
@@ -429,29 +506,30 @@ export const HomePage: React.FC = () => {
                 {sportsEvents.slice(0, 2).map((ev) => (
                   <div
                     key={ev.id}
-                    className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3 flex flex-col justify-between"
+                    className="rounded-xl p-3 flex flex-col justify-between"
+                    style={{ border: '1px solid var(--border)' }}
                   >
                     <div>
-                      <div className="flex items-center justify-between text-[10px] text-emerald-400 font-bold mb-1">
-                        <span>{ev.sport}</span>
-                        {ev.prizePool && <span className="text-amber-400">{ev.prizePool}</span>}
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide mb-1">
+                        <span className="sg-primary-text">{ev.sport}</span>
+                        {ev.prizePool && <span className="text-amber-600 dark:text-amber-300 normal-case">{ev.prizePool}</span>}
                       </div>
-                      <h4 className="font-bold text-xs text-white leading-tight">
+                      <h4 className="font-semibold text-[13px] sg-text-ink leading-tight">
                         {ev.title}
                       </h4>
-                      <p className="text-[10px] text-slate-400 mt-1">
+                      <p className="text-xs sg-muted-text mt-1">
                         {ev.venue}, {ev.city}
                       </p>
                     </div>
-                    <div className="mt-2.5 pt-2 border-t border-slate-800 flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">
+                    <div className="mt-2.5 pt-2 flex items-center justify-between text-xs" style={{ borderTop: '1px solid var(--border)' }}>
+                      <span className="font-bold sg-text-ink tabular-nums">
                         {new Date(ev.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                       </span>
                       <Link
                         to="/events"
-                        className="text-emerald-400 font-bold hover:underline"
+                        className="sg-primary-text font-bold hover:underline inline-flex items-center gap-0.5 min-h-[28px]"
                       >
-                        Register →
+                        Register <ChevronRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   </div>
@@ -526,7 +604,7 @@ export const HomePage: React.FC = () => {
                       : 'bg-slate-800 text-slate-300 hover:text-white'
                   }`}
                 >
-                  {sp === 'GIRLS_SPORTS' ? '👧 Girls Batches' : sp === 'Silambam' ? '🎋 Silambam' : sp === 'Boxing' ? '🥊 Boxing' : sp === 'Hockey' ? '🏒 Hockey' : sp}
+                  {sp === 'GIRLS_SPORTS' ? 'Girls Batches' : sp === 'Silambam' ? 'Silambam' : sp === 'Boxing' ? 'Boxing' : sp === 'Hockey' ? 'Hockey' : sp}
                 </button>
               ))}
             </div>
@@ -550,96 +628,9 @@ export const HomePage: React.FC = () => {
 
           {/* Academies Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {academies.map((ac) => {
-              const sportsList = ac.sports || JSON.parse(ac.sportsJson || '[]');
-              const localities = ac.locations?.map((l: any) => l.locality).join(', ') || 'Chennai';
-
-              return (
-                <div
-                  key={ac.id}
-                  className="group bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-3xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-2xl hover:shadow-emerald-500/5"
-                >
-                  <div>
-                    {/* Academy Photo */}
-                    <div className="relative h-44 w-full overflow-hidden">
-                      <img
-                        src={ac.coverPhotoUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=800&q=80'}
-                        alt={ac.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
-
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                        <span className="bg-emerald-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-md flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3" /> VERIFIED
-                        </span>
-                        {ac.isFeatured && (
-                          <span className="bg-amber-500 text-slate-950 font-bold text-[10px] px-2 py-0.5 rounded-md">
-                            ⭐ FEATURED
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="absolute bottom-3 right-3 bg-slate-950/90 text-amber-400 font-black text-xs px-2 py-1 rounded-lg flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-400" />
-                        <span>{ac.ratingAvg?.toFixed(1) || '4.9'}</span>
-                      </div>
-                    </div>
-
-                    {/* Academy Details */}
-                    <div className="p-5">
-                      <div className="flex flex-wrap gap-1 mb-2">
-                        {sportsList.slice(0, 2).map((s: string) => (
-                          <span
-                            key={s}
-                            className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-800 text-blue-400"
-                          >
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-
-                      <h3 className="font-bold text-base text-white group-hover:text-emerald-400 transition-colors leading-snug line-clamp-1">
-                        {ac.name}
-                      </h3>
-
-                      <p className="mt-1 text-xs text-slate-400 flex items-center gap-1 truncate">
-                        <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span className="truncate">{localities}</span>
-                      </p>
-
-                      <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                        <div>
-                          <span className="text-[10px] text-slate-500 block">Monthly Fee</span>
-                          <span className="font-bold text-white">₹{ac.monthlyFeeStarting || '2,500'}/mo</span>
-                        </div>
-
-                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-950/60 px-2 py-1 rounded-md border border-emerald-900/50">
-                          Free Trial Available
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Action CTAs */}
-                  <div className="p-5 pt-0 grid grid-cols-2 gap-2">
-                    <Link
-                      to={`/academies/${ac.slug}`}
-                      className="text-center py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs transition-colors"
-                    >
-                      View Academy
-                    </Link>
-
-                    <button
-                      onClick={() => setTrialAcademy(ac)}
-                      className="py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs transition-all shadow-md shadow-emerald-500/20 active:scale-95"
-                    >
-                      Book Free Trial
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+            {academies.map((ac) => (
+              <AcademyCard key={ac.id} academy={ac} onBookTrial={(a) => setTrialAcademy(a)} />
+            ))}
           </div>
 
           {/* User Experience & Community Confidence Block */}
@@ -779,37 +770,7 @@ export const HomePage: React.FC = () => {
           {/* Girls News Stories Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
             {girlsStories.map((item) => (
-              <Link
-                key={item.id}
-                to={`/news/${item.slug}`}
-                className="group bg-slate-900 border border-slate-800 hover:border-pink-500/50 rounded-2xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-xl hover:shadow-pink-500/5"
-              >
-                <div className="relative h-44 overflow-hidden">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
-                  <span className="absolute top-2 left-2 bg-pink-600/90 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-sm">
-                    {item.sport}
-                  </span>
-                </div>
-                <div className="p-4 flex-1 flex flex-col justify-between">
-                  <h3 className="font-bold text-sm text-white group-hover:text-pink-300 transition-colors line-clamp-2 leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    {item.summary}
-                  </p>
-                  <div className="mt-4 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
-                    <span>{item.authorName}</span>
-                    <span className="text-pink-400 font-bold flex items-center">
-                      Read <ChevronRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
+              <NewsCard key={item.id} story={item} accent="pink" showSummary />
             ))}
           </div>
 
@@ -839,7 +800,7 @@ export const HomePage: React.FC = () => {
                     className="bg-slate-950/80 border border-slate-800 hover:border-pink-500/30 rounded-2xl p-4 flex flex-col justify-between transition-all"
                   >
                     <div>
-                      <div className="flex items-center justify-between text-[10px] text-pink-400 font-bold mb-2">
+                      <div className="flex items-center justify-between text-xs text-pink-400 font-bold mb-2">
                         <span className="uppercase">{ev.sport} • {ev.eventType?.replace('_', ' ')}</span>
                         {ev.entryFeeInr === 0 ? (
                           <span className="text-emerald-400 font-extrabold uppercase">FREE ENTRY</span>
@@ -877,7 +838,7 @@ export const HomePage: React.FC = () => {
         <div>
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
-              <span className="text-2xl">🏏</span>
+              <Trophy className="w-6 h-6 text-amber-400 shrink-0" aria-hidden="true" />
               <div>
                 <h2 className="text-xl sm:text-2xl font-black text-white">Cricket Desk</h2>
                 <p className="text-xs text-slate-400">IPL, Chennai Super Kings, TNCA Senior League & Grassroots Cricket</p>
@@ -893,38 +854,83 @@ export const HomePage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {cricketStories.map((item) => (
-              <Link
-                key={item.id}
-                to={`/news/${item.slug}`}
-                className="group bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl overflow-hidden flex flex-col justify-between transition-all"
-              >
-                <div className="relative h-44 overflow-hidden">
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <span className="absolute top-2 left-2 bg-slate-900/90 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
-                    Cricket
-                  </span>
-                </div>
-                <div className="p-4 flex-1 flex flex-col justify-between">
-                  <h3 className="font-bold text-sm text-white group-hover:text-emerald-400 transition-colors line-clamp-2 leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                    {item.summary}
-                  </p>
-                  <div className="mt-4 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
-                    <span>{item.authorName}</span>
-                    <span className="text-blue-400 font-semibold">Read Story →</span>
-                  </div>
-                </div>
-              </Link>
+              <NewsCard key={item.id} story={item} accent="blue" showSummary />
             ))}
           </div>
         </div>
       </section>
+
+      {/* 6. Featured Tournaments & Trending Athletes */}
+      {(tournaments.length > 0 || trendingAthletes.length > 0) && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-10">
+          {tournaments.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg sm:text-2xl font-black text-white">Featured Tournaments</h2>
+                  <p className="text-xs text-slate-400">Open registrations, knockout draws &amp; points tables</p>
+                </div>
+                <Link to="/tournaments" className="text-xs font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                  All Tournaments <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {tournaments.map((t) => (
+                  <Link
+                    key={t.id}
+                    to={t.slug ? `/tournaments/${t.slug}` : '/tournaments'}
+                    className="bg-brand-card border border-slate-800 hover:border-blue-500/50 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-300 text-xs font-bold">
+                          {t.sport}
+                        </span>
+                        {t.hasLiveMatches && (
+                          <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black inline-flex items-center gap-1 animate-pulse">
+                            LIVE
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm font-black text-white mt-2 line-clamp-2">{t.title}</h3>
+                      {Array.isArray(t.liveFixtures) && t.liveFixtures[0] ? (
+                        <p className="text-[11px] font-black text-emerald-300 mt-1 truncate tabular-nums">
+                          {t.liveFixtures[0].team1Name} ({t.liveFixtures[0].team1Score || '0'}) vs {t.liveFixtures[0].team2Name} ({t.liveFixtures[0].team2Score || '0'})
+                        </p>
+                      ) : (
+                        <p className="text-xs text-slate-400 mt-1 truncate">{t.venue}, {t.city}</p>
+                      )}
+                    </div>
+                    <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-emerald-300 font-bold">
+                      <span>{t.startDate}</span>
+                      <span>View Draw →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {trendingAthletes.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg sm:text-2xl font-black text-white">Trending Verified Athletes</h2>
+                  <p className="text-xs text-slate-400">Track Player DNA, match records &amp; verified milestones</p>
+                </div>
+                <Link to="/athletes" className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1">
+                  All Athletes <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {trendingAthletes.map((ath) => (
+                  <AthleteCard key={ath.id} athlete={ath} />
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Trial Booking Modal Mounted */}
       {trialAcademy && (

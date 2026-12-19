@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { prisma } from '../../utils/prisma.js';
+import { prisma, withPrismaRetry } from '../../utils/prisma.js';
 
 export class NewsController {
   async getNews(req: Request, res: Response, next: NextFunction) {
@@ -32,9 +32,9 @@ export class NewsController {
       if (category && category !== 'ALL') where.category = category;
       if (search) {
         where.OR = [
-          { title: { contains: search } },
-          { summary: { contains: search } },
-          { content: { contains: search } },
+          { title: { contains: search, mode: 'insensitive' } },
+          { summary: { contains: search, mode: 'insensitive' } },
+          { content: { contains: search, mode: 'insensitive' } },
         ];
       }
 
@@ -70,11 +70,13 @@ export class NewsController {
 
   async getBreakingNews(req: Request, res: Response, next: NextFunction) {
     try {
-      const breaking = await prisma.newsArticle.findMany({
-        where: { isBreaking: true },
-        take: 5,
-        orderBy: { publishedAt: 'desc' },
-      });
+      const breaking = await withPrismaRetry(() =>
+        prisma.newsArticle.findMany({
+          where: { isBreaking: true },
+          take: 5,
+          orderBy: { publishedAt: 'desc' },
+        })
+      );
 
       res.json({
         success: true,

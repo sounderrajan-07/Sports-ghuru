@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { MatchVerificationQueuePanel } from '../../components/matches/MatchVerificationQueuePanel.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { Badge } from '../../components/common/Badge.js';
 import { Modal } from '../../components/common/Modal.js';
@@ -37,7 +38,7 @@ export const AdminPortal: React.FC = () => {
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    'news' | 'scores' | 'events' | 'academies' | 'users' | 'stats'
+    'news' | 'scores' | 'verification' | 'events' | 'academies' | 'athletes' | 'coaches' | 'tournaments' | 'users' | 'stats'
   >('news');
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -50,6 +51,14 @@ export const AdminPortal: React.FC = () => {
   const [pendingAcademies, setPendingAcademies] = useState<any[]>([]);
   const [allAcademies, setAllAcademies] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
+  const [athletesList, setAthletesList] = useState<any[]>([]);
+  const [claimsList, setClaimsList] = useState<any[]>([]);
+  const [coachesList, setCoachesList] = useState<any[]>([]);
+  const [tournamentsList, setTournamentsList] = useState<any[]>([]);
+  const [tournamentMediaList, setTournamentMediaList] = useState<any[]>([]);
+  const [suspendTarget, setSuspendTarget] = useState<any | null>(null);
+  const [suspendReasonText, setSuspendReasonText] = useState<string>('');
+  const [athleteSearch, setAthleteSearch] = useState<string>('');
 
   // Modals state
   const [showNewsModal, setShowNewsModal] = useState<boolean>(false);
@@ -114,6 +123,11 @@ export const AdminPortal: React.FC = () => {
         pendingRes,
         allAcademiesRes,
         usersRes,
+        athletesRes,
+        claimsRes,
+        coachesRes,
+        tournamentsRes,
+        tournamentMediaRes,
       ] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/news'),
@@ -122,6 +136,11 @@ export const AdminPortal: React.FC = () => {
         api.get('/admin/academies/pending'),
         api.get('/admin/academies/all'),
         api.get('/admin/users'),
+        api.get('/admin/athletes'),
+        api.get('/admin/athlete-claims'),
+        api.get('/admin/coaches'),
+        api.get('/admin/tournaments'),
+        api.get('/admin/tournament-media').catch(() => ({ data: { success: false, data: [] } })),
       ]);
 
       if (statsRes.data.success) setStats(statsRes.data.data);
@@ -131,6 +150,11 @@ export const AdminPortal: React.FC = () => {
       if (pendingRes.data.success) setPendingAcademies(pendingRes.data.data || []);
       if (allAcademiesRes.data.success) setAllAcademies(allAcademiesRes.data.data || []);
       if (usersRes.data.success) setUsersList(usersRes.data.data || []);
+      if (athletesRes.data.success) setAthletesList(athletesRes.data.data || []);
+      if (claimsRes.data.success) setClaimsList(claimsRes.data.data || []);
+      if (coachesRes.data.success) setCoachesList(coachesRes.data.data || []);
+      if (tournamentsRes.data.success) setTournamentsList(tournamentsRes.data.data || []);
+      if (tournamentMediaRes.data?.success) setTournamentMediaList(tournamentMediaRes.data.data || []);
     } catch (err) {
       console.error('Failed to load admin management data', err);
     } finally {
@@ -374,11 +398,11 @@ export const AdminPortal: React.FC = () => {
                 <h1 className="text-base sm:text-lg font-black text-white">
                   Sports Ghuru Master Administration
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   SUPER ADMIN
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 Manage News, Live Scores, Competitions, Academies & Users
               </p>
             </div>
@@ -424,32 +448,32 @@ export const AdminPortal: React.FC = () => {
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Sports News</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Sports News</span>
               <p className="text-xl font-black text-white mt-1">{newsList.length}</p>
             </div>
 
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Live Matches</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Live Matches</span>
               <p className="text-xl font-black text-white mt-1">{scoresList.length}</p>
             </div>
 
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-slate-400">Competitions</span>
+              <span className="text-xs font-bold uppercase text-slate-400">Competitions</span>
               <p className="text-xl font-black text-white mt-1">{eventsList.length}</p>
             </div>
 
             <div className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-emerald-400">Live Academies</span>
+              <span className="text-xs font-bold uppercase text-emerald-400">Live Academies</span>
               <p className="text-xl font-black text-emerald-400 mt-1">{stats.approvedAcademies}</p>
             </div>
 
             <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-amber-400">Pending Review</span>
+              <span className="text-xs font-bold uppercase text-amber-400">Pending Review</span>
               <p className="text-xl font-black text-amber-400 mt-1">{stats.pendingAcademies}</p>
             </div>
 
             <div className="bg-slate-900/90 border border-blue-500/30 rounded-2xl p-4">
-              <span className="text-[10px] font-bold uppercase text-blue-400">Total Users</span>
+              <span className="text-xs font-bold uppercase text-blue-400">Total Users</span>
               <p className="text-xl font-black text-blue-400 mt-1">{stats.totalUsers}</p>
             </div>
           </div>
@@ -460,8 +484,12 @@ export const AdminPortal: React.FC = () => {
           {[
             { id: 'news', label: '📰 Sports News & Editorial', count: newsList.length },
             { id: 'scores', label: '🔴 Live Scores Engine', count: scoresList.length },
+            { id: 'verification', label: '✅ Result Verification', count: scoresList.filter((s: any) => !s.isVerified).length },
             { id: 'events', label: '🏆 Competitions & Events', count: eventsList.length },
             { id: 'academies', label: '🛡️ Academies & Verifications', count: pendingAcademies.length },
+            { id: 'athletes', label: '🏅 Athletes & Claims', count: athletesList.length },
+            { id: 'coaches', label: '🎓 Sports Coaches', count: coachesList.length },
+            { id: 'tournaments', label: '🏟️ Tournaments', count: tournamentsList.length },
             { id: 'users', label: '👥 Registered Users', count: usersList.length },
           ].map((tab) => (
             <button
@@ -474,7 +502,7 @@ export const AdminPortal: React.FC = () => {
               }`}
             >
               <span>{tab.label}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-950/60 font-semibold">
+              <span className="px-1.5 py-0.5 rounded-full text-xs bg-slate-950/60 font-semibold">
                 {tab.count}
               </span>
             </button>
@@ -506,26 +534,25 @@ export const AdminPortal: React.FC = () => {
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        className="w-20 h-16 rounded-xl object-cover shrink-0"
-                      />
+                        className="w-20 h-16 rounded-xl object-cover shrink-0" loading="lazy" decoding="async" />
                       <div>
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
+                          <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
                             {item.sport}
                           </span>
                           {item.isBreaking && (
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white animate-pulse">
+                            <span className="text-xs font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white animate-pulse">
                               BREAKING
                             </span>
                           )}
                           {item.isTrending && (
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-500 text-slate-950">
+                            <span className="text-xs font-black uppercase px-2 py-0.5 rounded bg-amber-500 text-slate-950">
                               TRENDING
                             </span>
                           )}
                         </div>
                         <h4 className="font-bold text-sm text-white leading-snug line-clamp-1">{item.title}</h4>
-                        <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-1">
+                        <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
                           <span>By {item.authorName}</span>
                           <span>•</span>
                           <span>{item.viewsCount} reads</span>
@@ -573,6 +600,13 @@ export const AdminPortal: React.FC = () => {
           </div>
         )}
 
+        {/* TAB: RESULT VERIFICATION QUEUE */}
+        {activeTab === 'verification' && (
+          <div className="space-y-6">
+            <MatchVerificationQueuePanel />
+          </div>
+        )}
+
         {/* TAB 2: LIVE SCORES MANAGEMENT */}
         {activeTab === 'scores' && (
           <div className="space-y-6">
@@ -609,10 +643,10 @@ export const AdminPortal: React.FC = () => {
                 <div key={match.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
+                      <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
                         {match.sport} • {match.tournamentName}
                       </span>
-                      <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
+                      <span className={`text-xs font-black uppercase px-2 py-0.5 rounded ${
                         match.status === 'LIVE' ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-800 text-slate-300'
                       }`}>
                         {match.status}
@@ -636,7 +670,7 @@ export const AdminPortal: React.FC = () => {
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">{match.venue}</span>
+                    <span className="text-xs text-slate-400">{match.venue}</span>
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleOpenEditScore(match)}
@@ -684,18 +718,17 @@ export const AdminPortal: React.FC = () => {
                       <img
                         src={ev.bannerUrl}
                         alt={ev.title}
-                        className="w-20 h-16 rounded-xl object-cover shrink-0"
-                      />
+                        className="w-20 h-16 rounded-xl object-cover shrink-0" loading="lazy" decoding="async" />
                       <div>
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
+                          <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
                             {ev.sport}
                           </span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-600/30 text-blue-300">
+                          <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-blue-600/30 text-blue-300">
                             {ev.eventType}
                           </span>
                           {ev.prizePool && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                            <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
                               🏆 {ev.prizePool}
                             </span>
                           )}
@@ -863,6 +896,7 @@ export const AdminPortal: React.FC = () => {
                   <tr>
                     <th className="px-6 py-4">Full Name</th>
                     <th className="px-6 py-4">Role & Permissions</th>
+                    <th className="px-6 py-4">Verified Organiser / Scorer</th>
                     <th className="px-6 py-4">Email / Phone</th>
                     <th className="px-6 py-4">Account Status</th>
                     <th className="px-6 py-4 text-right">Actions</th>
@@ -879,10 +913,49 @@ export const AdminPortal: React.FC = () => {
                           className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs font-semibold focus:outline-none"
                         >
                           <option value="CUSTOMER">CUSTOMER (Athlete)</option>
+                          <option value="ATHLETE">ATHLETE</option>
+                          <option value="TOURNAMENT_ORGANISER">TOURNAMENT_ORGANISER</option>
                           <option value="ACADEMY_OWNER">ACADEMY_OWNER</option>
+                          <option value="COACH">COACH</option>
                           <option value="SPORTS_ADMIN">SPORTS_ADMIN</option>
                           <option value="SUPER_ADMIN">SUPER_ADMIN</option>
                         </select>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.patch(`/admin/users/${u.id}/verify-roles`, {
+                                isOrganiserVerified: !u.isOrganiserVerified,
+                              });
+                              loadAllAdminData();
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              u.isOrganiserVerified
+                                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {u.isOrganiserVerified ? '✓ Verified Organiser' : 'Verify Organiser'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.patch(`/admin/users/${u.id}/verify-roles`, {
+                                isScorerVerified: !u.isScorerVerified,
+                              });
+                              loadAllAdminData();
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              u.isScorerVerified
+                                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {u.isScorerVerified ? '✓ Verified Scorer' : 'Verify Scorer'}
+                          </button>
+                        </div>
                       </td>
                       <td className="px-6 py-4">
                         <span className="block text-slate-300">{u.email}</span>
@@ -909,6 +982,486 @@ export const AdminPortal: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: ATHLETES & CLAIMS */}
+        {activeTab === 'athletes' && (
+          <div className="space-y-6">
+            {claimsList.filter((c) => c.status === 'PENDING').length > 0 && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
+                <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4" /> Pending Athlete Verification & Claim Requests
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {claimsList
+                    .filter((c) => c.status === 'PENDING')
+                    .map((c) => (
+                      <div key={c.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-start justify-between gap-3 text-xs">
+                        <div>
+                          <div className="font-black text-white">
+                            {c.athleteProfile?.displayName || 'Athlete'}{' '}
+                            <span className="text-xs text-amber-300">({c.requestType})</span>
+                          </div>
+                          <div className="text-slate-400 mt-0.5">{c.details}</div>
+                          <div className="text-xs text-slate-500 mt-1">
+                            Region: {c.athleteProfile?.playerRegion || c.athleteProfile?.city || '—'}
+                          </div>
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <button
+                            onClick={async () => {
+                              await api.patch(`/admin/athlete-claims/${c.id}`, { status: 'APPROVED' });
+                              loadAllAdminData();
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await api.patch(`/admin/athlete-claims/${c.id}`, { status: 'REJECTED' });
+                              loadAllAdminData();
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 font-bold"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-black text-white">Athlete Profiles & Verification</h3>
+                <p className="text-xs text-slate-400">Verify player identities, stats, visibility, and inspect private support contacts</p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search athlete, ID, region..."
+                  value={athleteSearch}
+                  onChange={(e) => setAthleteSearch(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950/60 text-slate-400 uppercase text-xs">
+                  <tr>
+                    <th className="px-4 py-3">Athlete</th>
+                    <th className="px-4 py-3">Region & Sports</th>
+                    <th className="px-4 py-3">Private Contact</th>
+                    <th className="px-4 py-3">Verification</th>
+                    <th className="px-4 py-3">Visibility</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {athletesList
+                    .filter((a) => {
+                      const q = athleteSearch.toLowerCase();
+                      return (
+                        !q ||
+                        a.displayName?.toLowerCase().includes(q) ||
+                        a.athleteCode?.toLowerCase().includes(q) ||
+                        a.playerRegion?.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((a) => (
+                      <tr key={a.id} className="hover:bg-slate-800/30">
+                        <td className="px-4 py-3">
+                          <Link to={`/athletes/${a.shareSlug}`} className="font-black text-white hover:text-emerald-400 flex items-center gap-1">
+                            {a.displayName} <ExternalLink className="w-3 h-3" />
+                          </Link>
+                          <div className="text-xs text-slate-400">
+                            {a.athleteCode} {a.jerseyNumber ? `• #${a.jerseyNumber}` : ''} {a.isMinor ? '• MINOR' : ''}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="text-slate-200">{a.playerRegion || a.city}</div>
+                          <div className="text-xs text-emerald-300">
+                            {(a.interestedSports || []).slice(0, 3).join(', ') || 'No sports set'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-300">
+                          <div>{a.contactPhone || a.user?.phone || '—'}</div>
+                          <div className="text-slate-400">{a.contactEmail || a.user?.email || '—'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              onClick={async () => {
+                                await api.patch(`/admin/athletes/${a.id}/verify`, {
+                                  identityVerified: !a.identityVerified,
+                                  isVerified: !a.identityVerified,
+                                });
+                                loadAllAdminData();
+                              }}
+                              className={`px-2 py-1 rounded-lg text-xs font-black border ${
+                                a.identityVerified
+                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                                  : 'bg-slate-800 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              {a.identityVerified ? '✓ Identity' : 'Verify ID'}
+                            </button>
+                            <button
+                              onClick={async () => {
+                                await api.patch(`/admin/athletes/${a.id}/verify`, {
+                                  statsVerified: !a.statsVerified,
+                                });
+                                loadAllAdminData();
+                              }}
+                              className={`px-2 py-1 rounded-lg text-xs font-black border ${
+                                a.statsVerified
+                                  ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+                                  : 'bg-slate-800 text-slate-400 border-slate-700'
+                              }`}
+                            >
+                              {a.statsVerified ? '✓ Stats' : 'Verify Stats'}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={async () => {
+                              await api.patch(`/admin/athletes/${a.id}/visibility`, { isPublic: !a.isPublic });
+                              loadAllAdminData();
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-black ${
+                              a.isPublic ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {a.isPublic ? 'Public' : 'Private'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: SPORTS COACHES */}
+        {activeTab === 'coaches' && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-lg font-black text-white">Sports Coaches Governance</h3>
+              <p className="text-xs text-slate-400">Verify certified coaches and moderate public directory profiles</p>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950/60 text-slate-400 uppercase text-xs">
+                  <tr>
+                    <th className="px-4 py-3">Coach</th>
+                    <th className="px-4 py-3">Sport & Specialisation</th>
+                    <th className="px-4 py-3">Location & Rate</th>
+                    <th className="px-4 py-3">Contact</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {coachesList.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3 font-black text-white">{c.fullName}</td>
+                      <td className="px-4 py-3">
+                        <div className="text-emerald-300 font-bold">{c.sport}</div>
+                        <div className="text-xs text-slate-400">{c.specialisation} ({c.experienceYears} yrs)</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        {c.locality}, {c.city} • ₹{c.hourlyRateInr}/hr
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-400">
+                        <div>{c.contactPhone}</div>
+                        <div>{c.contactEmail}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          onClick={async () => {
+                            await api.patch(`/admin/coaches/${c.id}/verify`, { isVerified: !c.isVerified });
+                            loadAllAdminData();
+                          }}
+                          className={`px-3 py-1 rounded-lg text-xs font-black border ${
+                            c.isVerified
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                              : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                          }`}
+                        >
+                          {c.isVerified ? '✓ Verified Coach' : 'Verify Coach'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB: TOURNAMENTS & ORGANISERS */}
+        {activeTab === 'tournaments' && (
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-lg font-black text-white">Tournaments, Featuring &amp; Moderation</h3>
+              <p className="text-xs text-slate-400">
+                Pin featured tournaments with custom homepage order, hide/unhide, suspend with reason, and moderate uploaded gallery photos.
+              </p>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950/60 text-slate-400 uppercase text-xs">
+                  <tr>
+                    <th className="px-4 py-3">Tournament</th>
+                    <th className="px-4 py-3">Organiser</th>
+                    <th className="px-4 py-3">Dates & Venue</th>
+                    <th className="px-4 py-3">Featured / Order</th>
+                    <th className="px-4 py-3">Visibility & Suspend</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {tournamentsList.map((t) => (
+                    <tr key={t.id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3">
+                        <div className="font-black text-white flex items-center gap-1.5">
+                          {t.title}
+                          {t.isHidden && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">HIDDEN</span>
+                          )}
+                        </div>
+                        <div className="text-xs text-emerald-300">{t.sport} • ₹{t.entryFeeInr} • {t._count?.registrations ?? t.registeredCount}/{t.maxParticipants}</div>
+                        {t.suspendedReason && (
+                          <div className="text-[11px] text-rose-300 mt-0.5">Reason: {t.suspendedReason}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        <div>{t.organizerName}</div>
+                        {t.organizerId && (
+                          <span className={`text-[10px] font-bold ${t.creatorVerifiedSnapshot ? 'text-emerald-400' : 'text-amber-300'}`}>
+                            {t.creatorVerifiedSnapshot ? '✓ Verified Organiser' : 'Unverified'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        <div>{t.startDate} → {t.endDate}</div>
+                        <div className="text-xs text-slate-400">{t.venue}, {t.city}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.patch(`/admin/tournaments/${t.id}/moderate`, {
+                                isFeatured: !t.isFeatured,
+                              });
+                              loadAllAdminData();
+                            }}
+                            className={`px-2.5 py-1 rounded-lg font-black text-[11px] border ${
+                              t.isFeatured
+                                ? 'bg-amber-400 text-slate-950 border-amber-400'
+                                : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {t.isFeatured ? '★ Featured' : 'Feature'}
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            max={999}
+                            defaultValue={t.featuredOrder ?? 0}
+                            title="Featured homepage order (lower = higher)"
+                            onBlur={async (e) => {
+                              const nextOrder = Number(e.target.value) || 0;
+                              if (nextOrder !== (t.featuredOrder ?? 0)) {
+                                await api.patch(`/admin/tournaments/${t.id}/moderate`, {
+                                  featuredOrder: nextOrder,
+                                });
+                                loadAllAdminData();
+                              }
+                            }}
+                            className="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.patch(`/admin/tournaments/${t.id}/moderate`, {
+                                isHidden: !t.isHidden,
+                              });
+                              loadAllAdminData();
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                              t.isHidden
+                                ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                                : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {t.isHidden ? 'Unhide' : 'Hide'}
+                          </button>
+                          {t.status !== 'SUSPENDED' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSuspendTarget(t);
+                                setSuspendReasonText(t.suspendedReason || '');
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 text-[11px] font-bold"
+                            >
+                              Suspend
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/admin/tournaments/${t.id}/moderate`, {
+                                  status: 'UPCOMING',
+                                  suspendedReason: null,
+                                });
+                                loadAllAdminData();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
+                            >
+                              Restore
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <select
+                          value={t.status}
+                          onChange={async (e) => {
+                            await api.patch(`/admin/tournaments/${t.id}/status`, { status: e.target.value });
+                            loadAllAdminData();
+                          }}
+                          className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white"
+                        >
+                          <option value="DRAFT">DRAFT</option>
+                          <option value="UPCOMING">UPCOMING</option>
+                          <option value="ONGOING">ONGOING</option>
+                          <option value="COMPLETED">COMPLETED</option>
+                          <option value="SUSPENDED">SUSPENDED</option>
+                          <option value="CANCELLED">CANCELLED</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {suspendTarget && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await api.patch(`/admin/tournaments/${suspendTarget.id}/moderate`, {
+                    status: 'SUSPENDED',
+                    suspendedReason: suspendReasonText.trim() || 'Suspended by Main Admin moderation',
+                  });
+                  setSuspendTarget(null);
+                  setSuspendReasonText('');
+                  loadAllAdminData();
+                }}
+                className="bg-rose-950/25 border border-rose-500/40 rounded-2xl p-4 space-y-3 text-xs"
+              >
+                <div className="font-black text-rose-300">
+                  Suspend &quot;{suspendTarget.title}&quot; (Reason shown to organiser)
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={suspendReasonText}
+                    onChange={(e) => setSuspendReasonText(e.target.value)}
+                    placeholder="Reason for suspension (e.g., Unverified entry fee details)"
+                    className="flex-1 min-w-[240px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                  />
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-rose-600 text-white font-black">
+                    Confirm Suspend
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSuspendTarget(null)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Uploaded Tournament Gallery Moderation */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <h4 className="text-sm font-black text-white">
+                Tournament Gallery &amp; Media Moderation ({tournamentMediaList.length})
+              </h4>
+              {tournamentMediaList.length === 0 ? (
+                <p className="text-xs text-slate-400">No tournament gallery photos uploaded yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  {tournamentMediaList.map((m) => (
+                    <div key={m.id} className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden">
+                      <img src={m.url} alt={m.title || 'Tournament media'} className="w-full h-32 object-cover" />
+                      <div className="p-3 space-y-2">
+                        <div className="font-bold text-white truncate">{m.title || 'Untitled Moment'}</div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {m.tournament?.title || m.tournamentId} • <strong className="text-amber-300">{m.moderationStatus}</strong>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {m.moderationStatus !== 'APPROVED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/tournament-os/${m.tournamentId}/media/${m.id}/moderate`, {
+                                  moderationStatus: 'APPROVED',
+                                });
+                                loadAllAdminData();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {m.moderationStatus !== 'HIDDEN' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/tournament-os/${m.tournamentId}/media/${m.id}/moderate`, {
+                                  moderationStatus: 'HIDDEN',
+                                });
+                                loadAllAdminData();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold"
+                            >
+                              Hide
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.delete(`/tournament-os/${m.tournamentId}/media/${m.id}`);
+                              loadAllAdminData();
+                            }}
+                            className="ml-auto px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 font-bold"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

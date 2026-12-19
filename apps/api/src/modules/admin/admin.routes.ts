@@ -41,5 +41,21 @@ router.post('/scores', controller.createMatch);
 router.patch('/scores/:id', controller.updateMatch);
 router.delete('/scores/:id', controller.deleteMatch);
 
+// Athletes & Verification Claims
+router.get('/athletes', controller.getAthletes);
+router.patch('/athletes/:id/verify', controller.verifyAthlete);
+router.patch('/athletes/:id/visibility', controller.toggleAthleteVisibility);
+router.get('/athlete-claims', controller.getAthleteClaims);
+router.patch('/athlete-claims/:id', controller.resolveAthleteClaim);
+
+// Coaches & Tournaments
+router.get('/coaches', controller.getCoaches);
+router.patch('/coaches/:id/verify', controller.verifyCoach);
+router.get('/tournaments', controller.getTournaments);
+router.patch('/tournaments/:id/status', controller.updateTournamentStatus);
+router.patch('/tournaments/:id/moderate', controller.moderateTournament);
+router.get('/tournament-media', controller.getTournamentMedia);
+router.patch('/users/:id/verify-roles', controller.verifyUserRoles);
+
 export const adminRoutes = router;
 

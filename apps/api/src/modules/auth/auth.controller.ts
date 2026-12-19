@@ -1,9 +1,38 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, CookieOptions } from 'express';
 import { AuthService } from './auth.service.js';
 import { registerSchema, loginSchema } from '@sports-ghuru/shared';
-import { AuthenticatedRequest } from '../../middleware/auth.js';
+import { AuthenticatedRequest, invalidateAuthCache } from '../../middleware/auth.js';
+import { config } from '../../config/index.js';
 
 const authService = new AuthService();
+
+const SESSION_MS = 24 * 60 * 60 * 1000; // 1 day, matches JWT_EXPIRES_IN default
+
+function sessionCookieOptions(): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: config.isProduction,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_MS,
+  };
+}
+
+function clearSessionCookie(res: Response) {
+  // Attributes must match the ones used when setting the cookie, otherwise
+  // browsers keep the old value instead of removing it.
+  res.clearCookie(config.cookieName, {
+    httpOnly: true,
+    secure: config.isProduction,
+    sameSite: 'lax',
+    path: '/',
+  });
+}
+
+function noStore(res: Response) {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Pragma', 'no-cache');
+}
 
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction) {
@@ -11,12 +40,8 @@ export class AuthController {
       const validated = registerSchema.parse(req.body);
       const result = await authService.register(validated);
 
-      res.cookie('sports_ghuru_token', result.token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      noStore(res);
+      res.cookie(config.cookieName, result.token, sessionCookieOptions());
 
       res.status(201).json({
         success: true,
@@ -33,12 +58,8 @@ export class AuthController {
       const validated = loginSchema.parse(req.body);
       const result = await authService.login(validated);
 
-      res.cookie('sports_ghuru_token', result.token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      noStore(res);
+      res.cookie(config.cookieName, result.token, sessionCookieOptions());
 
       res.json({
         success: true,
@@ -65,12 +86,8 @@ export class AuthController {
         });
       }
 
-      res.cookie('sports_ghuru_token', result.token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-      });
+      noStore(res);
+      res.cookie(config.cookieName, result.token, sessionCookieOptions());
 
       res.json({
         success: true,
@@ -82,8 +99,12 @@ export class AuthController {
     }
   }
 
-  async logout(req: Request, res: Response) {
-    res.clearCookie('sports_ghuru_token');
+  async logout(req: AuthenticatedRequest, res: Response) {
+    // Drop the cached account state so the session cannot be reused from the
+    // short-lived cache by another request in this process.
+    if (req.user?.userId) invalidateAuthCache(req.user.userId);
+    clearSessionCookie(res);
+    noStore(res);
     res.json({
       success: true,
       message: 'Logged out successfully',
@@ -100,6 +121,15 @@ export class AuthController {
       }
 
       const user = await authService.getCurrentUser(req.user.userId);
+      if (!user) {
+        clearSessionCookie(res);
+        return res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Not logged in' },
+        });
+      }
+
+      noStore(res);
       res.json({
         success: true,
         data: user,
@@ -109,4 +139,3 @@ export class AuthController {
     }
   }
 }
-

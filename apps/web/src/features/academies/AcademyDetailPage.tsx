@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Badge } from '../../components/common/Badge.js';
+import { TrustBadge } from '../../components/common/TrustBadge.js';
+import { MobileStickyCTA } from '../../components/common/MobileStickyCTA.js';
+import { useSeo } from '../../lib/seo.js';
 import { TrialRequestModal } from '../trials/TrialRequestModal.js';
 import {
   MapPin,
@@ -46,6 +49,16 @@ export const AcademyDetailPage: React.FC = () => {
     if (slug) fetchAcademy();
   }, [slug]);
 
+  useSeo(
+    academy
+      ? {
+          title: `${academy.name} — ${academy.tagline || 'Sports Academy in Chennai'}`,
+          description: (academy.tagline || academy.description || '').slice(0, 160),
+          image: academy.coverImageUrl || academy.coverPhotoUrl,
+        }
+      : null,
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
@@ -70,15 +83,14 @@ export const AcademyDetailPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-36 lg:pb-20">
       {/* Top Banner Hero */}
-      <div className="relative h-80 sm:h-96 w-full overflow-hidden bg-slate-900 border-b border-slate-800">
+      <div className="relative h-80 sm:h-96 w-full overflow-hidden bg-slate-900 border-b border-slate-800 sg-on-dark">
         <img
           src={academy.coverImageUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1600&q=80'}
           alt={academy.name}
-          className="w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-transparent" />
+          className="w-full h-full object-cover" loading="lazy" decoding="async" />
+        <div className="absolute inset-0 sg-hero-scrim" aria-hidden="true" />
 
         <div className="absolute top-6 left-4 sm:left-8">
           <Link
@@ -238,7 +250,7 @@ export const AcademyDetailPage: React.FC = () => {
                         {loc.addressLine1}, {loc.locality}, {loc.city} - {loc.pinCode}
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-md bg-blue-500/10 text-[11px] font-bold text-blue-400 border border-blue-500/20 whitespace-nowrap">
+                    <span className="px-2.5 py-1 rounded-md bg-blue-500/10 text-xs font-bold text-blue-400 border border-blue-500/20 whitespace-nowrap">
                       {loc.locality}
                     </span>
                   </div>
@@ -249,6 +261,30 @@ export const AcademyDetailPage: React.FC = () => {
 
           {/* Right Col: Quick Actions & Details */}
           <div className="space-y-6">
+            {/* Verified Stats trust score (Phase 2) */}
+            {academy.trustSummary && (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-2.5">
+                <h3 className="text-sm font-black text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  Verified Stats Score
+                </h3>
+                <TrustBadge trust={academy.trustSummary} />
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {academy.trustSummary.totalMatches > 0 ? (
+                    <>
+                      <strong className="text-white">{academy.trustSummary.verifiedMatches} of {academy.trustSummary.totalMatches}</strong>{' '}
+                      completed matches at this academy are independently verified ({academy.trustSummary.verifiedShare}%).
+                      Tournament-verified: {academy.trustSummary.counts?.TOURNAMENT_VERIFIED || 0} · Academy-verified:{' '}
+                      {academy.trustSummary.counts?.ACADEMY_VERIFIED || 0} · Official-scored:{' '}
+                      {academy.trustSummary.counts?.OFFICIAL_SCORED || 0} · Self-scored: {academy.trustSummary.counts?.SELF_SCORED || 0}.
+                    </>
+                  ) : (
+                    'No completed matches recorded at this academy yet — verified results will build this score.'
+                  )}
+                </p>
+              </div>
+            )}
+
             {/* Free Trial Booking Card */}
             <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950/40 border border-blue-500/30 rounded-2xl p-6 shadow-2xl relative overflow-hidden">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold mb-4">
@@ -295,13 +331,13 @@ export const AcademyDetailPage: React.FC = () => {
                   <Mail className="w-4 h-4 text-emerald-400" />
                   <span>{academy.primaryEmail}</span>
                 </div>
-                {academy.website && (
+                {academy.website && /^https?:\/\//i.test(academy.website) && (
                   <div className="flex items-center gap-3">
                     <Globe className="w-4 h-4 text-blue-400" />
                     <a
                       href={academy.website}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener noreferrer nofollow"
                       className="text-blue-400 hover:underline truncate"
                     >
                       {academy.website}
@@ -313,6 +349,19 @@ export const AcademyDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Sticky mobile booking CTA (above MobileBottomNav) */}
+      {academy.hasFreeTrial && (
+        <MobileStickyCTA
+          primaryLabel="Book Free Trial Session"
+          onPrimary={() => setTrialModalOpen(true)}
+          secondaryText={
+            academy.monthlyFeeStarting
+              ? `From ₹${Number(academy.monthlyFeeStarting).toLocaleString('en-IN')}/mo`
+              : undefined
+          }
+        />
+      )}
 
       {/* Trial Modal */}
       <TrialRequestModal

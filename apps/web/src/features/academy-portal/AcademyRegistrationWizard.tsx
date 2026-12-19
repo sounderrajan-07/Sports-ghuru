@@ -184,7 +184,7 @@ export const AcademyRegistrationWizard: React.FC = () => {
                 >
                   {isCompleted ? '✓' : stepNum}
                 </div>
-                <span className={`text-[10px] mt-1 font-semibold hidden sm:block ${isCurrent ? 'text-white' : 'text-slate-500'}`}>
+                <span className={`text-xs mt-1 font-semibold hidden sm:block ${isCurrent ? 'text-white' : 'text-slate-500'}`}>
                   {title}
                 </span>
               </div>
@@ -375,7 +375,7 @@ export const AcademyRegistrationWizard: React.FC = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">Branch Name *</label>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">Branch Name *</label>
                         <input
                           type="text"
                           required
@@ -387,7 +387,7 @@ export const AcademyRegistrationWizard: React.FC = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">Locality (Chennai) *</label>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">Locality (Chennai) *</label>
                         <select
                           value={loc.locality}
                           onChange={(e) => updateLocation(idx, 'locality', e.target.value)}
@@ -402,7 +402,7 @@ export const AcademyRegistrationWizard: React.FC = () => {
 
                     <div className="grid grid-cols-3 gap-3">
                       <div className="col-span-2">
-                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">Street Address *</label>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">Street Address *</label>
                         <input
                           type="text"
                           required
@@ -413,7 +413,7 @@ export const AcademyRegistrationWizard: React.FC = () => {
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-slate-300 mb-1">PIN Code *</label>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1">PIN Code *</label>
                         <input
                           type="text"
                           maxLength={6}

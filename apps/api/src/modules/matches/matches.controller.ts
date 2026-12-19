@@ -1,11 +1,23 @@
 import { Request, Response, NextFunction } from 'express';
 import { MatchesService, matchStreamEmitter } from './matches.service.js';
+import { suggestMatchMvp } from '../tournament-os/tournament-stats.js';
 import { AuthenticatedRequest } from '../../middleware/auth.js';
-import { matchCreateSchema, teamCreateSchema } from '@sports-ghuru/shared';
+import { confirmLineupSchema, eventCorrectionSchema, matchCreateSchema, teamCreateSchema, teamRosterUpdateSchema, updateEventCommentarySchema } from '@sports-ghuru/shared';
+import { teamLeaderboardQuerySchema } from '../../utils/querySchemas.js';
 
 const matchesService = new MatchesService();
 
 export class MatchesController {
+  async lookupPlayers(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const q = (req.query.q as string) || '';
+      const data = await matchesService.lookupRegisteredPlayers(q);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async getTeams(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await matchesService.getTeams(req.query.sport as string | undefined);
@@ -25,12 +37,52 @@ export class MatchesController {
     }
   }
 
+  async getTeamLeaderboard(req: Request, res: Response, next: NextFunction) {
+    try {
+      const query = teamLeaderboardQuerySchema.parse(req.query);
+      const data = await matchesService.getTeamLeaderboard(query.sport, {
+        format: query.format,
+        ballType: query.ballType,
+        region: query.region,
+        season: query.season,
+      });
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getTeamById(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.getTeamById(req.params.teamId);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async updateTeamRoster(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const parsed = teamRosterUpdateSchema.parse(req.body);
+      const data = await matchesService.updateTeamRoster(
+        req.params.teamId,
+        req.user!.userId,
+        req.user!.role,
+        parsed
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async getMatches(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await matchesService.getMatches({
         sport: req.query.sport as string | undefined,
         status: req.query.status as string | undefined,
         tournamentId: req.query.tournamentId as string | undefined,
+        includeTest: req.query.includeTest === '1' || req.query.includeTest === 'true',
       });
       res.json({ success: true, data });
     } catch (err) {
@@ -41,6 +93,28 @@ export class MatchesController {
   async getMatchById(req: Request, res: Response, next: NextFunction) {
     try {
       const data = await matchesService.getMatchById(req.params.id);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getMatchHighlights(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.getMatchHighlights(req.params.id);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async setHighlightVideo(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const url = typeof req.body?.url === 'string' && req.body.url.trim() ? req.body.url : null;
+      const data = await matchesService.setHighlightVideo(req.params.id, url, {
+        userId: req.user!.userId,
+        role: req.user!.role,
+      });
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -59,8 +133,14 @@ export class MatchesController {
 
   async updateMatchStatus(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const { status } = req.body;
-      const data = await matchesService.updateMatchStatus(req.params.id, status);
+      const { status, notes, reason } = req.body;
+      const data = await matchesService.updateMatchStatus(
+        req.params.id,
+        status,
+        req.user!.userId,
+        req.user!.role,
+        notes || reason
+      );
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -69,7 +149,69 @@ export class MatchesController {
 
   async recordEvent(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const data = await matchesService.recordEvent(req.params.id, req.user!.userId, req.body);
+      const data = await matchesService.recordEvent(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getRuleDefaults(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = matchesService.getRuleDefaults(
+        req.params.sport,
+        req.query.format as string | undefined,
+        req.query.profileType as string | undefined
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async confirmLineup(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const parsed = confirmLineupSchema.parse(req.body);
+      const data = await matchesService.confirmMatchLineup(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        parsed
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async recordToss(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.recordToss(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async correctEvent(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const parsed = eventCorrectionSchema.parse(req.body);
+      const data = await matchesService.correctEvent(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        parsed
+      );
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -78,7 +220,22 @@ export class MatchesController {
 
   async undoLastEvent(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const data = await matchesService.undoLastEvent(req.params.id);
+      const data = await matchesService.undoLastEvent(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body?.reason
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getVerificationQueue(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const data = await matchesService.getVerificationQueue(status);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -87,8 +244,72 @@ export class MatchesController {
 
   async verifyMatch(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const isVerified = req.body.isVerified !== false;
-      const data = await matchesService.verifyMatch(req.params.id, isVerified);
+      const data = await matchesService.verifyMatch(
+        req.params.id,
+        {
+          action: req.body?.action,
+          isVerified: req.body?.isVerified,
+          reason: req.body?.reason,
+          notes: req.body?.notes,
+        },
+        req.user?.userId
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async assignOfficials(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.assignMatchOfficials(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async setScorerAccess(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.setMatchScorerAccess(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async submitReport(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.submitMatchReport(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.status(201).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async resolveReport(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.resolveMatchReport(
+        req.params.reportId,
+        req.user!.userId,
+        req.body?.status || 'RESOLVED',
+        req.body?.resolutionNotes
+      );
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -117,5 +338,30 @@ export class MatchesController {
       clearInterval(keepAlive);
       matchStreamEmitter.off(channel, onUpdate);
     });
+  }
+
+  async updateEventCommentary(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const parsed = updateEventCommentarySchema.parse(req.body);
+      const data = await matchesService.updateEventCommentary(
+        req.params.id,
+        req.params.eventId,
+        req.user!.userId,
+        req.user!.role,
+        parsed
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getMatchMvp(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await suggestMatchMvp(req.params.id);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
   }
 }

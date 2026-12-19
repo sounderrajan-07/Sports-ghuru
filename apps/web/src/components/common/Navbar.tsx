@@ -1,186 +1,266 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Trophy,
   Newspaper,
-  Radio,
   Calendar,
   Search,
-  Shield,
   Menu,
   X,
   PlusCircle,
-  LayoutDashboard,
-  LogOut,
-  Flame,
+  Plus,
+  User,
+  Home,
   SlidersHorizontal,
+  ChevronDown,
+  Medal,
+  Tent,
+  GraduationCap,
+  ClipboardList,
+  Gauge,
+  Building2,
+  MapPin,
+  BarChart3,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { PersonalizeModal } from './PersonalizeModal.js';
+import { NotificationBell } from './NotificationBell.js';
+import { CreateActionSheet } from './CreateActionSheet.js';
+import { UserDrawer } from './UserDrawer.js';
+import { ThemeToggle } from './ThemeToggle.js';
+
+function getPageContextLabel(pathname: string): string {
+  if (pathname === '/') return 'Home';
+  if (pathname.startsWith('/scores')) return 'Live Scores';
+  if (pathname.startsWith('/matches')) return 'Match Center';
+  if (pathname.startsWith('/teams')) return 'Teams';
+  if (pathname.startsWith('/athletes')) return 'Athletes';
+  if (pathname.startsWith('/leaderboards')) return 'Leaderboards';
+  if (pathname.startsWith('/academies')) return 'Academies';
+  if (pathname.startsWith('/tournaments') || pathname.startsWith('/organiser-portal')) return 'Tournaments';
+  if (pathname.startsWith('/coaches') || pathname.startsWith('/coach-portal')) return 'Coaches';
+  if (pathname.startsWith('/academy-portal')) return 'Academy Portal';
+  if (pathname.startsWith('/courses')) return 'Courses';
+  if (pathname.startsWith('/news')) return 'Sports News';
+  if (pathname.startsWith('/events')) return 'Events';
+  if (pathname.startsWith('/facilities')) return 'Turfs';
+  if (pathname.startsWith('/notifications')) return 'Alerts';
+  return 'Multi-Sport Hub';
+}
+
+interface NavItem {
+  to: string;
+  label: string;
+  Icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+  iconClass: string;
+  accent: string;
+  tier?: 'xl';
+  liveDot?: boolean;
+  match: (pathname: string) => boolean;
+}
+
+const PRIMARY_NAV: NavItem[] = [
+  { to: '/', label: 'Home', Icon: Home, iconClass: '', accent: '', match: (p) => p === '/' },
+  { to: '/scores', label: 'Live Scores', liveDot: true, iconClass: '', accent: '', match: (p) => p.startsWith('/scores') },
+  { to: '/matches', label: 'Scoring', iconClass: '', accent: '', match: (p) => p.startsWith('/matches') },
+  { to: '/athletes', label: 'Athletes', iconClass: '', accent: '', match: (p) => p.startsWith('/athletes') },
+  { to: '/academies', label: 'Academies', Icon: Search, iconClass: '', accent: '', tier: 'xl', match: (p) => p.startsWith('/academies') },
+];
+
+const MORE_NAV: NavItem[] = [
+  { to: '/news', label: 'Sports News', Icon: Newspaper, iconClass: '', accent: '', match: (p) => p.startsWith('/news') },
+  { to: '/events', label: 'Events & Trials', Icon: Calendar, iconClass: '', accent: '', match: (p) => p.startsWith('/events') },
+  { to: '/leaderboards', label: 'Athlete Leaderboards', Icon: Medal, iconClass: '', accent: '', match: (p) => p.startsWith('/leaderboards') },
+  { to: '/team-leaderboard', label: 'Team Leaderboard', Icon: Trophy, iconClass: '', accent: '', match: (p) => p.startsWith('/team-leaderboard') },
+  { to: '/detailed-leaderboards', label: 'Sport Detail Leaderboards', Icon: BarChart3, iconClass: '', accent: '', match: (p) => p.startsWith('/detailed-leaderboards') },
+  { to: '/tournaments', label: 'Tournaments', Icon: Trophy, iconClass: '', accent: '', match: (p) => p.startsWith('/tournaments') },
+  { to: '/facilities', label: 'Turfs & Facilities', Icon: MapPin, iconClass: '', accent: '', match: (p) => p.startsWith('/facilities') },
+  { to: '/coaches', label: 'Coaches', Icon: User, iconClass: '', accent: '', match: (p) => p.startsWith('/coaches') },
+  { to: '/camps', label: 'Holiday Camps', Icon: Tent, iconClass: '', accent: '', match: (p) => p.startsWith('/camps') },
+  { to: '/courses', label: 'Training Courses', Icon: GraduationCap, iconClass: '', accent: '', match: (p) => p.startsWith('/courses') },
+  { to: '/officials', label: 'Match Officials', Icon: ClipboardList, iconClass: '', accent: '', match: (p) => p.startsWith('/officials') },
+  { to: '/scorers', label: 'Hire a Scorer', Icon: Gauge, iconClass: '', accent: '', match: (p) => p.startsWith('/scorers') },
+  { to: '/list-your-academy', label: 'List Your Academy', Icon: Building2, iconClass: '', accent: '', match: (p) => p === '/list-your-academy' },
+];
 
 export const Navbar: React.FC = () => {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showPersonalize, setShowPersonalize] = useState(false);
-  const navigate = useNavigate();
+  const [showCreateSheet, setShowCreateSheet] = useState(false);
+  const [showUserDrawer, setShowUserDrawer] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/');
-  };
+  const pageLabel = getPageContextLabel(location.pathname);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setShowMoreMenu(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowMoreMenu(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showMoreMenu]);
 
   return (
-    <header className="sticky top-0 z-50 w-full overflow-x-clip bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white shadow-xl">
+    <header className="sticky top-0 z-50 w-full overflow-x-clip sg-app-header backdrop-blur-md shadow-sm">
       {/* Main Bar */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-2 h-16 sm:h-20">
-          {/* Logo Brand */}
-          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-tr from-blue-600 via-emerald-400 to-amber-400 p-0.5 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400" />
+      <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10">
+        <div className="flex items-center justify-between gap-2 h-16 sm:h-[72px] xl:h-20">
+          {/* Logo Brand + Compact Mobile Context Pill */}
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
+            <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 xl:w-11 xl:h-11 rounded-xl sg-logo-grad p-0.5 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
+                <div className="w-full h-full rounded-[10px] flex items-center justify-center" style={{ background: 'var(--sg-bg-main)' }}>
+                  <Trophy className="w-4 h-4 sm:w-5 sm:h-5 sg-primary-text" />
+                </div>
               </div>
+              <div>
+                <span className="text-sm sm:text-lg xl:text-[22px] 2xl:text-2xl font-black tracking-tight sg-text-ink flex items-center gap-0.5 whitespace-nowrap">
+                  SPORTS<span className="sg-primary-text">GHURU</span>
+                </span>
+                <span className="hidden 2xl:block text-[10px] uppercase font-extrabold tracking-widest sg-muted-text -mt-0.5 whitespace-nowrap">
+                  Live Scoring • Athletes • Academies
+                </span>
+              </div>
+            </Link>
+            <span className="hidden min-[420px]:inline-flex lg:hidden px-2 py-0.5 rounded-full sg-chip-neutral text-xs font-bold truncate max-w-[104px]">
+              {pageLabel}
+            </span>
+          </div>
+
+          {/* Desktop Nav — important destinations first (5 max), the rest under "More".
+              Tiered by width so it can never overflow/overlap at any laptop size:
+              lg: Home/Live/Scoring/Athletes + More · xl: + Academies · 2xl: roomier type/padding */}
+          <nav
+            aria-label="Main Desktop Navigation"
+            className="hidden lg:flex flex-1 items-center justify-evenly gap-1 2xl:gap-2 min-w-0 mx-3 xl:mx-4"
+          >
+            {PRIMARY_NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                aria-current={item.match(location.pathname) ? 'page' : undefined}
+                className={`shrink-0 px-3 py-2.5 text-sm xl:text-[13px] 2xl:text-sm 2xl:px-4 font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 ${item.tier === 'xl' ? 'hidden xl:flex ' : ''} hover:bg-[var(--sg-chip-bg)] ${item.match(location.pathname) ? 'sg-nav-active' : 'sg-text-ink'}`}
+              >
+                {item.liveDot ? (
+                  <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                  </span>
+                ) : item.Icon ? (
+                  <item.Icon className={`w-3.5 h-3.5 shrink-0 ${item.iconClass}`} aria-hidden="true" />
+                ) : null}
+                {item.label}
+              </Link>
+            ))}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={showMoreMenu}
+                className={`touch-target px-3 py-2.5 text-sm xl:text-[13px] 2xl:text-sm font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1.5 hover:bg-[var(--sg-chip-bg)] ${showMoreMenu ? 'sg-nav-active' : 'sg-text-ink'}`}
+              >
+                More
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMoreMenu ? 'rotate-180' : ''}`} aria-hidden="true" />
+              </button>
+              {showMoreMenu && (
+                <>
+                  <div className="fixed inset-0 z-[64] cursor-default" onClick={() => setShowMoreMenu(false)} aria-hidden="true" />
+                  <div
+                    role="menu"
+                    aria-label="More navigation"
+                    className="animate-modal-spring absolute right-0 top-full mt-2 z-[70] w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-brand-card border border-slate-700/80 shadow-2xl overflow-hidden p-2"
+                    style={{ transformOrigin: 'top right' }}
+                  >
+                    {MORE_NAV.map((item) => {
+                      const Icon = item.Icon;
+                      if (!Icon) return null;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          role="menuitem"
+                          aria-current={item.match(location.pathname) ? 'page' : undefined}
+                          onClick={() => setShowMoreMenu(false)}
+                          className="touch-target flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold sg-text-ink hover:bg-[var(--sg-chip-bg)] transition-colors"
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${item.iconClass}`} aria-hidden="true" />
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
-            <div>
-              <span className="text-lg sm:text-xl xl:text-2xl font-black tracking-tight text-white flex items-center gap-0.5 whitespace-nowrap">
-                SPORTS<span className="text-emerald-400">GHURU</span>
-              </span>
-              <span className="hidden sm:block text-[9px] xl:text-[10px] uppercase font-extrabold tracking-widest text-blue-400 -mt-0.5 whitespace-nowrap">
-                News • Live Scores • Events
-              </span>
-            </div>
-          </Link>
-
-          {/* Desktop Nav Links */}
-          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 min-w-0">
-            <Link
-              to="/news"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
-            >
-              <Newspaper className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              News
-            </Link>
-
-            <Link
-              to="/scores"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
-            >
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-              </span>
-              Scores
-            </Link>
-
-            <Link
-              to="/events"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
-            >
-              <Calendar className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              Events
-            </Link>
-
-            <Link
-              to="/academies"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors flex items-center gap-1 whitespace-nowrap"
-            >
-              <Search className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-              Academies
-            </Link>
-
-            <Link
-              to="/facilities"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-slate-200 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
-            >
-              Turfs
-            </Link>
-
-            <Link
-              to="/matches"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-emerald-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
-            >
-              Scoring
-            </Link>
-
-            <Link
-              to="/athletes"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-blue-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
-            >
-              Athletes
-            </Link>
-
-            <Link
-              to="/leaderboards"
-              className="px-2 xl:px-2.5 py-2 text-xs xl:text-[13px] font-bold text-amber-300 hover:text-white hover:bg-slate-800/80 rounded-lg transition-colors whitespace-nowrap"
-            >
-              Leaders
-            </Link>
           </nav>
 
-          {/* Right Action Buttons */}
-          <div className="hidden md:flex items-center gap-1.5 xl:gap-2 shrink-0">
+          {/* Desktop Right Controls */}
+          <div className="hidden lg:flex items-center gap-2 xl:gap-3 shrink-0">
             <button
-              onClick={() => setShowPersonalize(true)}
-              title="Personalize My Feed"
-              className="p-2 text-slate-300 hover:text-emerald-400 hover:bg-slate-800 rounded-lg transition-colors border border-slate-800 shrink-0"
+              type="button"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Toggle Menu"
+              aria-expanded={mobileMenuOpen}
+              className="touch-target xl:hidden flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
+            <ThemeToggle className="hidden xl:flex" />
+            <NotificationBell />
+
+            <button
+              type="button"
+              onClick={() => setShowCreateSheet(true)}
+              className="touch-target sg-btn-primary hidden xl:inline-flex shadow-sm whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Create
+            </button>
+
             <Link
               to="/list-your-academy"
-              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-800/50 px-2.5 py-2 rounded-lg transition-all whitespace-nowrap shrink-0"
+              className="touch-target hidden 2xl:inline-flex items-center gap-1 text-xs font-bold sg-primary-text sg-chip-neutral px-2.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               List Academy
             </Link>
 
             {isAuthenticated ? (
-              <div className="flex items-center gap-2">
-                {user?.role === 'ACADEMY_OWNER' && (
-                  <Link
-                    to="/academy-portal"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors shadow-sm"
-                  >
-                    <LayoutDashboard className="w-4 h-4" />
-                    Academy Portal
-                  </Link>
-                )}
-
-                {(user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
-                  <Link
-                    to="/admin"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-lg transition-colors shadow-sm"
-                  >
-                    <Shield className="w-4 h-4" />
-                    Admin
-                  </Link>
-                )}
-
-                <div className="flex items-center gap-2 pl-2 border-l border-slate-700">
-                  <div className="text-right">
-                    <p className="text-xs font-bold text-slate-200">{user?.fullName.split(' ')[0]}</p>
-                    <p className="text-[10px] text-slate-400 capitalize">{user?.role.toLowerCase().replace('_', ' ')}</p>
+              <button
+                type="button"
+                onClick={() => setShowUserDrawer(true)}
+                className="touch-target h-11 pl-2 pr-3.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 flex items-center gap-2 transition-colors"
+                title="Open Account Navigation"
+              >
+                <span className="w-7 h-7 rounded-lg sg-avatar-grad text-white font-black text-xs flex items-center justify-center">
+                  {(user?.fullName || 'SG').slice(0, 1).toUpperCase()}
+                </span>
+                <div className="hidden min-[1680px]:block text-left leading-tight">
+                  <div className="text-xs font-bold text-white max-w-[90px] truncate">
+                    {user?.fullName?.split(' ')[0] || 'Account'}
                   </div>
-                  <button
-                    onClick={handleLogout}
-                    title="Logout"
-                    className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-lg transition-colors"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
+                  <div className="text-xs text-emerald-400 font-semibold">
+                    {user?.role === 'PARENT' ? 'Athlete' : String(user?.role || '').toLowerCase().replace('_', ' ')}
+                  </div>
                 </div>
-              </div>
+              </button>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Link
                   to="/login"
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-200 hover:text-white transition-colors"
+                  className="touch-target px-3 py-2 text-xs font-bold text-slate-200 hover:text-white hidden xl:inline-flex items-center"
                 >
                   Log In
                 </Link>
                 <Link
                   to="/register"
-                  className="px-3.5 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors shadow-lg shadow-blue-600/20"
+                  className="touch-target px-3.5 py-2 text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl inline-flex items-center"
                 >
                   Sign Up
                 </Link>
@@ -188,47 +268,64 @@ export const Navbar: React.FC = () => {
             )}
           </div>
 
-          {/* Mobile hamburger */}
-          <div className="flex lg:hidden items-center gap-2">
+          {/* Mobile Compact Header Actions (< lg) */}
+          <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 shrink-0">
+            <ThemeToggle className="hidden min-[400px]:flex" />
+            <NotificationBell />
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-slate-400 hover:text-white"
+              type="button"
+              onClick={() => setShowUserDrawer(true)}
+              aria-label="Open Profile Menu"
+              className="touch-target flex items-center justify-center rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:text-white"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {isAuthenticated ? (
+                <span className="w-7 h-7 rounded-lg sg-avatar-grad text-white font-black text-xs flex items-center justify-center">
+                  {(user?.fullName || 'S').slice(0, 1).toUpperCase()}
+                </span>
+              ) : (
+                <User className="w-4 h-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Toggle Menu"
+              aria-expanded={mobileMenuOpen}
+              className="touch-target flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Sub-bar with Sports Categories Navigation (News Ghuru / Adutha Thalaimurai style) */}
-      <div className="bg-slate-950 border-t border-slate-800 px-4 sm:px-6 lg:px-8 py-2 overflow-x-auto no-scrollbar scrollbar-none">
-        <div className="max-w-7xl mx-auto flex items-center gap-3 text-xs font-bold text-slate-300">
-          <span className="text-slate-500 uppercase tracking-wider text-[10px] shrink-0">Categories:</span>
+      {/* Sub-bar with Sports Categories */}
+      {/* Sports shortcut strip: desktop/tablet only — on phones it pushed
+          content ~180px down the viewport under ticker + header. */}
+      <div className="hidden md:block border-t border-[var(--border)] px-3 sm:px-6 lg:px-8 xl:px-10 py-2 overflow-x-auto no-scrollbar" style={{ background: 'var(--sg-sports-row-bg)' }}>
+        <div className="max-w-[1600px] mx-auto flex items-center gap-3 xl:gap-6 text-[13px] font-semibold">
+          <span className="sg-muted-text uppercase tracking-wider text-xs shrink-0">Sports:</span>
           <Link
             to="/news?sport=GIRLS_SPORTS"
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 hover:bg-pink-500/30 whitespace-nowrap text-xs font-black shadow-sm transition-all"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full sg-women-chip hover:opacity-85 whitespace-nowrap text-xs font-bold shadow-sm transition-all min-h-[32px]"
           >
-            👧 Girls & Women in Sports
+            Women &amp; Girls Sports
           </Link>
           {[
-            { label: '🏏 Cricket & WPL', path: '/news?sport=Cricket' },
-            { label: '⚽ Football & IWL', path: '/news?sport=Football' },
-            { label: '🎋 Silambam (சிலம்பம்)', path: '/news?sport=Silambam' },
-            { label: '🥊 Boxing', path: '/news?sport=Boxing' },
-            { label: '🤼 Kabaddi', path: '/news?sport=Kabaddi' },
-            { label: '🏸 Badminton', path: '/news?sport=Badminton' },
-            { label: '🏒 Hockey', path: '/news?sport=Hockey' },
-            { label: '♟️ Chess', path: '/news?sport=Chess' },
-            { label: '🏃 Athletics', path: '/news?sport=Athletics' },
-            { label: '⛸️ Skating', path: '/news?sport=Skating' },
-            { label: '🏀 Basketball', path: '/news?sport=Basketball' },
-            { label: '🌴 TN Grassroots', path: '/news?category=GRASSROOTS' },
-            { label: '🔴 Breaking News', path: '/news?category=BREAKING' },
+            { label: 'Cricket', path: '/scores?sport=Cricket' },
+            { label: 'Football', path: '/scores?sport=Football' },
+            { label: 'Basketball', path: '/scores?sport=Basketball' },
+            { label: 'Volleyball', path: '/scores?sport=Volleyball' },
+            { label: 'Kabaddi', path: '/scores?sport=Kabaddi' },
+            { label: 'Badminton', path: '/scores?sport=Badminton' },
+            { label: 'Tennis', path: '/scores?sport=Tennis' },
+            { label: 'Silambam', path: '/news?sport=Silambam' },
+            { label: 'Sports News', path: '/news' },
           ].map((cat) => (
             <Link
               key={cat.label}
               to={cat.path}
-              className="whitespace-nowrap hover:text-emerald-400 transition-colors shrink-0"
+              className="whitespace-nowrap sg-text-ink hover:text-[var(--primary)] transition-colors shrink-0 py-1"
             >
               {cat.label}
             </Link>
@@ -236,138 +333,66 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Secondary Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-slate-950 border-t border-slate-800 px-4 pt-3 pb-6 space-y-2">
-          <Link
-            to="/news"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
-          >
-            Sports News
-          </Link>
-          <Link
-            to="/scores"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-sm font-bold text-red-400 hover:bg-slate-800 rounded-lg"
-          >
-            Live Match Scores
-          </Link>
-          <Link
-            to="/events"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
-          >
-            Competitions & Events
-          </Link>
-          <Link
-            to="/academies"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
-          >
-            Academies & Free Trials
-          </Link>
-          <Link
-            to="/facilities"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 text-sm font-bold text-white hover:bg-slate-800 rounded-lg"
-          >
-            Turfs & Grounds
-          </Link>
-          <Link
-            to="/matches"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 text-sm font-bold text-emerald-400 hover:bg-slate-800 rounded-lg"
-          >
-            🏆 Match Scoring & Teams
-          </Link>
-          <Link
-            to="/athletes"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 text-sm font-bold text-blue-400 hover:bg-slate-800 rounded-lg"
-          >
-            👤 Athletes & Performance Stats
-          </Link>
-          <Link
-            to="/leaderboards"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2.5 text-sm font-bold text-amber-400 hover:bg-slate-800 rounded-lg"
-          >
-            🥇 Leaderboards & Player of the Week
-          </Link>
+        <div className="xl:hidden border-t border-[var(--border)] px-4 pt-3 pb-6 space-y-1.5 max-h-[75vh] overflow-y-auto md:w-[380px] md:ml-auto md:border-l md:shadow-2xl" style={{ background: 'var(--sg-header-bg)' }}>
+          {[
+            { label: 'Match Center & Live Scoring', to: '/matches', accent: 'sg-text-ink' },
+            { label: 'Sports News & Updates', to: '/news', accent: 'sg-text-ink' },
+            { label: 'Tournaments & Cups', to: '/tournaments', accent: 'sg-text-ink' },
+            { label: 'Competitions & Events', to: '/events', accent: 'sg-text-ink' },
+            { label: 'Academies & Free Trials', to: '/academies', accent: 'sg-text-ink' },
+            { label: 'Certified Coaches', to: '/coaches', accent: 'sg-text-ink' },
+            { label: 'Turfs & Facilities', to: '/facilities', accent: 'sg-text-ink' },
+            { label: 'Holiday Camps', to: '/camps', accent: 'sg-text-ink' },
+            { label: 'Leaderboards', to: '/leaderboards', accent: 'sg-text-ink' },
+            { label: 'Home', to: '/', accent: 'sg-text-ink' },
+            { label: 'Live Score Center', to: '/scores', accent: 'sg-text-ink' },
+            { label: 'Athletes', to: '/athletes', accent: 'sg-text-ink' },
+            { label: 'Player Comparison Studio', to: '/athletes/compare', accent: 'sg-text-ink' },
+            { label: 'List Your Academy', to: '/list-your-academy', accent: 'sg-text-ink' },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`touch-target flex items-center px-3 py-2.5 text-sm font-bold ${item.accent} hover:bg-[var(--sg-chip-bg)] rounded-xl`}
+            >
+              {item.label}
+            </Link>
+          ))}
+
           <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setShowCreateSheet(true);
+            }}
+            className="touch-target sg-btn-primary w-full justify-start"
+          >
+            <Plus className="w-4 h-4" /> Create Match, Team, Tournament…
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               setShowPersonalize(true);
             }}
-            className="w-full text-left px-3 py-2.5 text-sm font-bold text-slate-200 hover:bg-slate-800 rounded-lg flex items-center gap-2"
+            className="touch-target w-full text-left px-3 py-2.5 text-sm font-bold sg-text-ink hover:bg-[var(--sg-chip-bg)] rounded-xl flex items-center gap-2"
           >
-            <SlidersHorizontal className="w-4 h-4 text-emerald-400" /> Personalize Area & Sports
+            <SlidersHorizontal className="w-4 h-4 sg-primary-text" /> Personalize Area &amp; Sports
           </button>
-          {isAuthenticated && (
-            <Link
-              to="/athlete-portal"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2.5 text-sm font-bold text-amber-400 hover:bg-slate-800 rounded-lg"
-            >
-              📊 My Athlete Dashboard
-            </Link>
-          )}
-
-          <div className="pt-4 border-t border-slate-800">
-            {isAuthenticated ? (
-              <div className="space-y-2">
-                {user?.role === 'ACADEMY_OWNER' && (
-                  <Link
-                    to="/academy-portal"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block w-full text-center py-2 bg-blue-600 text-white font-bold rounded-lg text-xs"
-                  >
-                    Academy Portal
-                  </Link>
-                )}
-                {(user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
-                  <Link
-                    to="/admin"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="block w-full text-center py-2 bg-amber-600 text-white font-bold rounded-lg text-xs"
-                  >
-                    Admin Console
-                  </Link>
-                )}
-                <button
-                  onClick={() => {
-                    handleLogout();
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full text-center py-2 text-red-400 font-bold text-xs"
-                >
-                  Log Out
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <Link
-                  to="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center py-2 border border-slate-700 text-white font-bold rounded-lg text-xs"
-                >
-                  Log In
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex-1 text-center py-2 bg-blue-600 text-white font-bold rounded-lg text-xs"
-                >
-                  Sign Up
-                </Link>
-              </div>
-            )}
-          </div>
         </div>
       )}
 
       <PersonalizeModal isOpen={showPersonalize} onClose={() => setShowPersonalize(false)} />
+      <CreateActionSheet isOpen={showCreateSheet} onClose={() => setShowCreateSheet(false)} placement="dropdown" />
+      <UserDrawer
+        isOpen={showUserDrawer}
+        onClose={() => setShowUserDrawer(false)}
+        onOpenSettings={() => setShowPersonalize(true)}
+      />
     </header>
   );
 };

@@ -135,7 +135,7 @@ export const CoachesPage: React.FC = () => {
                   {c.qualifications?.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1">
                       {c.qualifications.map((q: string) => (
-                        <span key={q} className="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-300 border border-slate-700">
+                        <span key={q} className="text-xs bg-slate-800 px-2 py-0.5 rounded text-slate-300 border border-slate-700">
                           {q}
                         </span>
                       ))}
@@ -145,7 +145,7 @@ export const CoachesPage: React.FC = () => {
 
                 <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-slate-400 block uppercase">1-on-1 Fee</span>
+                    <span className="text-xs text-slate-400 block uppercase">1-on-1 Fee</span>
                     <span className="text-sm font-bold text-white">₹{c.hourlyRateInr}/hr</span>
                   </div>
 

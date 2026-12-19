@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { useSeo } from '../../lib/seo.js';
 import {
   Calendar,
   Clock,
@@ -39,6 +40,17 @@ export const NewsDetailPage: React.FC = () => {
     if (slug) fetchArticle();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [slug]);
+
+  useSeo(
+    article
+      ? {
+          title: article.title,
+          description: (article.summary || '').slice(0, 160),
+          image: article.imageUrl,
+          type: 'article',
+        }
+      : null,
+  );
 
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -127,7 +139,7 @@ export const NewsDetailPage: React.FC = () => {
         </div>
 
         {/* Headline */}
-        <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.2]">
+        <h1 className="text-[28px] sm:text-[34px] font-extrabold sg-text-ink tracking-tight leading-[1.2]">
           {article.title}
         </h1>
 
@@ -139,12 +151,12 @@ export const NewsDetailPage: React.FC = () => {
         {/* Metadata & Author Row */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 py-4 border-y border-slate-800 text-xs text-slate-400">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-emerald-400 flex items-center justify-center font-bold text-slate-950 text-sm">
+            <div className="w-10 h-10 rounded-full bg-emerald-700 flex items-center justify-center font-bold text-white text-sm">
               {article.authorName[0]}
             </div>
             <div>
               <div className="font-bold text-white text-sm">{article.authorName}</div>
-              <div className="text-[11px] text-slate-400">Sports Ghuru Bureau • Sports Desk</div>
+              <div className="text-xs text-slate-400">Sports Ghuru Bureau • Sports Desk</div>
             </div>
           </div>
 
@@ -163,22 +175,25 @@ export const NewsDetailPage: React.FC = () => {
               <Clock className="w-3.5 h-3.5 text-slate-400" />
               {article.readTimeMinutes} min read
             </span>
-            <span>•</span>
-            <span className="flex items-center gap-1">
-              <Eye className="w-3.5 h-3.5 text-emerald-400" />
-              {article.viewsCount} reads
-            </span>
+            {Number(article.viewsCount || 0) > 0 && (
+              <>
+                <span aria-hidden="true">•</span>
+                <span className="flex items-center gap-1">
+                  <Eye className="w-3.5 h-3.5 sg-primary-text" />
+                  {Number(article.viewsCount).toLocaleString('en-IN')} reads
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Hero Image */}
-        <div className="mt-8 relative rounded-3xl overflow-hidden border border-slate-800 shadow-2xl">
+        {/* Hero Image — full colour, no white wash (SG-UI-19/31) */}
+        <div className="mt-8 relative rounded-2xl overflow-hidden sg-card">
           <img
             src={article.imageUrl}
             alt={article.title}
-            className="w-full h-auto max-h-[500px] object-cover"
-          />
-          <div className="bg-slate-900/90 text-slate-400 text-[11px] px-4 py-2 flex items-center justify-between border-t border-slate-800">
+            className="w-full h-auto max-h-[500px] object-cover" loading="lazy" decoding="async" />
+          <div className="bg-slate-900/90 text-slate-400 text-xs px-4 py-2 flex items-center justify-between border-t border-slate-800">
             <span>Sports Ghuru Exclusive Photography • {article.sport}</span>
             <span>Verified Source</span>
           </div>
@@ -215,7 +230,7 @@ export const NewsDetailPage: React.FC = () => {
         {/* Callout: Book Academy Trial */}
         <div className="mt-12 bg-gradient-to-r from-blue-950/80 to-slate-900 border border-blue-800/50 rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-xl">
           <div>
-            <span className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider">
+            <span className="text-xs uppercase font-bold text-emerald-400 tracking-wider">
               Sports Development Pathway
             </span>
             <h3 className="text-lg font-bold text-white mt-1">
@@ -260,9 +275,8 @@ export const NewsDetailPage: React.FC = () => {
                     <img
                       src={rel.imageUrl}
                       alt={rel.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <span className="absolute top-2 left-2 bg-slate-900/90 text-emerald-400 text-[10px] font-bold px-2 py-0.5 rounded">
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+                    <span className="absolute top-2 left-2 bg-slate-900/90 text-emerald-400 text-xs font-bold px-2 py-0.5 rounded">
                       {rel.sport}
                     </span>
                   </div>
@@ -270,7 +284,7 @@ export const NewsDetailPage: React.FC = () => {
                     <h4 className="font-bold text-sm text-white group-hover:text-emerald-400 transition-colors line-clamp-2 leading-snug">
                       {rel.title}
                     </h4>
-                    <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800/80">
+                    <div className="mt-3 flex items-center justify-between text-xs text-slate-400 pt-2 border-t border-slate-800/80">
                       <span>{rel.readTimeMinutes} min read</span>
                       <span className="text-blue-400 font-semibold flex items-center gap-0.5">
                         Read Story <ChevronRight className="w-3 h-3" />

@@ -1,8 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { useAuth } from '../../context/AuthContext.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
 import { ShareBar } from '../../components/common/ShareBar.js';
+import { EmptyState } from '../../components/ui/States.js';
+import { MatchStatus } from '../../components/ui/MatchStatus.js';
+import { BestMomentsStrip, extractBestMoments } from '../../components/matches/MatchMomentOverlay.js';
+import { CricketWagonWheel, ScorecardExportBar } from '../../components/matches/ScorecardExportCard.js';
+import { MatchAnalyticsPanel } from '../../components/matches/MatchAnalyticsPanel.js';
+import { CricketScorecardView } from '../../components/scoring/cricket/CricketScorecardView.js';
+import { FootballScorecardView } from '../../components/scoring/football/FootballScorecardView.js';
+import { BasketballScorecardView } from '../../components/scoring/basketball/BasketballScorecardView.js';
+import { VolleyballScorecardView } from '../../components/scoring/volleyball/VolleyballScorecardView.js';
+import { KabaddiScorecardView } from '../../components/scoring/kabaddi/KabaddiScorecardView.js';
+import { RacketScorecardView } from '../../components/scoring/racket/RacketScorecardView.js';
+import { PlayerAvatar } from '../../components/ui/PlayerAvatar.js';
+import { PlayerQuickProfileModal } from '../../components/matches/PlayerQuickProfileModal.js';
+import { MatchHighlightsStrip } from '../../components/matches/MatchHighlightsStrip.js';
+import { MatchMvpAndHighlightsCard } from '../../components/matches/MatchMvpAndHighlightsCard.js';
+import { canScoreMatch } from '../../lib/matchAccess.js';
+import {
+  CelebrationTrigger,
+  detectCelebrationFromEvent,
+  EventCelebrationStage,
+  MatchOutcomeCelebrationBanner,
+} from '../../components/matches/StadiumCelebrationOverlay.js';
 import {
   ChevronLeft,
   Play,
@@ -15,6 +38,8 @@ import {
   Activity,
   Trophy,
   Zap,
+  Video,
+  Radio,
 } from 'lucide-react';
 
 function getInitials(name: string): string {
@@ -23,14 +48,41 @@ function getInitials(name: string): string {
   return name.slice(0, 3).toUpperCase();
 }
 
+/** Resolve a highlight video URL to an embeddable player (YouTube/Vimeo iframe or direct file). */
+function highlightEmbed(url: string): { kind: 'iframe' | 'video'; src: string } {
+  const yt = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]+)/i);
+  if (yt) return { kind: 'iframe', src: `https://www.youtube.com/embed/${yt[1]}` };
+  const vimeo = url.match(/vimeo\.com\/(\d+)/i);
+  if (vimeo) return { kind: 'iframe', src: `https://player.vimeo.com/video/${vimeo[1]}` };
+  return { kind: 'video', src: url };
+}
+
 export const MatchScoreboardPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { user, isAuthenticated } = useAuth();
   const { isFollowed, toggleFollow } = usePreferences();
   const [match, setMatch] = useState<any | null>(null);
+  const [quickProfile, setQuickProfile] = useState<{ player: any; teamName: string } | null>(null);
+  const [celebration, setCelebration] = useState<CelebrationTrigger | null>(null);
   const [loading, setLoading] = useState(true);
   const [liveToast, setLiveToast] = useState('');
-  const [activeTab, setActiveTab] = useState<'scorecard' | 'commentary' | 'info'>('scorecard');
+  const [streamStatus, setStreamStatus] = useState<'CONNECTING' | 'CONNECTED' | 'RECONNECTING'>('CONNECTING');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'scorecard' | 'timeline' | 'commentary' | 'stats' | 'teams' | 'info'
+  >('scorecard');
   const [selectedInnings, setSelectedInnings] = useState<number>(0);
+  const [scorerAccessRequested, setScorerAccessRequested] = useState(false);
+  const [videoUrlDraft, setVideoUrlDraft] = useState('');
+  const [videoMsg, setVideoMsg] = useState('');
+  const [commentaryLang, setCommentaryLang] = useState<'both' | 'en' | 'ta'>('both');
+  const [editingComId, setEditingComId] = useState<string | null>(null);
+  const [editingComEn, setEditingComEn] = useState('');
+  const [editingComTa, setEditingComTa] = useState('');
+  const [editingComNote, setEditingComNote] = useState('');
+
+  useEffect(() => {
+    if (match?.highlightVideoUrl !== undefined) setVideoUrlDraft(match.highlightVideoUrl || '');
+  }, [match?.id, match?.highlightVideoUrl]);
 
   const fetchMatch = async () => {
     try {
@@ -45,22 +97,54 @@ export const MatchScoreboardPage: React.FC = () => {
 
   useEffect(() => {
     fetchMatch();
+  }, [id]);
+
+  // Live stream (SG-UI-14): SSE + polling only run while the match is actually
+  // live/paused. Completed or upcoming matches never show a LIVE STREAM
+  // affordance and never hold a stream connection.
+  const matchStatusUpper = String(match?.status || '').toUpperCase();
+  useEffect(() => {
+    if (matchStatusUpper !== 'LIVE' && matchStatusUpper !== 'PAUSED') return;
     const apiBase = (import.meta as any).env?.VITE_API_URL || 'http://localhost:5000/api/v1';
+    setStreamStatus('CONNECTING');
     const es = new EventSource(`${apiBase}/matches/${id}/stream`);
+    es.onopen = () => setStreamStatus('CONNECTED');
+    es.onerror = () => setStreamStatus('RECONNECTING');
     es.onmessage = (evt) => {
       try {
         const updated = JSON.parse(evt.data);
+        setStreamStatus('CONNECTED');
         setMatch(updated);
+        const activeEvs = (updated.events || []).filter((e: any) => !e.isReverted);
+        if (activeEvs[0]) {
+          const cel = detectCelebrationFromEvent(updated.sport, activeEvs[0], activeEvs, updated.state);
+          if (cel) {
+            setCelebration(cel);
+            setTimeout(() => setCelebration(null), 4200);
+          }
+        }
         setLiveToast('Score updated');
         setTimeout(() => setLiveToast(''), 2500);
       } catch {}
     };
-    const timer = setInterval(fetchMatch, 20000);
+    // SSE above is the primary live channel; this poll is a fallback and is
+    // skipped while the tab is hidden.
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchMatch();
+    }, 20000);
     return () => {
       es.close();
       clearInterval(timer);
     };
-  }, [id]);
+  }, [id, matchStatusUpper]);
+
+  useEffect(() => {
+    if (!match) return;
+    document.title = `${match.team1Name} ${match.team1ScoreDisplay || ''} vs ${match.team2Name} ${match.team2ScoreDisplay || ''} | Sports Ghuru`;
+    return () => {
+      document.title = 'Sports Ghuru — Multi-Sport Platform';
+    };
+  }, [match?.team1Name, match?.team2Name, match?.team1ScoreDisplay, match?.team2ScoreDisplay]);
 
   if (loading) {
     return (
@@ -92,6 +176,13 @@ export const MatchScoreboardPage: React.FC = () => {
     .reverse();
 
   const isLive = match.status === 'LIVE';
+  const isLiveStream = matchStatusUpper === 'LIVE' || matchStatusUpper === 'PAUSED';
+  const isCompletedMatch = matchStatusUpper === 'COMPLETED' || matchStatusUpper === 'VERIFIED';
+  const viewerCanScore = isAuthenticated && canScoreMatch(match, user);
+  // Exactly one filled primary in the action row (SG-UI-16): Live Scorer when
+  // the viewer can score, else Follow on live matches, else Request to Score.
+  const followIsPrimary = isLiveStream && !viewerCanScore && isAuthenticated;
+  const requestIsPrimary = !isLiveStream && !isCompletedMatch && isAuthenticated && !viewerCanScore;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
@@ -106,97 +197,161 @@ export const MatchScoreboardPage: React.FC = () => {
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
-            {liveToast && (
-              <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black animate-pulse">
+            {isLiveStream && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-black border border-white/25 bg-white/10 text-white">
+                <span className="sg-live-dot animate-pulse" aria-hidden="true" />
+                {streamStatus === 'CONNECTED'
+                  ? 'LIVE STREAM'
+                  : streamStatus === 'RECONNECTING'
+                    ? 'RECONNECTING...'
+                    : 'CONNECTING...'}
+              </span>
+            )}
+            {liveToast && isLiveStream && (
+              <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black animate-pulse">
                 ⚡ {liveToast}
               </span>
             )}
             <button
               onClick={() => toggleFollow({ id: match.id, type: 'match', label: match.title })}
-              className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${
-                isFollowed(match.id)
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-              }`}
+              className={`${followIsPrimary ? 'sg-btn-primary' : 'sg-btn-secondary'} touch-target text-xs`}
+              aria-pressed={isFollowed(match.id)}
             >
               {isFollowed(match.id) ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-              {isFollowed(match.id) ? 'Following' : 'Follow'}
+              {isFollowed(match.id) ? 'Following' : matchStatusUpper === 'SCHEDULED' || matchStatusUpper === 'UPCOMING' || matchStatusUpper === 'READY' ? 'Remind Me' : 'Follow'}
             </button>
             <button
               onClick={fetchMatch}
-              className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1.5"
+              className="sg-btn-secondary touch-target text-xs"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Refresh
             </button>
             <Link
-              to={`/matches/${match.id}/score`}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
+              to={`/matches/${match.id}/broadcast?transparent=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="sg-btn-secondary touch-target text-xs"
+              title="Open the chromeless broadcast scorebug (OBS browser source)"
             >
-              <Play className="w-3.5 h-3.5" /> Live Scorer
+              <Radio className="w-3.5 h-3.5" /> Broadcast Overlay
             </Link>
+            {!isAuthenticated ? (
+              <Link
+                to="/login"
+                className="sg-btn-primary touch-target text-xs shadow-lg"
+              >
+                Sign In to Score
+              </Link>
+            ) : viewerCanScore ? (
+              <Link
+                to={`/matches/${match.id}/score`}
+                className="sg-btn-primary touch-target text-xs shadow-lg"
+              >
+                <Play className="w-3.5 h-3.5" /> {isLiveStream ? 'Live Scorer' : 'Open Scorer'}
+              </Link>
+            ) : (
+              <>
+                <span className="hidden sm:inline text-xs font-bold sg-muted-text">
+                  Spectator View
+                </span>
+                {!isCompletedMatch && (
+                  <button
+                    type="button"
+                    disabled={scorerAccessRequested}
+                    onClick={async () => {
+                      try {
+                        await api.post(`/matches/${match.id}/reports`, {
+                          reportType: 'OFFICIAL_REPORT',
+                          summary: `Scorer access request: ${user?.fullName || 'A user'} would like permission to score ${match.team1Name} vs ${match.team2Name}. Please grant access from the Live Scorer Console if appropriate.`,
+                        });
+                        setScorerAccessRequested(true);
+                      } catch {}
+                    }}
+                    className={`${requestIsPrimary ? 'sg-btn-primary' : 'sg-btn-secondary'} touch-target text-xs disabled:opacity-60`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" /> {scorerAccessRequested ? 'Access Requested' : 'Request to Score'}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
 
-        {/* BROADCAST SCOREBOARD HERO */}
+        {/* BROADCAST SCOREBOARD HERO — dark green band in both themes (SG-UI-15) */}
         <div
-          className={`rounded-3xl border overflow-hidden shadow-2xl ${
-            isLive
-              ? 'border-red-500/40 bg-gradient-to-br from-slate-900 via-blue-950/40 to-slate-950'
-              : 'border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950'
-          }`}
+          className={`sg-scoreboard-band sg-on-dark rounded-3xl overflow-hidden shadow-2xl ${isLive ? 'ring-2 ring-red-500/50' : ''}`}
         >
           {/* Meta Header */}
-          <div className="px-5 sm:px-8 py-3.5 border-b border-slate-800/80 bg-slate-950/50 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-5 sm:px-8 py-3.5 border-b border-white/15 bg-black/20 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-md bg-white/10 text-white border border-white/20 text-xs font-black uppercase tracking-wider">
                 {match.sport} • {match.format}
               </span>
               {match.competitionCategory && (
-                <span className="text-[11px] font-bold text-slate-400">{match.competitionCategory}</span>
+                <span className="text-xs font-bold text-white/70">{match.competitionCategory}</span>
               )}
               {match.isVerified && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md border border-blue-500/30">
+                <span
+                  className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-md border"
+                  style={{ color: 'var(--sg-verified-chip-text)', borderColor: 'var(--sg-verified-chip-text)', background: 'rgba(16, 185, 129, 0.15)' }}
+                >
                   <ShieldCheck className="w-3 h-3" /> Official Verified
+                </span>
+              )}
+              {match.ruleProfileType && (
+                <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/20 text-xs font-black uppercase text-white/85">
+                  {match.ruleProfileType} RULES
                 </span>
               )}
             </div>
 
             {isLive ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600 text-white text-[10px] font-black uppercase tracking-wider shadow-md">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DC2626] text-white text-xs font-black uppercase tracking-wider shadow-md">
+                <span className="sg-live-dot animate-pulse" style={{ background: '#fff' }} aria-hidden="true" />
                 LIVE
               </span>
             ) : (
-              <span className="px-3 py-1 rounded-full bg-slate-800 text-emerald-400 text-[10px] font-black uppercase">
+              <span className="px-3 py-1 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black uppercase">
                 {match.status}
               </span>
             )}
           </div>
 
           {/* Match Title & Venue */}
-          <div className="px-5 sm:px-8 pt-5">
-            <h1 className="text-lg sm:text-2xl font-black text-white leading-snug">{match.title}</h1>
-            <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>{match.venue}, {match.city}</span>
-            </p>
+          <div className="px-5 sm:px-8 pt-5 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-black text-white leading-snug">{match.title}</h1>
+              <p className="text-xs text-white/70 mt-1 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                <span>{match.venue}, {match.city}</span>
+              </p>
+            </div>
+            {match.rulesConfig?.ballType && (
+              <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-white/85 text-xs font-bold">
+                🏏 {match.rulesConfig.ballType}
+              </span>
+            )}
           </div>
 
           {/* Team Faceoff Score Grid */}
-          <div className="p-5 sm:p-8 grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+          <div className="p-5 sm:p-8 grid grid-cols-1 md:grid-cols-11 gap-4 items-center" aria-live="polite">
             {/* Team 1 */}
-            <div className="md:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-emerald-500/30 to-blue-600/30 border border-emerald-500/40 flex items-center justify-center font-black text-xs sm:text-sm text-emerald-300 shrink-0">
+            <div className="md:col-span-5 bg-white/[0.06] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
+              <div className="flex items-center gap-3 min-w-0 w-full">
+                <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center font-bold text-xs text-white shrink-0" aria-hidden="true">
                   {getInitials(match.team1Name)}
                 </div>
-                <div className="min-w-0">
-                  <div className="font-black text-sm sm:text-base text-white truncate">{match.team1Name}</div>
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Home / Team 1</div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-base sm:text-lg text-white leading-tight line-clamp-2 break-words" title={match.team1Name}>{match.team1Name}</div>
+                  <div className="text-[11px] font-bold text-white/55 uppercase tracking-wider">Home / Team 1</div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="text-xl sm:text-3xl font-black text-emerald-400 tabular-nums tracking-tight">
+              <div className="text-right shrink-0 self-end">
+                <div
+                  key={`p1-${match.stateVersion}`}
+                  className={`animate-score-pop leading-none font-extrabold tabular-nums tracking-tight ${String(match.team1ScoreDisplay || '').length > 10 ? 'text-[28px] sm:text-[36px] lg:text-[44px]' : 'text-[38px] sm:text-[46px] lg:text-[56px]'} ${match.winnerName === match.team1Name ? 'sg-winner-score' : ''}`}
+                  style={{ color: 'var(--sg-score-1)' }}
+                >
                   {match.team1ScoreDisplay}
                 </div>
               </div>
@@ -204,24 +359,26 @@ export const MatchScoreboardPage: React.FC = () => {
 
             {/* Center VS */}
             <div className="md:col-span-1 flex items-center justify-center">
-              <span className="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-black text-slate-300 tracking-widest">
-                VS
-              </span>
+              <span className="text-sm font-bold text-white/50">vs</span>
             </div>
 
             {/* Team 2 */}
-            <div className="md:col-span-5 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-500/30 to-orange-600/30 border border-amber-500/40 flex items-center justify-center font-black text-xs sm:text-sm text-amber-300 shrink-0">
+            <div className="md:col-span-5 bg-white/[0.06] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
+              <div className="flex items-center gap-3 min-w-0 w-full">
+                <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center font-bold text-xs text-white shrink-0" aria-hidden="true">
                   {getInitials(match.team2Name)}
                 </div>
-                <div className="min-w-0">
-                  <div className="font-black text-sm sm:text-base text-white truncate">{match.team2Name}</div>
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Away / Team 2</div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-base sm:text-lg text-white leading-tight line-clamp-2 break-words" title={match.team2Name}>{match.team2Name}</div>
+                  <div className="text-[11px] font-bold text-white/55 uppercase tracking-wider">Away / Team 2</div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="text-xl sm:text-3xl font-black text-amber-400 tabular-nums tracking-tight">
+              <div className="text-right shrink-0 self-end">
+                <div
+                  key={`p2-${match.stateVersion}`}
+                  className={`animate-score-pop leading-none font-extrabold tabular-nums tracking-tight ${String(match.team2ScoreDisplay || '').length > 10 ? 'text-[28px] sm:text-[36px] lg:text-[44px]' : 'text-[38px] sm:text-[46px] lg:text-[56px]'} ${match.winnerName === match.team2Name ? 'sg-winner-score' : ''}`}
+                  style={{ color: 'var(--sg-score-2)' }}
+                >
                   {match.team2ScoreDisplay}
                 </div>
               </div>
@@ -230,67 +387,154 @@ export const MatchScoreboardPage: React.FC = () => {
 
           {/* Result / Live Situation Banner */}
           {(match.resultSummary || match.winnerName) && (
-            <div className="mx-5 sm:mx-8 mb-5 px-4 py-3 rounded-2xl bg-gradient-to-r from-blue-950/70 to-emerald-950/50 border border-blue-800/50 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-blue-200">
-                <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+            <div className="mx-5 sm:mx-8 mb-4 px-4 py-3 rounded-2xl bg-white/10 border border-white/15 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-bold text-white">
+                <Trophy className="w-4 h-4 shrink-0 sg-lime-text" />
                 <span>{match.resultSummary || `${match.winnerName} Won`}</span>
               </div>
               {match.sport === 'Cricket' && currentInnings && currentInnings.legalBalls > 0 && (
-                <span className="text-xs font-black text-emerald-400 tabular-nums">
-                  CRR: {((currentInnings.runs / currentInnings.legalBalls) * 6).toFixed(2)}
-                </span>
+                <div className="flex flex-wrap items-center gap-3 text-xs font-black tabular-nums text-white/85">
+                  <span>
+                    CRR: {((currentInnings.runs / currentInnings.legalBalls) * 6).toFixed(2)}
+                  </span>
+                  {state.projectedScore && (
+                    <span>Projected: {state.projectedScore}</span>
+                  )}
+                  {state.dlsParScore !== null && state.dlsParScore !== undefined && (
+                    <span>DLS Par: {state.dlsParScore}</span>
+                  )}
+                  {typeof currentInnings.ballsSinceLastBoundary === 'number' && (
+                    <span>
+                      Last Boundary: {currentInnings.ballsSinceLastBoundary} ball(s) ago
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           )}
 
-          {/* Cricket Recent Balls Visual Strip */}
-          {match.sport === 'Cricket' && recentBalls.length > 0 && (
-            <div className="px-5 sm:px-8 pb-5">
-              <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 text-amber-400" /> Recent Balls:
-                </span>
-                {recentBalls.map((ev: any) => {
-                  const p = ev.payload || {};
-                  const label = p.isWicket
-                    ? 'W'
-                    : p.isWide
-                    ? 'WD'
-                    : p.isNoBall
-                    ? 'NB'
-                    : p.isBye
-                    ? `${p.runsOffBat || 1}B`
-                    : p.isLegBye
-                    ? `${p.runsOffBat || 1}LB`
-                    : String(p.runsOffBat ?? ev.value ?? 0);
-
-                  const style = p.isWicket
-                    ? 'bg-red-600 text-white border-red-400'
-                    : label === '6'
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                    : label === '4'
-                    ? 'bg-blue-600 text-white border-blue-400'
-                    : label === 'WD' || label === 'NB'
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                    : 'bg-slate-800 text-slate-200 border-slate-700';
-
-                  return (
-                    <span
-                      key={ev.id}
-                      title={ev.commentary}
-                      className={`w-8 h-8 rounded-full border flex items-center justify-center text-[11px] font-black tabular-nums ${style}`}
-                    >
-                      {label}
-                    </span>
-                  );
-                })}
+          {/* Winning Celebration & Losing Team Motivation Banner */}
+          {match.status === 'COMPLETED' && match.winnerName && (() => {
+            const runnerUp = match.winnerName === match.team1Name ? match.team2Name : match.team1Name;
+            return (
+              <div className="mx-5 sm:mx-8 mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="sg-band-strip p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/80 to-amber-950/40 border border-emerald-500/40 flex items-center gap-3">
+                  <span className="text-2xl">🏆</span>
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
+                      Champions Celebration
+                    </div>
+                    <div className="text-xs font-black text-white">
+                      Congratulations {match.winnerName}! {match.resultSummary || 'Clinical victory!'}
+                    </div>
+                  </div>
+                </div>
+                <div className="sg-band-strip p-3.5 rounded-2xl bg-slate-950/80 border border-slate-700/70 flex items-center gap-3">
+                  <span className="text-2xl">💪</span>
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-cyan-300">
+                      Spirit of the Game
+                    </div>
+                    <div className="text-xs font-bold text-slate-200">
+                      Heads up {runnerUp} — great fight today! Every match builds stronger champions.
+                    </div>
+                  </div>
+                </div>
               </div>
+            );
+          })()}
+
+          {/* Toss, Win Prediction & Momentum Strip */}
+          {(match.rulesConfig?.tossWinner || state.winProbability || activeEvents.length > 0) && (
+            <div className="mx-5 sm:mx-8 mb-4 space-y-2.5">
+              {match.rulesConfig?.tossWinner && (
+                <div className="sg-band-strip px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 font-bold">
+                  🪙 Toss: <span className="text-white">{match.rulesConfig.tossWinner}</span> won &amp; elected to{' '}
+                  {match.rulesConfig.tossDecision || 'play first'}
+                  {match.rulesConfig?.ballType ? ` • ${match.rulesConfig.ballType}` : ''}
+                </div>
+              )}
+              {(() => {
+                const winP = state.winProbability;
+                const t1Ev = activeEvents.filter((e: any) => e.teamName === match.team1Name).reduce((s: number, e: any) => s + Number(e.value || 1), 0);
+                const t2Ev = activeEvents.filter((e: any) => e.teamName === match.team2Name).reduce((s: number, e: any) => s + Number(e.value || 1), 0);
+                const sum = t1Ev + t2Ev;
+                const t1Pct = winP ? winP.team1 : (sum > 0 ? Math.round((t1Ev / sum) * 100) : 50);
+                const t2Pct = winP ? winP.team2 : 100 - t1Pct;
+                return (
+                  <div className="sg-band-strip bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
+                      <span className="text-emerald-400">{match.team1Name} {winP ? 'Win Prob' : 'Momentum'} ({t1Pct}%)</span>
+                      <span className="text-slate-500">{winP ? 'AI Win Predictor' : 'Live Meter'}</span>
+                      <span className="text-amber-400">{match.team2Name} ({t2Pct}%)</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-amber-500/30 overflow-hidden flex">
+                      <div className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style={{ width: `${t1Pct}%` }} />
+                      <div className="h-full bg-amber-400 transition-all duration-500" style={{ width: `${t2Pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
-          {/* Share Bar Footer */}
+          {/* Cricket Over-Split Balls Visual Strip */}
+          {match.sport === 'Cricket' && currentInnings && (() => {
+            const overs: any[] = Array.isArray(currentInnings.overSummaries) ? currentInnings.overSummaries : [];
+            const curBalls: string[] = Array.isArray(currentInnings.currentOverBalls) ? currentInnings.currentOverBalls : [];
+            if (overs.length === 0 && curBalls.length === 0) return null;
+
+            const renderBall = (tag: string, key: any) => {
+              const cls =
+                tag === 'W'
+                  ? 'bg-red-600 text-white border-red-400'
+                  : tag === '6'
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                  : tag === '4'
+                  ? 'bg-blue-600 text-white border-blue-400'
+                  : tag.includes('Wd') || tag.includes('Nb') || tag.includes('B') || tag.includes('Lb')
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                  : 'bg-slate-800 text-slate-200 border-slate-700';
+              return (
+                <span
+                  key={key}
+                  className={`min-w-[30px] h-8 px-1.5 rounded-full border flex items-center justify-center text-xs font-black tabular-nums ${cls}`}
+                >
+                  {tag === '0' ? '•' : tag}
+                </span>
+              );
+            };
+
+            return (
+              <div className="px-5 sm:px-8 pb-5">
+                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <Zap className="w-3.5 h-3.5 text-amber-400" /> Over Timeline:
+                  </span>
+                  {overs.slice(-3).map((ov: any) => (
+                    <div key={ov.overNumber} className="flex items-center gap-1.5 pr-3 border-r border-slate-700">
+                      <span className="text-xs font-black text-slate-400 mr-0.5">
+                        Ov {ov.overNumber} <span className="text-emerald-300">({ov.runs}r)</span>
+                      </span>
+                      {(ov.balls || []).map((b: string, bi: number) => renderBall(b, `${ov.overNumber}-${bi}`))}
+                    </div>
+                  ))}
+                  {curBalls.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-amber-300 mr-0.5">
+                        Ov {overs.length + 1} (Live)
+                      </span>
+                      {curBalls.map((b: string, bi: number) => renderBall(b, `cur-${bi}`))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Share & Downloadable Scorecard Footer */}
           <div className="px-5 sm:px-8 py-4 border-t border-slate-800/80 bg-slate-950/40 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[11px] font-bold text-slate-400">Share this scorecard:</span>
+            <ScorecardExportBar match={match} />
             <ShareBar
               title={`${match.title} (${match.status})`}
               text={`${match.team1Name}: ${match.team1ScoreDisplay} vs ${match.team2Name}: ${match.team2ScoreDisplay}`}
@@ -298,17 +542,96 @@ export const MatchScoreboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-3 overflow-x-auto">
+        <MatchHighlightsStrip matchId={match.id} />
+
+        {/* Highlight video (Phase 3): externally hosted, deep-linked moments above */}
+        {(match.highlightVideoUrl || viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
+          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Video className="w-5 h-5 text-red-400" />
+              Match Highlight Video
+              <span className="text-[11px] font-bold text-slate-500">Moments above deep-link into this video when it's a direct file link.</span>
+            </h2>
+            {match.highlightVideoUrl ? (
+              (() => {
+                const embed = highlightEmbed(match.highlightVideoUrl);
+                return embed.kind === 'iframe' ? (
+                  <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+                    <iframe
+                      src={embed.src}
+                      title={`${match.title} highlights`}
+                      className="h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      loading="lazy"
+                    />
+                  </div>
+                ) : (
+                  <video
+                    controls
+                    preload="metadata"
+                    playsInline
+                    src={embed.src}
+                    className="w-full aspect-video rounded-2xl bg-black"
+                  />
+                );
+              })()
+            ) : (
+              <p className="text-xs text-slate-500">
+                No highlight video attached yet. The scorer or creator can link the match recording (YouTube, Vimeo or a direct video file) below.
+              </p>
+            )}
+            {(viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setVideoMsg('');
+                  try {
+                    const res = await api.patch(`/matches/${match.id}/highlight-video`, { url: videoUrlDraft.trim() || null });
+                    if (res.data.success) {
+                      setMatch({ ...match, highlightVideoUrl: res.data.data.highlightVideoUrl });
+                      setVideoMsg(res.data.data.highlightVideoUrl ? 'Highlight video attached.' : 'Highlight video removed.');
+                    }
+                  } catch (err: any) {
+                    setVideoMsg(err?.response?.data?.error?.message || 'Could not save the video link.');
+                  }
+                }}
+              >
+                <input
+                  className="flex-1 min-w-[220px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  value={videoUrlDraft}
+                  onChange={(e) => setVideoUrlDraft(e.target.value)}
+                  placeholder="Paste video URL — YouTube, Vimeo or https://…/match.mp4"
+                  aria-label="Highlight video URL"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black">
+                  {match.highlightVideoUrl ? 'Update video' : 'Attach video'}
+                </button>
+                {videoMsg && <span className="text-xs font-bold text-emerald-300">{videoMsg}</span>}
+              </form>
+            )}
+          </section>
+        )}
+
+        {/* Navigation Tabs (7 Structured Tabs) */}
+        <EventCelebrationStage trigger={celebration} onDismiss={() => setCelebration(null)} />
+        <MatchOutcomeCelebrationBanner match={match} />
+
+        <div className="flex items-center gap-1.5 border-b border-slate-800 pb-3 overflow-x-auto no-scrollbar">
           {[
-            { id: 'scorecard', label: '📊 Scorecard' },
-            { id: 'commentary', label: `🎙️ Timeline (${activeEvents.length})` },
-            { id: 'info', label: 'ℹ️ Match Info' },
+            { id: 'overview', label: 'Overview' },
+            { id: 'scorecard', label: 'Scorecard' },
+            { id: 'timeline', label: `Live Timeline (${activeEvents.length})` },
+            { id: 'commentary', label: 'Commentary' },
+            { id: 'stats', label: 'Statistics' },
+            { id: 'teams', label: 'Teams & Players' },
+            { id: 'info', label: 'Match Info' },
           ].map((t) => (
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id as any)}
-              className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-colors ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-colors ${
                 activeTab === t.id
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-900 text-slate-300 border border-slate-800 hover:text-white'
@@ -319,332 +642,119 @@ export const MatchScoreboardPage: React.FC = () => {
           ))}
         </div>
 
-        {/* TAB 1: SCORECARD */}
-        {activeTab === 'scorecard' && (
-          <div className="space-y-6">
-            {/* CRICKET SCORECARD */}
-            {match.sport === 'Cricket' && inningsList.length > 0 && (
-              <>
-                {/* Innings Selector */}
-                {inningsList.length > 1 && (
-                  <div className="flex gap-2">
-                    {inningsList.map((inn: any, idx: number) => (
-                      <button
-                        key={inn.inningsNumber}
-                        onClick={() => setSelectedInnings(idx)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold border ${
-                          (selectedInnings || 0) === idx
-                            ? 'bg-blue-600 text-white border-blue-500'
-                            : 'bg-slate-900 text-slate-300 border-slate-800'
-                        }`}
-                      >
-                        {inn.battingTeam} ({inn.runs}/{inn.wickets})
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {currentInnings && (
-                  <div className="space-y-5">
-                    {/* Active Crease Highlight */}
-                    {isLive && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {[
-                          { label: 'Striker *', name: currentInnings.striker, type: 'bat' },
-                          { label: 'Non-Striker', name: currentInnings.nonStriker, type: 'bat' },
-                          { label: 'Current Bowler', name: currentInnings.currentBowler, type: 'bowl' },
-                        ].map((slot) => {
-                          const bat = currentInnings.battingCard?.find((b: any) => b.playerName === slot.name);
-                          const bowl = currentInnings.bowlingCard?.find((b: any) => b.playerName === slot.name);
-                          return (
-                            <div key={slot.label} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
-                              <div>
-                                <div className="text-[10px] font-black uppercase text-emerald-400">{slot.label}</div>
-                                <div className="font-bold text-sm text-white mt-0.5">{slot.name}</div>
-                              </div>
-                              <div className="text-right tabular-nums">
-                                {slot.type === 'bat' && bat && (
-                                  <>
-                                    <div className="text-lg font-black text-white">
-                                      {bat.runs}<span className="text-xs text-slate-400 font-semibold">({bat.balls})</span>
-                                    </div>
-                                    <div className="text-[10px] text-blue-400">SR {bat.strikeRate}</div>
-                                  </>
-                                )}
-                                {slot.type === 'bowl' && bowl && (
-                                  <>
-                                    <div className="text-lg font-black text-amber-400">
-                                      {bowl.wickets}-{bowl.runsConceded}
-                                    </div>
-                                    <div className="text-[10px] text-slate-400">{bowl.overs} ov • Ec {bowl.economy}</div>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Batting Table */}
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-                      <div className="px-5 py-3.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between">
-                        <h2 className="font-black text-white text-sm sm:text-base">
-                          {currentInnings.battingTeam} — Batting
-                        </h2>
-                        <span className="font-black text-emerald-400 text-sm sm:text-base tabular-nums">
-                          {currentInnings.runs}/{currentInnings.wickets} ({currentInnings.oversDisplay} ov)
-                        </span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs sm:text-sm text-left">
-                          <thead className="bg-slate-950/40 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                            <tr>
-                              <th className="px-4 py-3">Batter</th>
-                              <th className="px-3 py-3 text-right">R</th>
-                              <th className="px-3 py-3 text-right">B</th>
-                              <th className="px-3 py-3 text-right">4s</th>
-                              <th className="px-3 py-3 text-right">6s</th>
-                              <th className="px-4 py-3 text-right">SR</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/70">
-                            {(currentInnings.battingCard || []).map((b: any) => {
-                              const atCrease = !b.isOut && (b.playerName === currentInnings.striker || b.playerName === currentInnings.nonStriker);
-                              return (
-                                <tr key={b.playerName} className={atCrease ? 'bg-emerald-950/20' : 'hover:bg-slate-950/40'}>
-                                  <td className="px-4 py-3">
-                                    <div className="font-bold text-white flex items-center gap-1.5">
-                                      <span>{b.playerName}</span>
-                                      {atCrease && <span className="text-emerald-400 font-black">*</span>}
-                                    </div>
-                                    <div className="text-[11px] text-slate-400">
-                                      {b.isOut ? b.dismissalText : 'not out'}
-                                    </div>
-                                  </td>
-                                  <td className="px-3 py-3 text-right font-black text-white tabular-nums">{b.runs}</td>
-                                  <td className="px-3 py-3 text-right text-slate-300 tabular-nums">{b.balls}</td>
-                                  <td className="px-3 py-3 text-right text-blue-300 tabular-nums">{b.fours}</td>
-                                  <td className="px-3 py-3 text-right text-emerald-400 font-bold tabular-nums">{b.sixes}</td>
-                                  <td className="px-4 py-3 text-right text-slate-300 tabular-nums">{b.strikeRate}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                      <div className="px-4 py-3 bg-slate-950/60 border-t border-slate-800 text-xs text-slate-300 flex flex-wrap justify-between gap-2">
-                        <span>
-                          Extras:{' '}
-                          <strong className="text-white">
-                            {(currentInnings.extras?.wides || 0) +
-                              (currentInnings.extras?.noBalls || 0) +
-                              (currentInnings.extras?.byes || 0) +
-                              (currentInnings.extras?.legByes || 0)}
-                          </strong>{' '}
-                          (w {currentInnings.extras?.wides || 0}, nb {currentInnings.extras?.noBalls || 0}, b {currentInnings.extras?.byes || 0}, lb {currentInnings.extras?.legByes || 0})
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Bowling Table */}
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-                      <div className="px-5 py-3.5 bg-slate-950/80 border-b border-slate-800">
-                        <h2 className="font-black text-white text-sm sm:text-base">
-                          {currentInnings.bowlingTeam} — Bowling
-                        </h2>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs sm:text-sm text-left">
-                          <thead className="bg-slate-950/40 text-slate-400 uppercase text-[10px] border-b border-slate-800">
-                            <tr>
-                              <th className="px-4 py-3">Bowler</th>
-                              <th className="px-3 py-3 text-right">O</th>
-                              <th className="px-3 py-3 text-right">R</th>
-                              <th className="px-3 py-3 text-right">W</th>
-                              <th className="px-4 py-3 text-right">ECON</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/70">
-                            {(currentInnings.bowlingCard || []).map((bw: any) => (
-                              <tr key={bw.playerName} className="hover:bg-slate-950/40">
-                                <td className="px-4 py-3 font-bold text-white">{bw.playerName}</td>
-                                <td className="px-3 py-3 text-right text-slate-300 tabular-nums">{bw.overs}</td>
-                                <td className="px-3 py-3 text-right text-slate-300 tabular-nums">{bw.runsConceded}</td>
-                                <td className="px-3 py-3 text-right font-black text-amber-400 tabular-nums">{bw.wickets}</td>
-                                <td className="px-4 py-3 text-right text-blue-400 tabular-nums">{bw.economy}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    {/* Fall of Wickets */}
-                    {currentInnings.fallOfWickets?.length > 0 && (
-                      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                        <h3 className="font-black text-white text-xs uppercase tracking-wider mb-3">
-                          Fall of Wickets
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {currentInnings.fallOfWickets.map((f: any) => (
-                            <span
-                              key={f.wicketNo}
-                              className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200"
-                            >
-                              <strong className="text-red-400">{f.wicketNo}-{f.score}</strong> ({f.batter}, {f.over} ov)
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* FOOTBALL MATCH EVENTS SUMMARY */}
-            {match.sport === 'Football' && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h2 className="font-black text-white text-base">Match Events & Goalscorers</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {[match.team1Name, match.team2Name].map((team) => {
-                    const teamEvents = (state.timeline || []).filter((t: any) => t.team === team);
-                    return (
-                      <div key={team} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                        <div className="font-black text-sm text-emerald-400">{team}</div>
-                        {teamEvents.length === 0 ? (
-                          <p className="text-xs text-slate-500">No goals recorded.</p>
-                        ) : (
-                          teamEvents.map((ev: any, idx: number) => (
-                            <div key={idx} className="text-xs text-white flex items-center justify-between">
-                              <span>⚽ {ev.player || team} {ev.assist ? `(ast: ${ev.assist})` : ''}</span>
-                              <span className="font-black text-amber-400">{ev.minute}</span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+        {/* TAB: OVERVIEW */}
+        {activeTab === 'overview' && (
+          <div className="space-y-5">
+            <BestMomentsStrip moments={extractBestMoments(match.sport, activeEvents)} />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-black text-white text-base">Match Summary</h2>
+                <MatchStatus status={match.status} isVerified={Boolean(match.isVerified)} />
               </div>
-            )}
-
-            {/* BADMINTON / VOLLEYBALL / TENNIS SET TABLE */}
-            {(match.sport === 'Badminton' || match.sport === 'Volleyball' || match.sport === 'Tennis') && Array.isArray(state.sets) && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between">
-                  <h2 className="font-black text-white text-base">Set-by-Set Breakdown</h2>
-                  {state.servingTeam && (
-                    <span className="text-xs font-bold text-emerald-400">● Serving: {state.servingTeam}</span>
-                  )}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-950/40 text-slate-400 text-xs uppercase border-b border-slate-800">
-                      <tr>
-                        <th className="px-4 py-3">Player / Team</th>
-                        {state.sets.map((s: any) => (
-                          <th key={s.setNumber} className="px-4 py-3 text-center">Set {s.setNumber}</th>
-                        ))}
-                        <th className="px-4 py-3 text-right">Sets Won</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      <tr>
-                        <td className="px-4 py-3.5 font-bold text-white">{match.team1Name}</td>
-                        {state.sets.map((s: any) => (
-                          <td key={s.setNumber} className={`px-4 py-3.5 text-center font-black tabular-nums ${s.team1Points > s.team2Points ? 'text-emerald-400' : 'text-slate-300'}`}>
-                            {s.team1Points}
-                          </td>
-                        ))}
-                        <td className="px-4 py-3.5 text-right font-black text-emerald-400">{state.team1SetsWon}</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3.5 font-bold text-white">{match.team2Name}</td>
-                        {state.sets.map((s: any) => (
-                          <td key={s.setNumber} className={`px-4 py-3.5 text-center font-black tabular-nums ${s.team2Points > s.team1Points ? 'text-amber-400' : 'text-slate-300'}`}>
-                            {s.team2Points}
-                          </td>
-                        ))}
-                        <td className="px-4 py-3.5 text-right font-black text-amber-400">{state.team2SetsWon}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* BASKETBALL QUARTER TABLE */}
-            {match.sport === 'Basketball' && state.quarters && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-                <div className="px-5 py-3.5 bg-slate-950/80 border-b border-slate-800">
-                  <h2 className="font-black text-white text-base">Quarter Breakdown</h2>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-950/40 text-slate-400 text-xs uppercase border-b border-slate-800">
-                      <tr>
-                        <th className="px-4 py-3">Team</th>
-                        {Object.keys(state.quarters).map((q) => (
-                          <th key={q} className="px-4 py-3 text-center">{q}</th>
-                        ))}
-                        <th className="px-4 py-3 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800">
-                      <tr>
-                        <td className="px-4 py-3 font-bold text-white">{match.team1Name}</td>
-                        {Object.values(state.quarters).map((q: any, i) => (
-                          <td key={i} className="px-4 py-3 text-center tabular-nums text-slate-200">{q.team1}</td>
-                        ))}
-                        <td className="px-4 py-3 text-right font-black text-emerald-400">{state.team1Total}</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3 font-bold text-white">{match.team2Name}</td>
-                        {Object.values(state.quarters).map((q: any, i) => (
-                          <td key={i} className="px-4 py-3 text-center tabular-nums text-slate-200">{q.team2}</td>
-                        ))}
-                        <td className="px-4 py-3 text-right font-black text-amber-400">{state.team2Total}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* KABADDI BREAKDOWN */}
-            {match.sport === 'Kabaddi' && state.team1 && (
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h2 className="font-black text-white text-base">Kabaddi Points Breakdown</h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
-                  {[
-                    { label: 'Raid Points', v1: state.team1.raid, v2: state.team2.raid },
-                    { label: 'Tackle Points', v1: state.team1.tackle, v2: state.team2.tackle },
-                    { label: 'Bonus Points', v1: state.team1.bonus, v2: state.team2.bonus },
-                    { label: 'All-Outs', v1: state.team1.allOut, v2: state.team2.allOut },
-                  ].map((row) => (
-                    <div key={row.label} className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                      <div className="text-[10px] text-slate-400 uppercase font-bold">{row.label}</div>
-                      <div className="text-lg font-black text-white mt-1 tabular-nums">
-                        <span className="text-emerald-400">{row.v1}</span> - <span className="text-amber-400">{row.v2}</span>
+              <p className="text-xs text-slate-300">
+                {match.resultSummary || `${match.team1Name} vs ${match.team2Name} • ${match.format} at ${match.venue}, ${match.city}`}
+              </p>
+              {match.sport === 'Cricket' && inningsList.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  {inningsList.map((inn: any) => (
+                    <div key={inn.inningsNumber} className="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                      <div className="text-xs font-bold text-slate-400 uppercase">{inn.battingTeam} (Innings {inn.inningsNumber})</div>
+                      <div className="text-2xl font-black text-white mt-1 tabular-nums">
+                        {inn.runs}/{inn.wickets} <span className="text-xs text-slate-400">({Math.floor((inn.legalBalls || 0) / 6)}.{(inn.legalBalls || 0) % 6} ov)</span>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              )}
+              {match.sport !== 'Cricket' && (
+                <div className="grid grid-cols-2 gap-3 pt-2">
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div className="text-xs font-bold text-slate-400">{match.team1Name}</div>
+                    <div className="text-2xl font-black text-emerald-400 mt-1">{match.team1ScoreDisplay}</div>
+                  </div>
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div className="text-xs font-bold text-slate-400">{match.team2Name}</div>
+                    <div className="text-2xl font-black text-amber-400 mt-1">{match.team2ScoreDisplay}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
+              <h3 className="font-black text-white text-sm">Latest Highlights</h3>
+              {activeEvents.length === 0 ? (
+                <p className="text-xs text-slate-400">Match has not started recording events yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {activeEvents.slice(0, 5).map((ev: any) => (
+                    <div key={ev.id} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200">
+                      <span className="text-xs font-black text-emerald-400 mr-2">{ev.eventType}</span>
+                      {ev.commentary}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          </div>
+        )}
+
+        {/* TAB: SCORECARD (Dedicated Sport-Specific Modules) */}
+        {activeTab === 'scorecard' && (
+          <div className="space-y-6">
+            {match.sport === 'Cricket' && (
+              <CricketScorecardView
+                match={match}
+                selectedInnings={selectedInnings}
+                onSelectInnings={setSelectedInnings}
+                onInspectPlayer={(player, teamName) => setQuickProfile({ player, teamName })}
+              />
+            )}
+
+            {match.sport === 'Football' && (
+              <FootballScorecardView match={match} activeEvents={activeEvents} />
+            )}
+
+            {match.sport === 'Basketball' && (
+              <BasketballScorecardView match={match} activeEvents={activeEvents} />
+            )}
+
+            {match.sport === 'Volleyball' && (
+              <VolleyballScorecardView match={match} activeEvents={activeEvents} />
+            )}
+
+            {match.sport === 'Kabaddi' && (
+              <KabaddiScorecardView match={match} activeEvents={activeEvents} />
+            )}
+
+            {(match.sport === 'Badminton' || match.sport === 'Tennis') && (
+              <RacketScorecardView match={match} />
             )}
           </div>
         )}
 
-        {/* TAB 2: COMMENTARY TIMELINE */}
-        {activeTab === 'commentary' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        {/* TAB: LIVE TIMELINE */}
+        {activeTab === 'timeline' && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+            <MatchMvpAndHighlightsCard
+              matchId={match.id}
+              tournamentId={match.tournamentId}
+              tournamentFixtureId={match.tournamentFixtureId}
+              canManageMvp={Boolean(
+                user &&
+                  (user.id === match.scorerUserId ||
+                    user.id === match.createdByUserId ||
+                    user.role === 'SUPER_ADMIN' ||
+                    user.role === 'SPORTS_ADMIN' ||
+                    user.role === 'TOURNAMENT_ORGANISER')
+              )}
+            />
             <h2 className="font-black text-white text-base flex items-center gap-2 mb-4">
               <Clock className="w-4 h-4 text-emerald-400" /> Match Event Timeline
             </h2>
             {activeEvents.length === 0 ? (
-              <p className="text-xs text-slate-500">No events recorded yet.</p>
+              <EmptyState title="No Timeline Events Yet" description="Live match actions and milestones will appear here chronologically." />
             ) : (
               <div className="space-y-2.5">
                 {activeEvents.map((ev: any) => (
@@ -653,16 +763,353 @@ export const MatchScoreboardPage: React.FC = () => {
                     className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs"
                   >
                     <div>
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 text-[10px] font-black uppercase mr-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 text-xs font-black uppercase mr-2">
                         {ev.eventType}
                       </span>
                       <span className="text-slate-200">{ev.commentary}</span>
                     </div>
-                    <span className="text-[10px] text-slate-500 shrink-0 tabular-nums">#{ev.sequenceNo}</span>
+                    <span className="text-xs text-slate-500 shrink-0 tabular-nums">#{ev.sequenceNo}</span>
                   </div>
                 ))}
               </div>
             )}
+
+            {Array.isArray(match.corrections) && match.corrections.length > 0 && (
+              <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
+                <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
+                  Official Audit &amp; Corrections Log ({match.corrections.length})
+                </h3>
+                {match.corrections.map((c: any) => (
+                  <div
+                    key={c.id}
+                    className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-black uppercase mr-2">
+                        {c.actionType}
+                      </span>
+                      <span className="text-slate-200">{c.reason || 'Event corrected or reverted by official scorer.'}</span>
+                    </div>
+                    <span className="text-xs text-slate-400 tabular-nums">
+                      {c.createdAt ? new Date(c.createdAt).toLocaleString() : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: COMMENTARY */}
+        {activeTab === 'commentary' && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-black text-white text-base">Play-by-Play Commentary (EN / தமிழ்)</h2>
+              <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-xs font-black">
+                {(['both', 'en', 'ta'] as const).map((langOpt) => (
+                  <button
+                    key={langOpt}
+                    type="button"
+                    onClick={() => setCommentaryLang(langOpt)}
+                    className={`px-3 py-1 rounded-lg ${
+                      commentaryLang === langOpt ? 'bg-[#047857] text-white' : 'text-slate-400'
+                    }`}
+                  >
+                    {langOpt === 'both' ? 'EN + தமிழ்' : langOpt === 'en' ? 'English' : 'தமிழ்'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {activeEvents.length === 0 ? (
+              <EmptyState title="No Commentary Yet" description="Ball-by-ball and play-by-play commentary updates automatically as the scorer records events." />
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {activeEvents.map((ev: any) => {
+                  const canEditCom = Boolean(
+                    user &&
+                      (user.id === match.scorerUserId ||
+                        user.id === match.organizerId ||
+                        user.role === 'SUPER_ADMIN' ||
+                        user.role === 'SPORTS_ADMIN')
+                  );
+                  const isEditingThis = editingComId === ev.id;
+                  return (
+                    <div key={ev.id} className="py-3 flex flex-col gap-2 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-black shrink-0">#{ev.sequenceNo}</span>
+                          <div className="space-y-1">
+                            {(commentaryLang === 'both' || commentaryLang === 'en') && (
+                              <div className="text-slate-200 leading-relaxed font-semibold">{ev.commentary}</div>
+                            )}
+                            {(commentaryLang === 'both' || commentaryLang === 'ta') && ev.commentaryTa && (
+                              <div className="text-emerald-300/90 leading-relaxed">{ev.commentaryTa}</div>
+                            )}
+                            {ev.manualNote && (
+                              <div className="text-[11px] font-bold text-amber-300">Note: {ev.manualNote}</div>
+                            )}
+                          </div>
+                        </div>
+                        {canEditCom && !isEditingThis && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingComId(ev.id);
+                              setEditingComEn(ev.commentary || '');
+                              setEditingComTa(ev.commentaryTa || '');
+                              setEditingComNote(ev.manualNote || '');
+                            }}
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </div>
+
+                      {isEditingThis && (
+                        <div className="ml-8 p-3 rounded-xl bg-slate-950 border border-slate-700 space-y-2">
+                          <input
+                            type="text"
+                            value={editingComEn}
+                            onChange={(e) => setEditingComEn(e.target.value)}
+                            placeholder="English commentary"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                          />
+                          <input
+                            type="text"
+                            value={editingComTa}
+                            onChange={(e) => setEditingComTa(e.target.value)}
+                            placeholder="Tamil commentary"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                          />
+                          <input
+                            type="text"
+                            value={editingComNote}
+                            onChange={(e) => setEditingComNote(e.target.value)}
+                            placeholder="Optional manual commentary note"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.patch(`/matches/${match.id}/events/${ev.id}/commentary`, {
+                                  commentary: editingComEn,
+                                  commentaryTa: editingComTa || null,
+                                  manualNote: editingComNote || null,
+                                });
+                                setEditingComId(null);
+                                await fetchMatch();
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black"
+                            >
+                              Save Commentary
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingComId(null)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-bold"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {Array.isArray(match.corrections) && match.corrections.length > 0 && (
+              <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
+                <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
+                  Official Audit &amp; Corrections Log ({match.corrections.length})
+                </h3>
+                {match.corrections.map((c: any) => (
+                  <div
+                    key={c.id}
+                    className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-black uppercase mr-2">
+                        {c.actionType}
+                      </span>
+                      <span className="text-slate-200">{c.reason || 'Event corrected or reverted by official scorer.'}</span>
+                    </div>
+                    <span className="text-xs text-slate-400 tabular-nums">
+                      {c.createdAt ? new Date(c.createdAt).toLocaleString() : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: STATISTICS */}
+        {activeTab === 'stats' && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 text-xs">
+            <h2 className="font-black text-white text-base">Match Statistics ({match.sport})</h2>
+            {match.sport === 'Cricket' && inningsList.length > 0 ? (
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {inningsList.map((inn: any) => {
+                    const extrasTotal =
+                      (inn.extras?.wides || 0) +
+                      (inn.extras?.noBalls || 0) +
+                      (inn.extras?.byes || 0) +
+                      (inn.extras?.legByes || 0);
+                    return (
+                      <div key={inn.inningsNumber} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
+                        <div className="font-black text-emerald-400">{inn.battingTeam}</div>
+                        <div className="flex justify-between"><span className="text-slate-400">Total Runs</span><span className="font-bold text-white">{inn.runs}/{inn.wickets}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-400">Run Rate</span><span className="font-bold text-white">{inn.legalBalls ? ((inn.runs / inn.legalBalls) * 6).toFixed(2) : '0.00'}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-400">Dot Balls</span><span className="font-bold text-emerald-300">{inn.dotBalls || 0}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-400">Extras Conceded</span><span className="font-bold text-white">{extrasTotal}</span></div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <MatchAnalyticsPanel match={match} />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div className="font-bold text-emerald-400">{match.team1Name}</div>
+                    <div className="text-2xl font-black text-white mt-1">{match.team1ScoreDisplay}</div>
+                  </div>
+                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
+                    <div className="font-bold text-amber-400">{match.team2Name}</div>
+                    <div className="text-2xl font-black text-white mt-1">{match.team2ScoreDisplay}</div>
+                  </div>
+                </div>
+                <MatchAnalyticsPanel match={match} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB: TEAMS & PLAYERS */}
+        {activeTab === 'teams' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+            {[
+              { side: 'TEAM1', name: match.team1Name, roster: match.rulesConfig?.team1Roster || [], captain: match.rulesConfig?.team1Captain },
+              { side: 'TEAM2', name: match.team2Name, roster: match.rulesConfig?.team2Roster || [], captain: match.rulesConfig?.team2Captain },
+            ].map((teamObj) => {
+              const dbLineup = Array.isArray(match.lineups)
+                ? match.lineups.filter((l: any) => l.teamSide === teamObj.side).sort((a: any, b: any) => (a.positionOrder ?? 0) - (b.positionOrder ?? 0))
+                : [];
+              const registeredRoster: any[] = dbLineup.length > 0
+                ? dbLineup.map((l: any) => ({ ...l, isSub: l.lineupStatus === 'SUBSTITUTE' }))
+                : Array.isArray(teamObj.roster) ? teamObj.roster : [];
+              const resolvedCaptain = dbLineup.find((l: any) => l.isCaptain)?.playerName || teamObj.captain;
+              const activeNames = Array.from(
+                new Set([
+                  ...activeEvents.filter((ev: any) => ev.teamName === teamObj.name && ev.actorName).map((ev: any) => ev.actorName),
+                  ...inningsList
+                    .filter((i: any) => i.battingTeam === teamObj.name)
+                    .flatMap((i: any) => (i.battingCard || []).map((b: any) => b.playerName)),
+                ])
+              );
+              const starters = registeredRoster.filter((r) => !r.isSub);
+              const subs = registeredRoster.filter((r) => Boolean(r.isSub));
+
+              return (
+                <div key={teamObj.name} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-black text-white text-sm">{teamObj.name} Squad</h3>
+                    {resolvedCaptain && (
+                      <span className="px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 text-xs font-black">
+                        C: {resolvedCaptain}
+                      </span>
+                    )}
+                  </div>
+
+                  {registeredRoster.length > 0 ? (
+                    <div className="space-y-3">
+                      <div>
+                        <div className="text-xs font-black uppercase text-emerald-400 mb-1.5">Playing Lineup ({starters.length})</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {starters.map((p: any, idx: number) => {
+                            const isWK = Boolean(p.isWicketkeeper) || String(p.role || '').toLowerCase().includes('keeper');
+                            const isCap = Boolean(p.isCaptain) || p.playerName === resolvedCaptain;
+                            const isVC = Boolean(p.isViceCaptain);
+                            const isLibero = Boolean(p.isLibero);
+                            return (
+                              <div
+                                key={idx}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setQuickProfile({ player: p, teamName: teamObj.name })}
+                                className="px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-2.5 cursor-pointer transition-all"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <PlayerAvatar
+                                    name={p.playerName}
+                                    photoUrl={p.photoUrl}
+                                    jerseyNumber={p.jerseyNumber}
+                                    isVerified={p.isVerified}
+                                    size="sm"
+                                    tone={teamObj.side === 'TEAM1' ? 'emerald' : 'amber'}
+                                  />
+                                  <div className="min-w-0">
+                                    {p.isPhoneInvite && !p.athleteProfileId ? (
+                                      <Link
+                                        to={`/register?phone=${encodeURIComponent(p.usernameOrPhone || '')}&name=${encodeURIComponent(p.playerName)}&sport=${encodeURIComponent(match.sport)}&team=${encodeURIComponent(teamObj.name)}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="font-bold text-amber-300 hover:underline truncate block"
+                                        title="Invited via phone — click to create & claim Sports Ghuru profile"
+                                      >
+                                        {p.playerName} • Claim Profile
+                                      </Link>
+                                    ) : (
+                                      <span className="font-bold text-white hover:text-emerald-400 truncate block">
+                                        {p.playerName}
+                                      </span>
+                                    )}
+                                    <span className="text-xs text-slate-400">{p.playingRole || p.role}</span>
+                                  </div>
+                                </div>
+                                <div className="flex gap-1 shrink-0">
+                                  {isCap && <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-xs font-black">C</span>}
+                                  {isVC && <span className="px-1.5 py-0.5 rounded bg-blue-400/20 text-blue-300 text-xs font-black">VC</span>}
+                                  {isWK && <span className="px-1.5 py-0.5 rounded bg-cyan-400/20 text-cyan-300 text-xs font-black">WK</span>}
+                                  {isLibero && <span className="px-1.5 py-0.5 rounded bg-purple-400/20 text-purple-300 text-xs font-black">LIB</span>}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      {subs.length > 0 && (
+                        <div>
+                          <div className="text-xs font-black uppercase text-slate-400 mb-1">Substitutes ({subs.length})</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {subs.map((p: any, idx: number) => (
+                              <span key={idx} className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-xs">
+                                {p.playerName} (SUB)
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : activeNames.length === 0 ? (
+                    <p className="text-slate-400">Active squad members will appear as players participate in the match.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {activeNames.map((player: any) => (
+                        <span key={player} className="px-3 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-200 font-semibold">
+                          {player}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -690,6 +1137,46 @@ export const MatchScoreboardPage: React.FC = () => {
             </div>
           </div>
         )}
+      </div>
+      <PlayerQuickProfileModal
+        isOpen={quickProfile !== null}
+        onClose={() => setQuickProfile(null)}
+        player={quickProfile?.player || null}
+        sport={match.sport}
+        teamName={quickProfile?.teamName}
+        matchStats={
+          quickProfile
+            ? {
+                batting: inningsList
+                  .flatMap((i: any) => i.battingCard || [])
+                  .find((b: any) => b.playerName === quickProfile.player.playerName),
+                bowling: inningsList
+                  .flatMap((i: any) => i.bowlingCard || [])
+                  .find((bw: any) => bw.playerName === quickProfile.player.playerName),
+              }
+            : undefined
+        }
+      />
+      {/* Mobile sticky score bar (SG-UI-34): mini score + Follow, above the bottom nav */}
+      <div className="md:hidden fixed inset-x-3 bottom-20 z-40 sg-card px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide" style={{ color: isLiveStream ? 'var(--live)' : 'var(--muted)' }}>
+            {isLiveStream && <span className="sg-live-dot animate-pulse" aria-hidden="true" />}
+            {isLiveStream ? 'Live' : matchStatusUpper}
+          </div>
+          <div className="text-sm font-extrabold sg-text-ink tabular-nums truncate">
+            {match.team1Name.split(' ')[0]} {match.team1ScoreDisplay} · {match.team2Name.split(' ')[0]} {match.team2ScoreDisplay}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => toggleFollow({ id: match.id, type: 'match', label: match.title })}
+          className={`${followIsPrimary ? 'sg-btn-primary' : 'sg-btn-secondary'} touch-target text-xs shrink-0`}
+          aria-pressed={isFollowed(match.id)}
+        >
+          {isFollowed(match.id) ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+          {isFollowed(match.id) ? 'Following' : 'Follow'}
+        </button>
       </div>
     </div>
   );

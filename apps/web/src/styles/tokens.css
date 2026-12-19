@@ -1,0 +1,356 @@
+/*
+ * Sports Ghuru design tokens (SG-UI-01/02/37).
+ * Light values are the checklist palette verbatim; dark values keep parity.
+ * Components should consume these variables (or the .sg-* component classes
+ * below) instead of hard-coded hex colours.
+ */
+:root {
+  /* Dark theme (default) — ORIGINAL pre-checklist palette, unchanged.
+     Checklist colours apply to the light theme only (see below). */
+  --sg-bg-main: #060b19;
+  --sg-bg-secondary: #0b152b;
+  --sg-bg-card: #0f172a;
+  --sg-bg-elevated: #17223b;
+  --sg-border-subtle: rgba(148, 163, 184, 0.16);
+  --sg-border-strong: rgba(148, 163, 184, 0.28);
+
+  --sg-primary: #2563eb;
+  --sg-accent: #10b981;
+  --sg-highlight: #06b6d4;
+  --sg-warning: #f59e0b;
+  --sg-error: #ef4444;
+  --sg-purple: #8b5cf6;
+  --sg-text-primary: #f8fafc;
+  --sg-text-secondary: #cbd5e1;
+  --sg-text-muted: #94a3b8;
+
+  --bg: #060b19;
+  --surface: #0f172a;
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --primary: #34d399;
+  --primary-dark: #001f54;
+  --accent: #10b981;
+  --live: #ef4444;
+  --border: rgba(148, 163, 184, 0.16);
+  --primary-strong: #10b981;
+  --primary-hover: #34d399;
+  --sg-btn-primary-text: #052e22;
+  --sg-chip-bg: rgba(148, 163, 184, 0.14);
+  --sg-chip-text: #e2e8f0;
+  --sg-nav-active: #34d399;
+  --sg-header-bg: #0b152b;
+  --sg-sports-row-bg: #060b19;
+  --sg-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --sg-live-score: #34d399;
+  --sg-score-1: #34d399;
+  --sg-score-2: #fbbf24;
+  --sg-badge-sport-bg: rgba(59, 130, 246, 0.12);
+  --sg-badge-sport-text: #60a5fa;
+  --sg-completed-bg: rgba(16, 185, 129, 0.13);
+  --sg-completed-text: #34d399;
+  --sg-completed-border: rgba(16, 185, 129, 0.35);
+  --sg-upcoming-bg: rgba(59, 130, 246, 0.13);
+  --sg-upcoming-text: #60a5fa;
+  --sg-upcoming-border: rgba(59, 130, 246, 0.35);
+  --sg-verified-chip-text: #60a5fa;
+  --sg-rating-pill-bg: rgba(2, 6, 23, 0.9);
+  --sg-rating-pill-text: #fbbf24;
+}
+
+/* Light theme tokens (set via <html data-theme="light">) — checklist palette */
+html[data-theme='light'] {
+  --sg-bg-main: #f3f6f4;
+  --sg-bg-secondary: #eaf2ed;
+  --sg-bg-card: #ffffff;
+  --sg-bg-elevated: #f7faf8;
+  --sg-border-subtle: #dce7e0;
+  --sg-border-strong: #bfd5c7;
+
+  --sg-primary: #047857;
+  --sg-accent: #047857;
+  --sg-highlight: #047857;
+  --sg-warning: #b45309;
+  --sg-error: #dc2626;
+  --sg-text-primary: #0b1f17;
+  --sg-text-secondary: #33463b;
+  --sg-text-muted: #5b6b62;
+
+  --bg: #f3f6f4;
+  --surface: #ffffff;
+  --ink: #0b1f17;
+  --muted: #5b6b62;
+  --primary: #047857;
+  --primary-dark: #064e3b;
+  --accent: #a3e635;
+  --live: #dc2626;
+  --border: #dce7e0;
+  --primary-strong: #047857;
+  --primary-hover: #065f46;
+  --sg-btn-primary-text: #ffffff;
+  --sg-chip-bg: #e8efea;
+  --sg-chip-text: #33463b;
+  --sg-nav-active: #047857;
+  --sg-header-bg: #ffffff;
+  --sg-sports-row-bg: rgba(0, 0, 0, 0);
+  --sg-card-shadow: 0 8px 24px rgba(6, 78, 59, 0.08);
+  --sg-live-score: #064e3b;
+  --sg-score-1: #ffffff;
+  --sg-score-2: #ffffff;
+  --sg-badge-sport-bg: #e8efea;
+  --sg-badge-sport-text: #33463b;
+  --sg-completed-bg: #e8efea;
+  --sg-completed-text: #33463b;
+  --sg-completed-border: #dce7e0;
+  --sg-upcoming-bg: rgba(245, 158, 11, 0.1);
+  --sg-upcoming-text: #b45309;
+  --sg-upcoming-border: rgba(245, 158, 11, 0.4);
+  --sg-verified-chip-text: #6ee7b7;
+  --sg-rating-pill-bg: rgba(255, 255, 255, 0.9);
+  --sg-rating-pill-text: #0f172a;
+}
+
+.sg-surface-card {
+  background-color: var(--sg-bg-card);
+  border: 1px solid var(--sg-border-subtle);
+}
+
+.sg-surface-elevated {
+  background-color: var(--sg-bg-elevated);
+  border: 1px solid var(--sg-border-strong);
+}
+
+.sg-hero-gradient {
+  background: linear-gradient(135deg, #0b152b 0%, #0f1f42 52%, #091e2c 100%);
+}
+
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.score-hero {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.safe-bottom-bar {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- Component classes (SG-UI-02/10/15/28 + UI Rescue v2) ---------- */
+.sg-page {
+  width: 100%;
+  max-width: 100%;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+@media (min-width: 640px) {
+  .sg-page {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+.sg-title-screen {
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+@media (min-width: 640px) {
+  .sg-title-screen {
+    font-size: 28px;
+  }
+}
+.sg-title-section {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--ink);
+}
+.sg-body {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.sg-helper {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sg-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: none;
+}
+html[data-theme='light'] .sg-card {
+  border-color: transparent;
+  box-shadow: 0 2px 12px rgba(6, 78, 59, 0.08);
+}
+.sg-card-live {
+  border-left: 3px solid var(--live);
+}
+.sg-chip-neutral {
+  background: var(--sg-chip-bg);
+  color: var(--sg-chip-text);
+  border: 1px solid var(--border);
+}
+.sg-chip-outline {
+  background: transparent;
+  color: var(--sg-text-secondary);
+  border: 1px solid var(--border);
+}
+.sg-badge-sport {
+  background: var(--sg-badge-sport-bg);
+  color: var(--sg-badge-sport-text);
+  border: 1px solid var(--border);
+}
+.sg-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--primary-strong);
+  color: var(--sg-btn-primary-text);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+.sg-btn-primary:hover {
+  background: var(--primary-hover);
+}
+.sg-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sg-btn-secondary:hover {
+  background: var(--sg-chip-bg);
+}
+.sg-input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--sg-border-strong);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+.sg-input::placeholder {
+  color: var(--muted);
+}
+.sg-hero-band {
+  background: linear-gradient(135deg, #064e3b 0%, #0b152b 100%);
+  color: #ffffff;
+  border-radius: 16px;
+  padding: 16px;
+}
+@media (min-width: 640px) {
+  .sg-hero-band {
+    padding: 24px;
+  }
+}
+.sg-text-ink {
+  color: var(--ink);
+}
+.sg-muted-text {
+  color: var(--muted);
+}
+.sg-primary-text {
+  color: var(--sg-nav-active);
+}
+.sg-nav-active {
+  color: var(--sg-nav-active) !important;
+  box-shadow: inset 0 -2px 0 0 var(--sg-nav-active);
+}
+.sg-app-header {
+  background: var(--sg-header-bg);
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+}
+.sg-scoreboard-band {
+  background: linear-gradient(180deg, #064e3b 0%, #053b2d 100%);
+  border: 1px solid #064e3b;
+  color: #ffffff;
+}
+html[data-theme='dark'] .sg-scoreboard-band {
+  /* Dark restored to the original slate broadcast gradient */
+  background: linear-gradient(135deg, #0f172a 0%, #172554 50%, #020617 100%);
+  border-color: rgba(148, 163, 184, 0.25);
+}
+.sg-hero-scrim {
+  background: linear-gradient(to top, rgba(6, 40, 28, 0.88) 0%, rgba(6, 40, 28, 0.35) 45%, transparent 100%);
+}
+.sg-footer-band {
+  background: #064e3b;
+  border-top: 1px solid #064e3b;
+  color: #d9ece2;
+}
+html[data-theme='dark'] .sg-footer-band {
+  /* Dark restored to the original midnight footer */
+  background: #060b19;
+  border-top-color: #1e293b;
+  color: #94a3b8;
+}
+.sg-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--live);
+  flex-shrink: 0;
+}
+.sg-lime-text {
+  color: #a3e635;
+}
+.sg-women-chip {
+  background: #fce7f3;
+  color: #9d174d;
+  border: 1px solid #fbcfe8;
+}
+html[data-theme='dark'] .sg-women-chip {
+  background: rgba(236, 72, 153, 0.15);
+  color: #f9a8d4;
+  border-color: rgba(236, 72, 153, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-marquee-slow,
+  .animate-confetti-drop,
+  .animate-shockwave-ring,
+  .animate-pulse-halo,
+  .animate-score-pop,
+  .animate-wicket-tilt,
+  .animate-shimmer-sweep,
+  .animate-ping,
+  .animate-bounce {
+    animation: none !important;
+    transition: none !important;
+  }
+}

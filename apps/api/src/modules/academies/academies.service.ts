@@ -1,5 +1,6 @@
 import { prisma } from '../../utils/prisma.js';
 import { AcademyCreateInput } from '@sports-ghuru/shared';
+import { academyTrustSummary } from '../../utils/trust.js';
 
 function slugify(name: string): string {
   return name
@@ -139,11 +140,14 @@ export class AcademiesService {
       throw error;
     }
 
+    const trustSummary = await academyTrustSummary(academy.id);
+
     return {
       ...academy,
       sports: JSON.parse(academy.sportsJson || '[]'),
       ageGroups: JSON.parse(academy.ageGroupsJson || '[]'),
       facilities: JSON.parse(academy.facilitiesJson || '[]'),
+      trustSummary,
     };
   }
 

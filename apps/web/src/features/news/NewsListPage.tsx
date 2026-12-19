@@ -166,7 +166,7 @@ export const NewsListPage: React.FC = () => {
               <button
                 key={c.id}
                 onClick={() => handleCategoryChange(c.id)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                   selectedCategory === c.id
                     ? 'bg-blue-600 text-white font-bold'
                     : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80'
@@ -215,64 +215,67 @@ export const NewsListPage: React.FC = () => {
               {featuredLead && (
                 <Link
                   to={`/news/${featuredLead.slug}`}
-                  className="group block relative overflow-hidden rounded-3xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-all shadow-xl hover:shadow-2xl hover:shadow-emerald-500/5"
+                  className="group block relative overflow-hidden sg-card hover:border-[var(--primary)] transition-all"
                 >
                   <div className="relative h-80 sm:h-96 w-full overflow-hidden">
                     <img
                       src={featuredLead.imageUrl}
                       alt={featuredLead.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent" />
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" />
+                    <div className="absolute inset-0 sg-hero-scrim" aria-hidden="true" />
 
                     {/* Badges on Top */}
                     <div className="absolute top-4 left-4 flex items-center gap-2">
-                      <span className="bg-emerald-500 text-slate-950 font-extrabold text-[11px] px-3 py-1 rounded-full uppercase tracking-wider">
+                      <span className="bg-emerald-500 text-slate-950 font-extrabold text-xs px-3 py-1 rounded-full uppercase tracking-wider">
                         {featuredLead.sport}
                       </span>
                       {featuredLead.isBreaking && (
-                        <span className="bg-red-600 text-white font-extrabold text-[11px] px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1 animate-pulse">
+                        <span className="bg-red-600 text-white font-extrabold text-xs px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1 animate-pulse">
                           <Flame className="w-3.5 h-3.5" /> BREAKING
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="p-6 sm:p-8 -mt-20 relative z-10">
-                    <div className="flex items-center gap-4 text-xs text-slate-400 mb-3">
+                  <div className="p-6 sm:p-8">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sg-muted-text mb-3">
                       <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5 text-blue-400" />
+                        <Calendar className="w-3.5 h-3.5" />
                         {new Date(featuredLead.publishedAt).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
                         })}
                       </span>
-                      <span>•</span>
+                      <span aria-hidden="true">•</span>
                       <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                        <Clock className="w-3.5 h-3.5" />
                         {featuredLead.readTimeMinutes} min read
                       </span>
-                      <span>•</span>
-                      <span className="flex items-center gap-1">
-                        <Eye className="w-3.5 h-3.5 text-slate-400" />
-                        {featuredLead.viewsCount} views
-                      </span>
+                      {Number(featuredLead.viewsCount || 0) > 0 && (
+                        <>
+                          <span aria-hidden="true">•</span>
+                          <span className="flex items-center gap-1">
+                            <Eye className="w-3.5 h-3.5" />
+                            {Number(featuredLead.viewsCount).toLocaleString('en-IN')} views
+                          </span>
+                        </>
+                      )}
                     </div>
 
-                    <h2 className="text-2xl sm:text-3xl font-black text-white group-hover:text-emerald-400 transition-colors leading-tight">
+                    <h2 className="text-[28px] sm:text-[32px] font-extrabold sg-text-ink leading-tight">
                       {featuredLead.title}
                     </h2>
 
-                    <p className="mt-3 text-slate-300 text-sm sm:text-base line-clamp-3 leading-relaxed">
+                    <p className="mt-3 sg-muted-text text-[15px] line-clamp-3 leading-relaxed">
                       {featuredLead.summary}
                     </p>
 
-                    <div className="mt-5 flex items-center justify-between pt-4 border-t border-slate-800">
-                      <span className="text-xs font-semibold text-slate-400">
-                        By <span className="text-white font-bold">{featuredLead.authorName}</span>
+                    <div className="mt-5 flex items-center justify-between pt-4" style={{ borderTop: '1px solid var(--border)' }}>
+                      <span className="text-xs sg-muted-text">
+                        By <span className="sg-text-ink font-bold">{featuredLead.authorName}</span>
                       </span>
-                      <span className="text-xs font-bold text-emerald-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                      <span className="text-xs font-bold sg-primary-text flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                         Read Full Story <ChevronRight className="w-4 h-4" />
                       </span>
                     </div>
@@ -286,22 +289,21 @@ export const NewsListPage: React.FC = () => {
                   <Link
                     key={article.id}
                     to={`/news/${article.slug}`}
-                    className="group bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl overflow-hidden flex flex-col justify-between transition-all hover:shadow-xl hover:shadow-blue-500/5"
+                    className="group sg-card hover:border-[var(--primary)] overflow-hidden flex flex-col justify-between transition-all"
                   >
                     <div>
                       <div className="relative h-48 w-full overflow-hidden">
                         <img
                           src={article.imageUrl}
                           alt={article.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <span className="absolute top-3 left-3 bg-slate-900/90 backdrop-blur-md text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-md uppercase">
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+                        <span className="absolute top-3 left-3 bg-black/60 backdrop-blur-md text-white font-bold text-xs px-2.5 py-1 rounded-md uppercase">
                           {article.sport}
                         </span>
                       </div>
 
                       <div className="p-5">
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400 mb-2">
+                        <div className="flex items-center gap-2 text-xs text-slate-400 mb-2">
                           <span>
                             {new Date(article.publishedAt).toLocaleDateString('en-IN', {
                               day: 'numeric',
@@ -323,7 +325,7 @@ export const NewsListPage: React.FC = () => {
                     </div>
 
                     <div className="px-5 pb-4 pt-2 flex items-center justify-between border-t border-slate-800/80 text-xs">
-                      <span className="text-slate-400 text-[11px]">{article.authorName}</span>
+                      <span className="text-slate-400 text-xs">{article.authorName}</span>
                       <span className="text-blue-400 font-semibold flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                         Read <ChevronRight className="w-3.5 h-3.5" />
                       </span>
@@ -336,14 +338,14 @@ export const NewsListPage: React.FC = () => {
             {/* Right 4 Cols: Trending Sidebar & Grassroots Highlight */}
             <div className="lg:col-span-4 space-y-6">
               {/* Trending Stories Box */}
-              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl">
+              <div className="sg-card p-6">
                 <div className="flex items-center gap-2 mb-6">
-                  <div className="p-2 bg-red-950/60 border border-red-800/50 rounded-lg text-red-400">
+                  <div className="p-2 sg-chip-neutral rounded-lg sg-primary-text">
                     <TrendingUp className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-black text-white text-base">Trending In Sports</h3>
-                    <p className="text-[11px] text-slate-400">Most discussed & read this week</p>
+                    <h3 className="font-bold text-[16px] sg-text-ink">Trending In Sports</h3>
+                    <p className="text-xs sg-muted-text">Most discussed & read this week</p>
                   </div>
                 </div>
 
@@ -354,19 +356,23 @@ export const NewsListPage: React.FC = () => {
                       to={`/news/${t.slug}`}
                       className="group py-4 first:pt-0 last:pb-0 flex items-start gap-4"
                     >
-                      <span className="text-2xl font-black text-slate-700 group-hover:text-emerald-400 transition-colors shrink-0 w-6">
-                        0{idx + 1}
+                      <span className="text-[20px] leading-none font-extrabold sg-primary-text shrink-0 w-7 tabular-nums">
+                        {idx + 1}
                       </span>
-                      <div>
-                        <span className="text-[10px] font-bold uppercase text-emerald-400 block mb-1">
+                      <div className="min-w-0">
+                        <span className="text-[11px] font-bold uppercase sg-primary-text block mb-1">
                           {t.sport}
                         </span>
-                        <h4 className="text-xs font-bold text-slate-200 group-hover:text-white transition-colors leading-snug line-clamp-2">
+                        <h4 className="text-sm font-semibold sg-text-ink transition-colors leading-snug line-clamp-2">
                           {t.title}
                         </h4>
-                        <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-400">
-                          <span>{t.viewsCount} reads</span>
-                          <span>•</span>
+                        <div className="flex items-center gap-3 mt-1.5 text-xs sg-muted-text">
+                          {Number(t.viewsCount || 0) > 0 && (
+                            <>
+                              <span className="tabular-nums">{Number(t.viewsCount).toLocaleString('en-IN')} reads</span>
+                              <span aria-hidden="true">•</span>
+                            </>
+                          )}
                           <span>{t.readTimeMinutes} min</span>
                         </div>
                       </div>
@@ -376,34 +382,34 @@ export const NewsListPage: React.FC = () => {
               </div>
 
               {/* Tamil Nadu Grassroots Spotlight Banner */}
-              <div className="bg-gradient-to-br from-blue-950 via-slate-900 to-emerald-950 border border-blue-900/50 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-                <div className="absolute -right-6 -bottom-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl" />
-                <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 bg-emerald-400/20 text-emerald-300 rounded-full inline-block mb-3">
+              <div className="sg-scoreboard-band sg-on-dark rounded-2xl p-6 relative overflow-hidden">
+                <div className="absolute -right-6 -bottom-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl" aria-hidden="true" />
+                <span className="text-xs font-extrabold uppercase px-2.5 py-1 bg-white/10 border border-white/20 text-white rounded-full inline-block mb-3">
                   Grassroots Focus
                 </span>
                 <h4 className="text-lg font-black text-white leading-tight mb-2">
                   Tamil Nadu State Youth & District Sports
                 </h4>
-                <p className="text-xs text-slate-300 leading-relaxed mb-4">
+                <p className="text-xs text-white/75 leading-relaxed mb-4">
                   Follow local district trials, TNCA leagues, and rural sports hero stories shaping the future of Indian athletics.
                 </p>
                 <Link
                   to="/news?category=GRASSROOTS"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 px-4 py-2.5 rounded-xl transition-all shadow-lg shadow-emerald-500/20"
+                  className="sg-btn-primary touch-target text-xs"
                 >
                   Explore TN Grassroots Stories <ChevronRight className="w-4 h-4" />
                 </Link>
               </div>
 
               {/* Academy Trial Callout */}
-              <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-                <h4 className="text-sm font-bold text-white mb-2">Are You an Aspiring Athlete?</h4>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
+              <div className="sg-card p-6">
+                <h4 className="text-sm font-bold sg-text-ink mb-2">Are You an Aspiring Athlete?</h4>
+                <p className="text-xs sg-muted-text leading-relaxed mb-4">
                   Find verified training academies in your city and book a 100% free trial session with certified coaches.
                 </p>
                 <Link
                   to="/academies"
-                  className="block text-center text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 py-2.5 rounded-xl transition-colors"
+                  className="sg-btn-primary touch-target block text-center text-xs w-full"
                 >
                   Find Academies & Book Free Trial
                 </Link>

@@ -1997,6 +1997,50 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
       ],
     },
     {
+      userId: null,
+      shareSlug: 'r-vignesh-cricket',
+      displayName: 'R. Vignesh',
+      ageCategory: 'Senior',
+      gender: 'Male',
+      city: 'Chennai',
+      locality: 'Mylapore',
+      bio: 'Aggressive left-hand opening batter for Anna Nagar Super Strikers & TNCA 1st Division.',
+      isMinor: false,
+      isPublic: true,
+      isVerified: true,
+      coachName: 'R. Ashwin Kumar',
+      photoUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=400&q=80',
+      sports: [
+        {
+          sport: 'Cricket',
+          playingRole: 'Opening Batter',
+          battingStyle: 'Left-Hand Bat',
+          bowlingStyle: 'Right-Arm Off Spin',
+          experienceYears: 6,
+          achievements: ['TNCA League Top Run Scorer 2025', '2x Century Maker'],
+          stats: {
+            matches: 38,
+            runs: 1410,
+            balls: 1012,
+            average: 39.16,
+            strikeRate: 139.3,
+            wickets: 8,
+            economy: 7.4,
+            highestScore: 114,
+            fifties: 9,
+            hundreds: 2,
+            monthlyTrend: [
+              { month: 'Jul', runs: 190 },
+              { month: 'Aug', runs: 245 },
+              { month: 'Sep', runs: 310 },
+              { month: 'Oct', runs: 280 },
+              { month: 'Nov', runs: 385 },
+            ],
+          },
+        },
+      ],
+    },
+    {
       userId: parent1.id,
       shareSlug: 'aarav-narayanan-u14',
       displayName: 'Aarav Narayanan',
@@ -2022,21 +2066,30 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
     },
   ];
 
+  let athCounter = 1001;
   for (const a of athletesSeed) {
+    const code = `SG-ATH-${athCounter++}`;
     const created = await prisma.athleteProfile.create({
       data: {
         userId: a.userId,
         shareSlug: a.shareSlug,
+        athleteCode: code,
         displayName: a.displayName,
         photoUrl: (a as any).photoUrl || null,
+        coverImageUrl: 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1400&q=80',
         ageCategory: a.ageCategory,
         gender: a.gender,
+        country: 'India',
         city: a.city,
         locality: a.locality,
         bio: a.bio,
+        careerStatus: 'ACTIVE',
         isMinor: a.isMinor,
         isPublic: a.isPublic,
         isVerified: a.isVerified,
+        identityVerified: a.isVerified,
+        statsVerified: a.isVerified,
+        claimStatus: a.userId ? 'CLAIMED' : 'UNCLAIMED',
         coachName: a.coachName,
       },
     });
@@ -2054,6 +2107,98 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
           achievementsJson: JSON.stringify(sp.achievements),
           statsJson: JSON.stringify(sp.stats),
           isVerified: a.isVerified,
+        },
+      });
+    }
+
+    if (!a.isMinor) {
+      const primarySport = a.sports[0]?.sport || 'Cricket';
+      await prisma.athleteCareerEntry.createMany({
+        data: [
+          {
+            athleteProfileId: created.id,
+            eventType: 'ACADEMY',
+            title: `Joined Elite Coaching Program`,
+            organization: a.coachName ? `Under ${a.coachName}` : 'Chennai Sports Academy',
+            sport: primarySport,
+            season: '2022–2026',
+            dateRange: '2022 – Present',
+            description: `Structured high-performance training and match simulation in ${a.locality || a.city}.`,
+            sourceLabel: a.isVerified ? 'VERIFIED' : 'SELF_REPORTED',
+            verificationStatus: a.isVerified ? 'VERIFIED' : 'PENDING_REVIEW',
+          },
+          {
+            athleteProfileId: created.id,
+            eventType: 'BREAKTHROUGH',
+            title: `State / Division Breakthrough Season`,
+            organization: 'Tamil Nadu State League',
+            sport: primarySport,
+            season: '2025–2026',
+            dateRange: '2025 – 2026',
+            description: `Consistent match-winning performances leading to verified Sports Ghuru ranking.`,
+            sourceLabel: a.isVerified ? 'VERIFIED' : 'SELF_REPORTED',
+            verificationStatus: a.isVerified ? 'VERIFIED' : 'PENDING_REVIEW',
+          },
+        ],
+      });
+
+      await prisma.athleteAchievement.createMany({
+        data: [
+          {
+            athleteProfileId: created.id,
+            title: a.sports[0]?.achievements?.[0] || 'Championship Winner',
+            event: 'Tamil Nadu State Championship 2025',
+            sport: primarySport,
+            date: '2025-11',
+            category: 'REGIONAL',
+            tier: 'GOLD',
+            description: 'Verified standout performance in official state/division competition.',
+            sourceLabel: a.isVerified ? 'VERIFIED' : 'SELF_REPORTED',
+            verificationStatus: a.isVerified ? 'VERIFIED' : 'PENDING_REVIEW',
+          },
+          {
+            athleteProfileId: created.id,
+            title: '30+ Verified Appearances Milestone',
+            event: 'Sports Ghuru Career Milestone',
+            sport: primarySport,
+            date: '2026-08',
+            category: 'PERSONAL',
+            tier: 'ELITE',
+            description: 'Sustained competitive appearances tracked on Sports Ghuru.',
+            sourceLabel: 'VERIFIED',
+            verificationStatus: 'VERIFIED',
+          },
+        ],
+      });
+
+      await prisma.athleteMedia.create({
+        data: {
+          athleteProfileId: created.id,
+          mediaType: 'PHOTO',
+          url: (a as any).photoUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=800&q=80',
+          title: `${a.displayName} — Matchday Action`,
+          momentType: 'BREAKTHROUGH',
+          sport: primarySport,
+          competitionTag: 'Tamil Nadu League 2026',
+          rightsConfirmed: true,
+          moderationStatus: 'APPROVED',
+        },
+      });
+    }
+
+    if (a.userId === athleteUser.id) {
+      await prisma.athleteGoal.create({
+        data: {
+          athleteProfileId: created.id,
+          title: 'Reach 1,500 Career Runs & 45 Wickets',
+          sport: 'Cricket',
+          targetValue: '1500 Runs / 45 Wkts',
+          currentValue: '1250 Runs / 38 Wkts',
+          targetDate: '2026-12-31',
+          status: 'ACTIVE',
+          reflectionNotes: 'Working on yorker execution at the death and rotating strike against spin.',
+          coachFeedback: 'Great seam position in last 3 games — keep hip alignment strong.',
+          isPrivate: true,
         },
       });
     }

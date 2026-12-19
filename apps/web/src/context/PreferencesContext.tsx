@@ -1,4 +1,7 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
+export type ResolvedTheme = 'light' | 'dark';
 
 export interface FollowedItem {
   id: string;
@@ -11,12 +14,30 @@ export interface UserPreferences {
   preferredSports: string[];
   language: 'en' | 'ta';
   followedItems: FollowedItem[];
+  /** 'system' (default) follows the OS colour scheme, incl. live changes. */
+  theme: ThemePreference;
 }
 
 interface PreferencesContextValue extends UserPreferences {
   updatePreferences: (patch: Partial<UserPreferences>) => void;
   toggleFollow: (item: FollowedItem) => void;
   isFollowed: (id: string) => boolean;
+  resolvedTheme: ResolvedTheme;
+  setTheme: (theme: ThemePreference) => void;
+}
+
+export const systemPrefersLight = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches;
+
+export function resolveTheme(pref: ThemePreference): ResolvedTheme {
+  if (pref === 'light' || pref === 'dark') return pref;
+  return systemPrefersLight() ? 'light' : 'dark';
+}
+
+export function applyResolvedTheme(resolved: ResolvedTheme) {
+  document.documentElement.dataset.theme = resolved;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = resolved === 'light' ? '#f3f6f4' : '#060b19';
 }
 
 const STORAGE_KEY = 'sports_ghuru_preferences_v1';
@@ -26,6 +47,7 @@ const DEFAULT_PREFS: UserPreferences = {
   preferredSports: ['Cricket', 'Badminton'],
   language: 'en',
   followedItems: [],
+  theme: 'system',
 };
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
@@ -61,8 +83,27 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const isFollowed = (id: string) => prefs.followedItems.some((f) => f.id === id);
 
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(prefs.theme));
+
+  // Apply immediately on preference change; when 'system', also follow live
+  // OS theme changes (e.g. sunset auto-dark-mode) without a reload.
+  useEffect(() => {
+    const apply = () => {
+      const next = resolveTheme(prefs.theme);
+      setResolvedTheme(next);
+      applyResolvedTheme(next);
+    };
+    apply();
+    if (prefs.theme !== 'system') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [prefs.theme]);
+
+  const setTheme = (theme: ThemePreference) => updatePreferences({ theme });
+
   return (
-    <PreferencesContext.Provider value={{ ...prefs, updatePreferences, toggleFollow, isFollowed }}>
+    <PreferencesContext.Provider value={{ ...prefs, updatePreferences, toggleFollow, isFollowed, resolvedTheme, setTheme }}>
       {children}
     </PreferencesContext.Provider>
   );

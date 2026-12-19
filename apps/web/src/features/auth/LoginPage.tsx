@@ -97,6 +97,7 @@ export const LoginPage: React.FC = () => {
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -115,7 +116,7 @@ export const LoginPage: React.FC = () => {
 
           {/* Quick Demo Accounts Helper */}
           <div className="mt-8 pt-6 border-t border-slate-800">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-3 text-center">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3 text-center">
               Quick 1-Click Demo Logins
             </span>
 
@@ -126,8 +127,8 @@ export const LoginPage: React.FC = () => {
                 className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
               >
                 <Building className="w-4 h-4 text-blue-400 mb-1" />
-                <span className="text-[11px] font-bold text-white block truncate">Academy Owner</span>
-                <span className="text-[9px] text-slate-400">Ashwin Kumar</span>
+                <span className="text-xs font-bold text-white block truncate">Academy Owner</span>
+                <span className="text-xs text-slate-400">Ashwin Kumar</span>
               </button>
 
               <button
@@ -136,8 +137,8 @@ export const LoginPage: React.FC = () => {
                 className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
               >
                 <Shield className="w-4 h-4 text-amber-400 mb-1" />
-                <span className="text-[11px] font-bold text-white block truncate">Super Admin</span>
-                <span className="text-[9px] text-slate-400">Master Panel</span>
+                <span className="text-xs font-bold text-white block truncate">Super Admin</span>
+                <span className="text-xs text-slate-400">Master Panel</span>
               </button>
 
               <button
@@ -146,8 +147,8 @@ export const LoginPage: React.FC = () => {
                 className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
               >
                 <User className="w-4 h-4 text-emerald-400 mb-1" />
-                <span className="text-[11px] font-bold text-white block truncate">Parent / Athlete</span>
-                <span className="text-[9px] text-slate-400">Priya N.</span>
+                <span className="text-xs font-bold text-white block truncate">Athlete / Player</span>
+                <span className="text-xs text-slate-400">Priya N.</span>
               </button>
             </div>
           </div>

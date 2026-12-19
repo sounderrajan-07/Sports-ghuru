@@ -1,4 +1,5 @@
 import { prisma } from '../../utils/prisma.js';
+import { createNotification } from '../../utils/audit.js';
 import { TrialRequestInput, TrialStatusUpdateInput, TrialEnrolmentInput } from '@sports-ghuru/shared';
 
 export class TrialsService {
@@ -6,7 +7,7 @@ export class TrialsService {
     // Validate academy is approved and has free trial
     const academy = await prisma.academy.findUnique({
       where: { id: input.academyId },
-      select: { id: true, name: true, verificationStatus: true, hasFreeTrial: true },
+      select: { id: true, ownerId: true, name: true, verificationStatus: true, hasFreeTrial: true },
     });
 
     if (!academy) {
@@ -63,6 +64,16 @@ export class TrialsService {
         notes: 'Initial trial request submitted by guardian',
       },
     });
+
+    if (academy.ownerId) {
+      await createNotification({
+        userId: academy.ownerId,
+        type: 'BOOKING',
+        title: `New Free Trial Request — ${trial.sport}`,
+        message: `${trial.participantName} requested a ${trial.sport} trial slot (${trial.preferredDate}).`,
+        linkUrl: '/academy-portal',
+      });
+    }
 
     return trial;
   }
@@ -152,6 +163,16 @@ export class TrialsService {
       },
     });
 
+    if (updated.userId) {
+      await createNotification({
+        userId: updated.userId,
+        type: 'BOOKING',
+        title: `Academy Trial ${input.status}`,
+        message: `Your ${updated.sport} trial for ${updated.participantName} is now ${input.status}.`,
+        linkUrl: '/academies',
+      });
+    }
+
     return updated;
   }
 
@@ -188,6 +209,19 @@ export class TrialsService {
         notes: `Recorded enrolment outcome: ${input.enrolmentOutcome}. Batch: ${input.enrolledBatch || 'General'}`,
       },
     });
+
+    if (updated.userId) {
+      await createNotification({
+        userId: updated.userId,
+        type: 'ADMISSION',
+        title: input.enrolmentOutcome === 'ENROLLED' ? 'Academy Admission Confirmed!' : 'Trial Outcome Recorded',
+        message:
+          input.enrolmentOutcome === 'ENROLLED'
+            ? `${updated.participantName} has been admitted to ${input.enrolledBatch || 'Main Batch'}.`
+            : `Academy recorded feedback for ${updated.participantName}'s trial session.`,
+        linkUrl: '/athletes/me',
+      });
+    }
 
     return updated;
   }

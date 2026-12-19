@@ -1,6 +1,19 @@
 import { Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
+import { USER_ROLES, adminTournamentModerationSchema } from '@sports-ghuru/shared';
 import { prisma } from '../../utils/prisma.js';
-import { AuthenticatedRequest } from '../../middleware/auth.js';
+import { AuthenticatedRequest, invalidateAuthCache } from '../../middleware/auth.js';
+import { recordAuditLog } from '../../utils/audit.js';
+
+const userStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION']),
+});
+
+const userRoleSchema = z.object({
+  role: z.enum(Object.values(USER_ROLES) as [string, ...string[]]),
+});
+
+const ADMIN_ONLY_ROLES = new Set(['SUPER_ADMIN', 'SPORTS_ADMIN']);
 
 export class AdminController {
   async getDashboardStats(req: Request, res: Response, next: NextFunction) {
@@ -186,6 +199,9 @@ export class AdminController {
           phone: true,
           role: true,
           status: true,
+          isOrganiserVerified: true,
+          isScorerVerified: true,
+          phoneVerifiedAt: true,
           createdAt: true,
         },
         orderBy: { createdAt: 'desc' },
@@ -200,16 +216,38 @@ export class AdminController {
     }
   }
 
-  async updateUserStatus(req: Request, res: Response, next: NextFunction) {
+  async updateUserStatus(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const { status } = req.body;
+      const { status } = userStatusSchema.parse(req.body);
+
+      // A SPORTS_ADMIN must not be able to suspend a SUPER_ADMIN account.
+      const target = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+      if (!target) {
+        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'User not found' } });
+      }
+      if (ADMIN_ONLY_ROLES.has(target.role) && req.user?.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'Only a super admin can change an administrator account.' },
+        });
+      }
+      if (id === req.user?.userId && status !== 'ACTIVE') {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_REQUEST', message: 'You cannot suspend your own account.' },
+        });
+      }
 
       const updated = await prisma.user.update({
         where: { id },
         data: { status },
         select: { id: true, fullName: true, status: true },
       });
+
+      // Apply the change to live sessions immediately instead of waiting for
+      // the account cache to expire.
+      invalidateAuthCache(id);
 
       res.json({
         success: true,
@@ -220,16 +258,34 @@ export class AdminController {
     }
   }
 
-  async updateUserRole(req: Request, res: Response, next: NextFunction) {
+  async updateUserRole(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const { role } = req.body;
+      const { role } = userRoleSchema.parse(req.body);
+
+      // Privilege escalation guard: only a SUPER_ADMIN may grant or revoke
+      // administrator roles. Previously a SPORTS_ADMIN could promote anyone
+      // (including themselves) to SUPER_ADMIN through this endpoint.
+      if (ADMIN_ONLY_ROLES.has(role) && req.user?.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'Only a super admin can assign administrator roles.' },
+        });
+      }
+      if (id === req.user?.userId && role !== req.user?.role) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_REQUEST', message: 'You cannot change your own role.' },
+        });
+      }
 
       const updated = await prisma.user.update({
         where: { id },
         data: { role },
         select: { id: true, fullName: true, role: true },
       });
+
+      invalidateAuthCache(id);
 
       res.json({
         success: true,
@@ -556,6 +612,325 @@ export class AdminController {
       res.json({
         success: true,
         message: 'Match removed successfully',
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // --- ATHLETES & VERIFICATION GOVERNANCE ---
+  async getAthletes(req: Request, res: Response, next: NextFunction) {
+    try {
+      const athletes = await prisma.athleteProfile.findMany({
+        include: {
+          sportProfiles: true,
+          claims: { orderBy: { createdAt: 'desc' } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      const formatted = athletes.map((a) => ({
+        ...a,
+        interestedSports: (() => {
+          try {
+            return JSON.parse(a.interestedSportsJson || '[]');
+          } catch {
+            return [];
+          }
+        })(),
+      }));
+
+      res.json({ success: true, data: formatted });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async verifyAthlete(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { identityVerified, statsVerified, isVerified } = req.body;
+
+      const data: any = {};
+      if (identityVerified !== undefined) data.identityVerified = Boolean(identityVerified);
+      if (statsVerified !== undefined) data.statsVerified = Boolean(statsVerified);
+      if (isVerified !== undefined) data.isVerified = Boolean(isVerified);
+      else if (identityVerified !== undefined || statsVerified !== undefined) {
+        data.isVerified = Boolean(identityVerified ?? true);
+      }
+
+      const updated = await prisma.athleteProfile.update({
+        where: { id },
+        data,
+      });
+
+      const authUser = (req as any).user;
+      if (authUser?.userId) {
+        await prisma.auditLog.create({
+          data: {
+            userId: authUser.userId,
+            action: 'ATHLETE_VERIFICATION_UPDATED',
+            resourceType: 'AthleteProfile',
+            resourceId: id,
+            detailsJson: JSON.stringify(data),
+          },
+        });
+      }
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async toggleAthleteVisibility(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { isPublic, careerStatus } = req.body;
+      const data: any = {};
+      if (isPublic !== undefined) data.isPublic = Boolean(isPublic);
+      if (careerStatus !== undefined) data.careerStatus = careerStatus;
+
+      const updated = await prisma.athleteProfile.update({
+        where: { id },
+        data,
+      });
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getAthleteClaims(req: Request, res: Response, next: NextFunction) {
+    try {
+      const claims = await prisma.athleteClaimOrReport.findMany({
+        include: {
+          athleteProfile: {
+            select: { id: true, displayName: true, athleteCode: true, shareSlug: true, city: true, playerRegion: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ success: true, data: claims });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async resolveAthleteClaim(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { status, adminNote } = req.body;
+
+      const claim = await prisma.athleteClaimOrReport.update({
+        where: { id },
+        data: {
+          status: status || 'RESOLVED',
+          reviewNotes: adminNote || null,
+        },
+      });
+
+      if (status === 'APPROVED' && claim.requestType === 'VERIFICATION_REQUEST') {
+        await prisma.athleteProfile.update({
+          where: { id: claim.athleteProfileId },
+          data: { identityVerified: true, isVerified: true, claimStatus: 'VERIFIED' },
+        });
+      }
+
+      res.json({ success: true, data: claim });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // --- COACHES MANAGEMENT ---
+  async getCoaches(req: Request, res: Response, next: NextFunction) {
+    try {
+      const coaches = await prisma.coachProfile.findMany({
+        include: { user: { select: { id: true, fullName: true, email: true, phone: true, status: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({
+        success: true,
+        data: coaches.map((c) => ({
+          ...c,
+          qualifications: (() => {
+            try {
+              return JSON.parse(c.qualificationsJson || '[]');
+            } catch {
+              return [];
+            }
+          })(),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async verifyCoach(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { isVerified } = req.body;
+      const updated = await prisma.coachProfile.update({
+        where: { id },
+        data: { isVerified: Boolean(isVerified) },
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // --- TOURNAMENTS & ORGANISERS MANAGEMENT ---
+  async getTournaments(req: Request, res: Response, next: NextFunction) {
+    try {
+      const tournaments = await prisma.tournament.findMany({
+        include: { _count: { select: { registrations: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({
+        success: true,
+        data: tournaments.map((t) => ({
+          ...t,
+          categories: (() => {
+            try {
+              return JSON.parse(t.categoriesJson || '[]');
+            } catch {
+              return [];
+            }
+          })(),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async updateTournamentStatus(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+      const updated = await prisma.tournament.update({
+        where: { id },
+        data: { status },
+      });
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_TOURNAMENT_STATUS_UPDATED',
+        resourceType: 'Tournament',
+        resourceId: id,
+        details: { status },
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async moderateTournament(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const parsed = adminTournamentModerationSchema.parse(req.body);
+      const updated = await prisma.tournament.update({
+        where: { id },
+        data: {
+          ...(parsed.status !== undefined ? { status: parsed.status } : {}),
+          ...(parsed.isFeatured !== undefined ? { isFeatured: parsed.isFeatured } : {}),
+          ...(parsed.featuredOrder !== undefined ? { featuredOrder: parsed.featuredOrder } : {}),
+          ...(parsed.isHidden !== undefined ? { isHidden: parsed.isHidden } : {}),
+          ...(parsed.suspendedReason !== undefined ? { suspendedReason: parsed.suspendedReason } : {}),
+        },
+      });
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_TOURNAMENT_MODERATED',
+        resourceType: 'Tournament',
+        resourceId: id,
+        details: parsed,
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async verifyUserRoles(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { isOrganiserVerified, isScorerVerified } = z
+        .object({
+          isOrganiserVerified: z.boolean().optional(),
+          isScorerVerified: z.boolean().optional(),
+        })
+        .parse(req.body);
+
+      const updated = await prisma.user.update({
+        where: { id },
+        data: {
+          ...(isOrganiserVerified !== undefined ? { isOrganiserVerified } : {}),
+          ...(isScorerVerified !== undefined ? { isScorerVerified } : {}),
+        },
+        select: {
+          id: true,
+          fullName: true,
+          role: true,
+          isOrganiserVerified: true,
+          isScorerVerified: true,
+          phoneVerifiedAt: true,
+        },
+      });
+
+      if (isOrganiserVerified !== undefined) {
+        await prisma.tournament.updateMany({
+          where: { organizerId: id },
+          data: { creatorVerifiedSnapshot: isOrganiserVerified },
+        });
+      }
+      if (isScorerVerified !== undefined) {
+        await prisma.tournamentScorer.updateMany({
+          where: { userId: id },
+          data: { isVerifiedScorer: isScorerVerified },
+        });
+      }
+
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_USER_VERIFICATION_UPDATED',
+        resourceType: 'User',
+        resourceId: id,
+        details: { isOrganiserVerified, isScorerVerified },
+      });
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getTournamentMedia(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const statusFilter = req.query.status ? String(req.query.status) : undefined;
+      const items = await prisma.tournamentMedia.findMany({
+        where: statusFilter ? { moderationStatus: statusFilter } : undefined,
+        orderBy: { createdAt: 'desc' },
+        take: 120,
+      });
+      const tourIds = Array.from(new Set(items.map((m) => m.tournamentId)));
+      const tournaments = tourIds.length
+        ? await prisma.tournament.findMany({
+            where: { id: { in: tourIds } },
+            select: { id: true, title: true, slug: true, sport: true },
+          })
+        : [];
+      const tMap = new Map(tournaments.map((t) => [t.id, t]));
+      res.json({
+        success: true,
+        data: items.map((m) => ({
+          ...m,
+          tournament: tMap.get(m.tournamentId) || null,
+        })),
       });
     } catch (err) {
       next(err);

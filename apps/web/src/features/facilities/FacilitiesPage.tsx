@@ -96,7 +96,7 @@ export const FacilitiesPage: React.FC = () => {
 
                 <div className="mt-6 pt-4 border-t border-slate-800 flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-slate-400 block uppercase">Rate From</span>
+                    <span className="text-xs text-slate-400 block uppercase">Rate From</span>
                     <span className="text-sm font-bold text-white">₹{fac.hourlyRateInr}/hr</span>
                   </div>
 

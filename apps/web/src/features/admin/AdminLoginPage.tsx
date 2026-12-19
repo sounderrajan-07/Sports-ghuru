@@ -37,8 +37,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onLoginSuccess }
     try {
       const res = await api.post('/auth/admin-login', { email, password });
       if (res.data.success) {
-        const { token: jwtToken } = res.data.data;
-        localStorage.setItem('sports_ghuru_token', jwtToken);
+        // httpOnly cookie is set by the API; nothing to store client-side.
         await refreshUser();
         if (onLoginSuccess) {
           onLoginSuccess();
@@ -76,7 +75,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onLoginSuccess }
             <Shield className="w-8 h-8" />
           </div>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-amber-500/40 text-[11px] font-black uppercase tracking-wider text-amber-400 mb-3">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-amber-500/40 text-xs font-black uppercase tracking-wider text-amber-400 mb-3">
             <Lock className="w-3 h-3 text-amber-400" />
             <span>High-Privacy Master Console</span>
           </div>
@@ -162,7 +161,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onLoginSuccess }
           </form>
 
           {/* Quick Demo Credentials Help */}
-          <div className="mt-6 pt-5 border-t border-slate-800/80 bg-slate-950/60 -mx-6 -mb-6 sm:-mx-8 sm:-mb-8 p-4 rounded-b-3xl text-[11px] text-slate-400">
+          <div className="mt-6 pt-5 border-t border-slate-800/80 bg-slate-950/60 -mx-6 -mb-6 sm:-mx-8 sm:-mb-8 p-4 rounded-b-3xl text-xs text-slate-400">
             <span className="font-bold text-slate-300 block mb-2">Verified Admin Accounts (Click to Fill):</span>
             <div className="space-y-1.5">
               <button
@@ -187,7 +186,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onLoginSuccess }
 
         {/* Security & Audit Notice */}
         <div className="mt-6 text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+          <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
             <Fingerprint className="w-3.5 h-3.5 text-slate-400" />
             <span>Encrypted Session • IP Address & Activity Logged</span>
           </div>

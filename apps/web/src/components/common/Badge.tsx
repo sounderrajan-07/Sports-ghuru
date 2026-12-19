@@ -8,13 +8,13 @@ interface BadgeProps {
 
 export const Badge: React.FC<BadgeProps> = ({ children, variant = 'neutral', className = '' }) => {
   const variantStyles = {
-    verified: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold',
-    sport: 'bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold',
-    success: 'bg-green-500/10 text-green-400 border border-green-500/20 font-semibold',
-    warning: 'bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold',
-    danger: 'bg-red-500/10 text-red-400 border border-red-500/20 font-semibold',
-    info: 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-semibold',
-    neutral: 'bg-slate-800 text-slate-300 border border-slate-700 font-medium',
+    verified: 'sg-chip-neutral font-bold sg-primary-text',
+    sport: 'sg-badge-sport font-semibold',
+    success: 'sg-chip-neutral font-semibold sg-primary-text',
+    warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-300 border border-amber-500/30 font-semibold',
+    danger: 'bg-red-500/10 text-red-500 border border-red-500/35 font-semibold',
+    info: 'sg-chip-outline font-semibold',
+    neutral: 'sg-chip-neutral font-medium',
   };
 
   return (

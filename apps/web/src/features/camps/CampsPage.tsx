@@ -61,19 +61,19 @@ export const CampsPage: React.FC = () => {
 
                   <div className="grid grid-cols-2 gap-3 p-3 bg-slate-800/60 rounded-xl text-xs text-slate-300 mb-6">
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Schedule</span>
+                      <span className="text-slate-400 block text-xs uppercase font-bold">Schedule</span>
                       <span>{camp.startDate} to {camp.endDate}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Eligibility</span>
+                      <span className="text-slate-400 block text-xs uppercase font-bold">Eligibility</span>
                       <span>{camp.ageGroup}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Venue</span>
+                      <span className="text-slate-400 block text-xs uppercase font-bold">Venue</span>
                       <span>{camp.location}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Slots</span>
+                      <span className="text-slate-400 block text-xs uppercase font-bold">Slots</span>
                       <span>{camp.registeredCount} / {camp.capacity} Booked</span>
                     </div>
                   </div>

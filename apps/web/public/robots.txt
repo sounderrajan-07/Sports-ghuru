@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+
+# Private / tooling areas — no indexing value
+Disallow: /admin
+Disallow: /academy-portal
+Disallow: /coach-portal
+Disallow: /organiser-portal
+Disallow: /athlete-portal
+Disallow: /matches/new

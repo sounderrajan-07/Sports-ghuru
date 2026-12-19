@@ -14,8 +14,11 @@ model User {
   fullName     String
   phone        String   @unique
   role         String   @default("PARENT") // SUPER_ADMIN, SPORTS_ADMIN, ACADEMY_OWNER, ACADEMY_STAFF, COACH, TOURNAMENT_ORGANISER, PARENT, ATHLETE
-  status       String   @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION
-  createdAt    DateTime @default(now())
+  status              String   @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION
+  isOrganiserVerified Boolean  @default(false)
+  isScorerVerified    Boolean  @default(false)
+  phoneVerifiedAt     DateTime?
+  createdAt           DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   academies       Academy[]
@@ -232,27 +235,70 @@ model Camp {
 }
 
 model Tournament {
-  id                   String   @id @default(uuid())
-  title                String
-  slug                 String   @unique
-  sport                String
-  organizerId          String?
-  organizerName        String
-  description          String?
-  venue                String
-  city                 String   @default("Chennai")
-  startDate            String
-  endDate              String
-  registrationDeadline String
-  entryFeeInr          Int      @default(0)
-  categoriesJson       String   // JSON stringified array (e.g. ["Under-14", "Under-16"])
-  maxParticipants      Int      @default(32)
-  registeredCount      Int      @default(0)
-  rules                String?
-  status               String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
-  createdAt            DateTime @default(now())
+  id                        String   @id @default(uuid())
+  title                     String
+  nameTa                    String?
+  slug                      String   @unique
+  sport                     String
+  organizerId               String?
+  organizerName             String
+  description               String?
+  descriptionTa             String?
+  category                  String?  @default("Open")
+  venue                     String
+  locality                  String?
+  city                      String   @default("Chennai")
+  mapUrl                    String?
+  logoUrl                   String?
+  logoConfigJson            String?
+  organiserContactName      String?
+  organiserPhone            String?
+  showContactToRegistered   Boolean  @default(false)
+  startDate                 String
+  endDate                   String
+  registrationDeadline      String
+  registrationMode          String   @default("OPEN_LIVE") // FIXED_TEAMS, OPEN_LIVE
+  entryFeeInr               Int      @default(0)
+  reEntryFeeInr             Int      @default(0)
+  feeIncludesJson           String   @default("[]")
+  paymentMethodNote         String?
+  prizesJson                String   @default("{}")
+  categoriesJson            String   // JSON stringified array (e.g. ["Under-14", "Under-16"])
+  maxParticipants           Int      @default(32)
+  registeredCount           Int      @default(0)
+  rules                     String?
+  status                    String   @default("UPCOMING") // DRAFT, PUBLISHED, UPCOMING, ONGOING, LIVE, COMPLETED, CANCELLED, SUSPENDED
+  competitionFormat         String   @default("KNOCKOUT") // KNOCKOUT, LEAGUE, GROUP_STAGE, GROUP_PLUS_KNOCKOUT, SUPER_LEAGUE, TWO_LEG_AGGREGATE, SINGLES_DRAW, DOUBLES_DRAW
+  matchFormat               String? // Per-match format label (e.g. T20, 40 Min, Best of 3)
+  prizePool                 String?
+  bannerColor               String? // Accent key for cards/detail hero (BLUE, EMERALD, AMBER, ROSE, PURPLE)
+  pointsForWin              Int      @default(3)
+  pointsForDraw             Int      @default(1)
+  pointsForLoss             Int      @default(0)
+  registrationOpen          Boolean  @default(true)
+  committeeDirectEntryStage String? // SEMI_FINAL, QUARTER_FINAL, or null
+  reEntryEnabled            Boolean  @default(false)
+  reEntryMaxPerTeam         Int      @default(1)
+  reEntryCutoffStage        String? // QUARTER_FINAL, SEMI_FINAL, etc.
+  isFeatured                Boolean  @default(false)
+  featuredOrder             Int      @default(0)
+  isHidden                  Boolean  @default(false)
+  suspendedReason           String?
+  creatorVerifiedSnapshot   Boolean  @default(false)
+  draftStep                 Int      @default(1)
+  draftJson                 String?
+  sponsorsJson              String   @default("[]") // Phase 3: [{name, tier, logoUrl, url}]
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @default(now()) @updatedAt
 
   registrations        TournamentRegistration[]
+  auctions             TournamentAuction[]
+  stages               TournamentStage[]
+  teams                TournamentTeam[]
+  rulesList            TournamentRule[]
+  scorers              TournamentScorer[]
+  media                TournamentMedia[]
+  playerStats          PlayerTournamentStat[]
 }
 
 model TournamentRegistration {
@@ -265,9 +311,22 @@ model TournamentRegistration {
   category             String
   contactPhone         String
   contactEmail         String
-  paymentStatus        String     @default("PAID")
-  status               String     @default("CONFIRMED")
+  paymentStatus        String     @default("PAID") // PAID, UNPAID, NOT_REQUIRED (entry fee)
+  status               String     @default("CONFIRMED") // PENDING, APPROVED, CONFIRMED, REJECTED, WITHDRAWN
+  teamId               String?
+  notes                String?
+  // Phase 2: QR check-in + eligibility + entry-fee payment
+  checkInToken         String?
+  checkedInAt          DateTime?
+  checkedInByUserId    String?
+  razorpayOrderId      String?
+  razorpayPaymentId    String?
+  eligibilityStatus    String     @default("UNKNOWN") // ELIGIBLE, FLAGGED, UNKNOWN
+  eligibilityNote      String?
   createdAt            DateTime   @default(now())
+
+  @@index([checkInToken])
+  @@index([razorpayOrderId])
 }
 
 model AuditLog {
@@ -347,26 +406,128 @@ model SportsEvent {
 }
 
 model AthleteProfile {
-  id           String   @id @default(uuid())
-  userId       String?
-  shareSlug    String   @unique
-  displayName  String
-  photoUrl     String?
-  ageCategory  String   @default("Open")
-  gender       String   @default("Male")
-  city         String   @default("Chennai")
-  locality     String?
-  bio          String?
-  isMinor      Boolean  @default(false)
-  isPublic     Boolean  @default(true)
-  isVerified   Boolean  @default(false)
-  academyId    String?
-  coachName    String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String   @id @default(uuid())
+  userId           String?
+  shareSlug        String   @unique
+  athleteCode      String?  @unique
+  displayName      String
+  photoUrl         String?
+  coverImageUrl    String?
+  ageCategory      String   @default("Open")
+  gender           String   @default("Male")
+  country          String   @default("India")
+  city             String   @default("Chennai")
+  locality         String?
+  playerRegion     String?
+  contactPhone     String?
+  contactEmail     String?
+  avatarPreset     String?
+  profileTheme     String   @default("EMERALD_STRIKER")
+  jerseyNumber     Int?
+  interestedSportsJson String @default("[]")
+  dominantSide     String?
+  fitnessLevel     String   @default("Club Level")
+  playingMotto     String?
+  bio              String?
+  careerStatus     String   @default("ACTIVE") // ACTIVE, DEVELOPING, INACTIVE, RETIRED
+  isMinor          Boolean  @default(false)
+  isPublic         Boolean  @default(true)
+  isVerified       Boolean  @default(false)
+  identityVerified Boolean  @default(false)
+  statsVerified    Boolean  @default(false)
+  claimStatus      String   @default("CLAIMED") // CLAIMED, UNCLAIMED, PENDING_CLAIM
+  academyId        String?
+  coachName        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   sportProfiles AthleteSportProfile[]
   teamMembers   TeamMember[]
+  careerEntries AthleteCareerEntry[]
+  achievements  AthleteAchievement[]
+  mediaMoments  AthleteMedia[]
+  goals         AthleteGoal[]
+  claims        AthleteClaimOrReport[]
+}
+
+model AthleteCareerEntry {
+  id                 String         @id @default(uuid())
+  athleteProfileId   String
+  athleteProfile     AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  eventType          String         // DEBUT, TEAM_JOIN, ACADEMY, COMPETITION, BREAKTHROUGH, AWARD, RECORD, SELECTION, PERSONAL_BEST
+  title              String
+  organization       String?
+  sport              String
+  season             String?
+  dateRange          String
+  description        String?
+  sourceLabel        String         @default("SELF_REPORTED") // VERIFIED, PROVIDER_IMPORTED, SELF_REPORTED
+  verificationStatus String         @default("VERIFIED")
+  createdAt          DateTime       @default(now())
+}
+
+model AthleteAchievement {
+  id                 String         @id @default(uuid())
+  athleteProfileId   String
+  athleteProfile     AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  title              String
+  event              String
+  sport              String
+  date               String
+  category           String         @default("COMPETITION") // PERSONAL, TEAM, COMPETITION, REGIONAL, NATIONAL, GLOBAL
+  tier               String         @default("GOLD") // BRONZE, SILVER, GOLD, ELITE, LEGENDARY
+  description        String?
+  sourceLabel        String         @default("SELF_REPORTED")
+  verificationStatus String         @default("VERIFIED")
+  createdAt          DateTime       @default(now())
+}
+
+model AthleteMedia {
+  id               String         @id @default(uuid())
+  athleteProfileId String
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  mediaType        String         @default("PHOTO") // PHOTO, VIDEO_LINK
+  url              String
+  title            String
+  momentType       String         @default("HIGHLIGHT") // BREAKTHROUGH, DECISIVE_PLAY, PERSONAL_BEST, AWARD, COMEBACK, HIGHLIGHT
+  sport            String
+  matchTag         String?
+  competitionTag   String?
+  rightsConfirmed  Boolean        @default(true)
+  moderationStatus String         @default("APPROVED") // APPROVED, PENDING, REMOVED
+  createdAt        DateTime       @default(now())
+}
+
+model AthleteGoal {
+  id               String         @id @default(uuid())
+  athleteProfileId String
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  title            String
+  sport            String
+  targetValue      String
+  currentValue     String         @default("In Progress")
+  targetDate       String?
+  status           String         @default("ACTIVE") // ACTIVE, ACHIEVED, PAUSED
+  reflectionNotes  String?
+  coachFeedback    String?
+  isPrivate        Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+}
+
+model AthleteClaimOrReport {
+  id               String         @id @default(uuid())
+  athleteProfileId String
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  submittedByUserId String?
+  requestType      String         // CLAIM, CORRECTION, REPORT
+  targetField      String?
+  details          String
+  evidenceUrl      String?
+  status           String         @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewNotes      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 }
 
 model AthleteSportProfile {
@@ -390,30 +551,45 @@ model AthleteSportProfile {
 }
 
 model Team {
-  id          String   @id @default(uuid())
-  name        String
-  shortCode   String
-  sport       String
-  city        String   @default("Chennai")
-  academyId   String?
-  ownerUserId String?
-  captainName String?
-  rosterJson  String   @default("[]")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id               String   @id @default(uuid())
+  name             String
+  nameTa           String?
+  shortCode        String
+  sport            String
+  city             String   @default("Chennai")
+  homeGround       String?
+  logoUrl          String?
+  motto            String?
+  description      String?
+  coachName        String?
+  viceCaptainName  String?
+  themeColor       String   @default("EMERALD_STRIKER")
+  sportDetailsJson String   @default("{}")
+  academyId        String?
+  ownerUserId      String?
+  captainName      String?
+  rosterJson       String   @default("[]")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  members     TeamMember[]
+  members          TeamMember[]
 }
 
 model TeamMember {
-  id               String          @id @default(uuid())
-  teamId           String
-  team             Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  athleteProfileId String?
-  athleteProfile   AthleteProfile? @relation(fields: [athleteProfileId], references: [id], onDelete: SetNull)
-  playerName       String
-  role             String          @default("Player")
-  jerseyNumber     Int?
+  id                String          @id @default(uuid())
+  teamId            String
+  team              Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  athleteProfileId  String?
+  athleteProfile    AthleteProfile? @relation(fields: [athleteProfileId], references: [id], onDelete: SetNull)
+  userId            String?
+  usernameOrPhone   String?
+  playerName        String
+  role              String          @default("Player")
+  jerseyNumber      Int?
+  isActive          Boolean         @default(true)
+  eligibilityStatus String          @default("ELIGIBLE") // ELIGIBLE, INJURED, SUSPENDED, INACTIVE
+  joinedAt          DateTime        @default(now())
+  leftAt            DateTime?
 }
 
 model ScoringMatch {
@@ -425,11 +601,18 @@ model ScoringMatch {
   venue               String
   city                String   @default("Chennai")
   scheduledAt         String
-  status              String   @default("SCHEDULED") // DRAFT, SCHEDULED, LIVE, PAUSED, COMPLETED, ABANDONED, CANCELLED
+  status              String   @default("SCHEDULED") // DRAFT, SETUP, LINEUP_CONFIRMED, READY, SCHEDULED, LIVE, PAUSED, COMPLETED, RESULT_PENDING_APPROVAL, VERIFIED, ABANDONED, CANCELLED
   tournamentId        String?
+  tournamentFixtureId String?
+  tournamentStageId   String?
+  isStageLocked       Boolean  @default(false)
   academyId           String?
   createdByUserId     String?
   scorerUserId        String?
+  refereeName         String?
+  umpire1Name         String?
+  umpire2Name         String?
+  scorerName          String?
   team1Id             String?
   team2Id             String?
   team1Name           String
@@ -439,12 +622,27 @@ model ScoringMatch {
   winnerName          String?
   resultSummary       String?
   rulesConfigJson     String   @default("{}")
+  ruleProfileType     String   @default("OFFICIAL") // OFFICIAL, COMPETITION, LOCAL, FRIENDLY
+  ruleSnapshotJson    String   @default("{}")
   stateJson           String   @default("{}")
+  stateVersion        Int      @default(1)
+  lineupConfirmed     Boolean  @default(false)
+  isLegacyIncomplete  Boolean  @default(false)
+  tossWinner          String?
+  tossDecision        String?
   isVerified          Boolean  @default(false)
+  submittedByUserId   String?
+  submittedAt         DateTime?
+  verifiedByUserId    String?
+  verifiedAt          DateTime?
+  verificationNotes   String?
+  highlightVideoUrl   String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
   events              MatchEvent[]
+  lineups             MatchLineupPlayer[]
+  corrections         MatchCorrection[]
 }
 
 model MatchEvent {
@@ -460,8 +658,757 @@ model MatchEvent {
   value              Int          @default(0)
   payloadJson        String       @default("{}")
   commentary         String
+  commentaryTa       String?
+  manualNote         String?
   isReverted         Boolean      @default(false)
+  stateVersionBefore Int?
+  stateVersionAfter  Int?
+  idempotencyKey     String?
+  reason             String?
   recordedByUserId   String?
   createdAt          DateTime     @default(now())
+
+  @@index([matchId, idempotencyKey])
 }
+
+model MatchLineupPlayer {
+  id               String       @id @default(uuid())
+  matchId          String
+  match            ScoringMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  teamSide         String       // TEAM1, TEAM2
+  teamName         String
+  playerName       String
+  athleteProfileId String?
+  userId           String?
+  usernameOrPhone  String?
+  jerseyNumber     Int?
+  role             String       @default("Player")
+  isCaptain        Boolean      @default(false)
+  isViceCaptain    Boolean      @default(false)
+  isWicketkeeper   Boolean      @default(false)
+  isLibero         Boolean      @default(false)
+  lineupStatus     String       @default("STARTING") // STARTING, SUBSTITUTE, ACTIVE, REPLACED, RETIRED_HURT, DISMISSED, SENT_OFF, DISQUALIFIED, OUT_ON_MAT, INELIGIBLE
+  positionOrder    Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([matchId, teamSide])
+}
+
+model MatchCorrection {
+  id                 String       @id @default(uuid())
+  matchId            String
+  match              ScoringMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  originalEventId    String
+  replacementEventId String?
+  actionType         String       // UNDO, EDIT
+  reason             String
+  correctedByUserId  String
+  previousStateJson  String       @default("{}")
+  newStateJson       String       @default("{}")
+  createdAt          DateTime     @default(now())
+
+  @@index([matchId])
+}
+
+model SportRuleProfile {
+  id          String   @id @default(uuid())
+  sport       String
+  profileName String
+  ruleType    String   @default("OFFICIAL") // OFFICIAL, COMPETITION, LOCAL, FRIENDLY
+  version     String   @default("1.0.0")
+  rulesJson   String   @default("{}")
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([sport, ruleType])
+}
+
+// ==========================================
+// PHASE 1: SHARED FOUNDATION (ORGS, NOTIFICATIONS, LINKING)
+// ==========================================
+
+model OrganisationMembership {
+  id               String   @id @default(uuid())
+  userId           String
+  organisationType String   // ACADEMY, TOURNAMENT_ORG, CLUB
+  organisationId   String
+  branchId         String?
+  role             String   // OWNER, BRANCH_MANAGER, STAFF, COACH, SCORER, OFFICIAL
+  permissionsJson  String   @default("[]")
+  status           String   @default("ACTIVE") // ACTIVE, INVITED, SUSPENDED
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([userId])
+  @@index([organisationId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String   // ADMISSION, BOOKING, TOURNAMENT, VERIFICATION, SYSTEM
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+// ==========================================
+// PHASE 2: ACADEMY OS (BRANCHES, BATCHES, STUDENTS, ATTENDANCE, INVOICES)
+// ==========================================
+
+model AcademyBranch {
+  id             String   @id @default(uuid())
+  academyId      String
+  name           String
+  locality       String
+  city           String   @default("Chennai")
+  address        String?
+  phone          String?
+  managerUserId  String?
+  operatingHours String   @default("6:00 AM - 9:00 PM")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([academyId])
+}
+
+model AcademyBatch {
+  id             String   @id @default(uuid())
+  academyId      String
+  branchId       String?
+  name           String
+  sport          String
+  ageGroup       String   @default("Open")
+  skillLevel     String   @default("All Levels")
+  coachName      String?
+  coachProfileId String?
+  scheduleText   String   @default("Mon, Wed, Fri • 4:30 PM - 6:00 PM")
+  maxCapacity    Int      @default(20)
+  monthlyFeeInr  Int      @default(2000)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([academyId])
+}
+
+model AcademyStudent {
+  id               String   @id @default(uuid())
+  academyId        String
+  branchId         String?
+  batchId          String?
+  athleteProfileId String?  // Links to central AthleteProfile
+  studentName      String
+  guardianName     String?
+  guardianPhone    String?
+  sport            String
+  ageCategory      String   @default("Open")
+  skillLevel       String   @default("Beginner")
+  status           String   @default("ACTIVE") // ACTIVE, PAUSED, ARCHIVED
+  admissionDate    String
+  trialRequestId   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([academyId])
+  @@index([athleteProfileId])
+}
+
+model AcademyAttendance {
+  id             String   @id @default(uuid())
+  academyId      String
+  batchId        String
+  studentId      String
+  sessionDate    String
+  status         String   @default("PRESENT") // PRESENT, ABSENT, LATE, EXCUSED
+  markedByUserId String
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([academyId, sessionDate])
+  @@index([batchId, sessionDate])
+}
+
+model AcademyInvoice {
+  id            String   @id @default(uuid())
+  academyId     String
+  studentId     String
+  title         String
+  amountInr     Int
+  paidAmountInr Int      @default(0)
+  dueDate       String
+  status        String   @default("ISSUED") // DRAFT, ISSUED, PARTIALLY_PAID, PAID, OVERDUE, CANCELLED, REFUNDED
+  paymentMethod String?
+  receiptNumber String?
+  paidAt        DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([academyId])
+  @@index([studentId])
+}
+
+// ==========================================
+// PHASE 3: COACH OS (ATHLETE LINKS, TRAINING PLANS, ASSESSMENTS, BOOKINGS)
+// ==========================================
+
+model CoachAthleteLink {
+  id               String    @id @default(uuid())
+  coachProfileId   String
+  athleteProfileId String
+  status           String    @default("PENDING") // PENDING, ACCEPTED, REJECTED, ENDED
+  goalsSummary     String?
+  privateNotes     String?
+  startedAt        DateTime  @default(now())
+  endedAt          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([coachProfileId])
+  @@index([athleteProfileId])
+}
+
+model TrainingPlan {
+  id             String   @id @default(uuid())
+  coachProfileId String
+  title          String
+  sport          String
+  objective      String
+  level          String   @default("Intermediate")
+  durationWeeks  Int      @default(4)
+  drillsJson     String   @default("[]")
+  isTemplate     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([coachProfileId])
+}
+
+model TrainingPlanAssignment {
+  id               String    @id @default(uuid())
+  trainingPlanId   String
+  athleteProfileId String
+  coachProfileId   String
+  status           String    @default("ASSIGNED") // ASSIGNED, IN_PROGRESS, COMPLETED, SKIPPED, REVIEWED
+  dueDate          String?
+  completionNotes  String?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([coachProfileId])
+  @@index([athleteProfileId])
+}
+
+model CoachAssessment {
+  id               String   @id @default(uuid())
+  coachProfileId   String
+  athleteProfileId String
+  sport            String
+  assessmentTitle  String
+  metricsJson      String   @default("[]")
+  observations     String?
+  assessedAt       String
+  createdAt        DateTime @default(now())
+
+  @@index([coachProfileId])
+  @@index([athleteProfileId])
+}
+
+model CoachBooking {
+  id               String   @id @default(uuid())
+  coachProfileId   String
+  athleteProfileId String?
+  clientName       String
+  clientPhone      String
+  sessionDate      String
+  sessionTime      String
+  mode             String   @default("1-on-1 Personal")
+  feeInr           Int      @default(500)
+  status           String   @default("REQUESTED") // REQUESTED, CONFIRMED, COMPLETED, CANCELLED
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([coachProfileId])
+}
+
+// ==========================================
+// PHASE 4: TOURNAMENT OS (VENUES, OFFICIALS, FIXTURES, STANDINGS)
+// ==========================================
+
+model TournamentVenue {
+  id            String   @id @default(uuid())
+  tournamentId  String
+  name          String
+  courtOrGround String   @default("Main Ground")
+  city          String   @default("Chennai")
+  capacity      Int      @default(200)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([tournamentId])
+}
+
+model TournamentOfficial {
+  id            String   @id @default(uuid())
+  tournamentId  String
+  userId        String?
+  fullName      String
+  role          String   @default("UMPIRE") // REFEREE, UMPIRE, SCORER, MATCH_OFFICIAL
+  contactPhone  String?
+  certification String?
+  createdAt     DateTime @default(now())
+
+  @@index([tournamentId])
+}
+
+model TournamentFixture {
+  id                    String   @id @default(uuid())
+  tournamentId          String
+  stageId               String?
+  roundName             String   @default("Round 1")
+  matchNumber           Int      @default(1)
+  team1TournamentTeamId String?
+  team2TournamentTeamId String?
+  team1Name             String
+  team2Name             String
+  venueId               String?
+  scheduledAt           String?
+  scheduledDate         String?
+  scheduledTime         String?
+  groundOrCourt         String?
+  officialId            String?
+  scorerUserId          String?
+  scoringMatchId        String?
+  winnerName            String?
+  team1Score            String?
+  team2Score            String?
+  status                String   @default("SCHEDULED") // SCHEDULED, LIVE, COMPLETED, POSTPONED, CANCELLED, WALKOVER, ABANDONED
+  isCommitteeSlot       Boolean  @default(false)
+  isReEntrySlot         Boolean  @default(false)
+  reEntryTeamName       String?
+  shortenedReason       String?
+  mvpAthleteProfileId   String?
+  mvpPlayerName         String?
+  mvpReason             String?
+  highlightsJson        String   @default("[]")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([tournamentId])
+  @@index([stageId])
+}
+
+model TournamentStanding {
+  id           String   @id @default(uuid())
+  tournamentId String
+  groupName    String   @default("Group A")
+  teamName     String
+  played       Int      @default(0)
+  won          Int      @default(0)
+  lost         Int      @default(0)
+  tied         Int      @default(0)
+  points       Int      @default(0)
+  nrrOrDiff    String   @default("0.00")
+  forValue     Float    @default(0)
+  againstValue Float    @default(0)
+  ratioOrNrr   Float    @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@index([tournamentId])
+}
+
+// ==========================================
+// TOURNAMENT OS ENGINE: STAGES, TEAMS, RULES, SCORERS, STATS, MEDIA
+// ==========================================
+
+model TournamentStage {
+  id                   String     @id @default(uuid())
+  tournamentId         String
+  tournament           Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  orderIndex           Int        @default(1)
+  stageKey             String     // LEAGUE, GROUP, ELIMINATOR, QUARTER_FINAL, SEMI_FINAL, FINAL
+  name                 String
+  nameTa               String?
+  matchLengthJson      String     @default("{}")
+  tieBreaker           String     @default("DEFAULT")
+  committeeDirectEntry Boolean    @default(false)
+  reEntryAllowed       Boolean    @default(false)
+  shortenedReason      String?
+  shortenedAt          DateTime?
+  shortenedByUserId    String?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  @@unique([tournamentId, stageKey])
+  @@index([tournamentId, orderIndex])
+}
+
+model TournamentTeam {
+  id                     String     @id @default(uuid())
+  tournamentId           String
+  tournament             Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamId                 String?
+  nameEn                 String
+  nameTa                 String?
+  logoUrl                String?
+  locality               String?
+  jerseyColor            String?
+  captainName            String?
+  captainPhone           String?    // PRIVATE: stripped from all public/logged-out API responses
+  seedNumber             Int?
+  groupName              String?
+  paymentStatus          String     @default("PENDING") // PENDING, PAID, PARTIAL, WAIVED
+  registrationStatus     String     @default("CONFIRMED") // CONFIRMED, WAITLIST, WITHDRAWN, DISQUALIFIED
+  isCommitteeTeam        Boolean    @default(false)
+  reEntryCount           Int        @default(0)
+  disqualificationPolicy String?    // RESULTS_STAND, RESULTS_VOID
+  squadSnapshotJson      String     @default("[]")
+  squadLockedAt          DateTime?
+  createdByUserId        String?
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  @@index([tournamentId, registrationStatus])
+  @@index([tournamentId, teamId])
+}
+
+model TournamentRule {
+  id                  String     @id @default(uuid())
+  tournamentId        String
+  tournament          Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  source              String     @default("CHECKLIST") // CHECKLIST, CUSTOM, NOTICE
+  ruleKey             String?
+  textEn              String
+  textTa              String?
+  version             Int        @default(1)
+  isApproved          Boolean    @default(true) // Extracted NOTICE drafts start false until creator approves
+  approvedAt          DateTime?
+  noticeAttachmentUrl String?
+  changeNote          String?
+  sortOrder           Int        @default(0)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  @@index([tournamentId, version, isApproved])
+}
+
+model TournamentRuleAck {
+  id             String   @id @default(uuid())
+  tournamentId   String
+  teamId         String?
+  userId         String
+  version        Int      @default(1)
+  acknowledgedAt DateTime @default(now())
+
+  @@unique([tournamentId, userId, version])
+  @@index([tournamentId])
+}
+
+model TournamentScorer {
+  id               String     @id @default(uuid())
+  tournamentId     String
+  tournament       Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId           String?
+  scorerName       String
+  invitedPhone     String?    // PRIVATE: stripped from public APIs
+  fixtureId        String?    // null => tournament-wide scorer; non-null => match-scoped scorer
+  assignedByUserId String
+  status           String     @default("ACTIVE") // ACTIVE, INVITED, REVOKED
+  isVerifiedScorer Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@index([tournamentId, status])
+  @@index([userId])
+  @@index([fixtureId])
+}
+
+model PlayerTournamentStat {
+  id               String     @id @default(uuid())
+  tournamentId     String
+  tournament       Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  sport            String
+  stageKey         String     @default("OVERALL") // OVERALL or stage key
+  teamId           String?
+  teamName         String
+  athleteProfileId String?
+  playerName       String
+  matchesPlayed    Int        @default(0)
+  statsJson        String     @default("{}")
+  mvpCount         Int        @default(0)
+  isQualified      Boolean    @default(true)
+  rebuiltAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@index([tournamentId, sport, stageKey])
+  @@index([athleteProfileId])
+}
+
+model TournamentMedia {
+  id               String     @id @default(uuid())
+  tournamentId     String
+  tournament       Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  fixtureId        String?
+  kind             String     @default("GALLERY") // GALLERY, POSTER, NOTICE
+  title            String?
+  url              String
+  uploadedByUserId String?
+  moderationStatus String     @default("APPROVED") // APPROVED, PENDING, HIDDEN
+  createdAt        DateTime   @default(now())
+
+  @@index([tournamentId, kind, moderationStatus])
+}
+
+// ==========================================
+// TRAINING COURSES & ATHLETE ENROLMENTS
+// ==========================================
+
+model TrainingCourse {
+  id              String            @id @default(uuid())
+  title           String
+  sport           String
+  academyId       String?
+  coachProfileId  String?
+  ownerUserId     String
+  level           String            @default("Beginner") // Beginner, Intermediate, Elite, High Performance
+  ageGroup        String            @default("Open")
+  durationWeeks   Int               @default(4)
+  sessionsCount   Int               @default(12)
+  scheduleSummary String            @default("Mon, Wed, Fri • 5:00 PM")
+  feeInr          Int               @default(2500)
+  maxSeats        Int               @default(20)
+  curriculumJson  String            @default("[]")
+  description     String?
+  status          String            @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  enrolments      CourseEnrolment[]
+
+  @@index([academyId])
+  @@index([coachProfileId])
+  @@index([sport])
+}
+
+model CourseEnrolment {
+  id               String         @id @default(uuid())
+  courseId         String
+  course           TrainingCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId           String
+  athleteProfileId String?
+  studentName      String
+  contactPhone     String?
+  progressPct      Int            @default(0)
+  attendanceCount  Int            @default(0)
+  paymentStatus    String         @default("PENDING") // PENDING, PAID, WAIVED
+  amountPaidInr    Int            @default(0)
+  invoiceId        String?
+  certificateCode  String?
+  completedAt      DateTime?
+  status           String         @default("ENROLLED") // ENROLLED, COMPLETED, WITHDRAWN
+  enrolledAt       DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([courseId, userId])
+  @@index([courseId])
+  @@index([userId])
+  @@index([certificateCode])
+}
+
+// ==========================================
+// IDEMPOTENT PER-MATCH ATHLETE STATS SNAPSHOT
+// ==========================================
+
+model PlayerMatchStat {
+  id               String   @id @default(uuid())
+  matchId          String
+  sport            String
+  athleteProfileId String
+  playerName       String
+  statsJson        String   @default("{}")
+  isVerified       Boolean  @default(false)
+  syncedAt         DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([matchId, athleteProfileId])
+  @@index([athleteProfileId, sport])
+  @@index([matchId])
+}
+
+// ==========================================
+// OFFICIAL MATCH REPORTS & DISPUTES
+// ==========================================
+
+model MatchReport {
+  id               String   @id @default(uuid())
+  matchId          String
+  reporterUserId   String
+  reporterName     String
+  reporterRole     String
+  reportType       String   @default("OFFICIAL_REPORT") // OFFICIAL_REPORT, DISPUTE, PROTEST
+  summary          String
+  status           String   @default("OPEN") // OPEN, UNDER_REVIEW, RESOLVED, DISMISSED
+  resolutionNotes  String?
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  createdAt        DateTime @default(now())
+
+  @@index([matchId])
+}
+
+// ==========================================
+// STANDALONE MATCH OFFICIALS REGISTRY
+// ==========================================
+
+model OfficialProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  fullName          String
+  primaryRole       String   @default("UMPIRE") // UMPIRE, REFEREE, MATCH_REFEREE, SCORER
+  sportsJson        String   @default("[]")
+  city              String   @default("Chennai")
+  certification     String?
+  experienceYears   Int      @default(1)
+  matchesOfficiated Int      @default(0)
+  contactPhone      String?
+  isVerified        Boolean  @default(false)
+  isAvailable       Boolean  @default(true)
+  bio               String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([city, primaryRole])
+  @@index([isVerified])
+}
+
+// ==========================================
+// PHASE 3: TOURNAMENT AUCTION
+// ==========================================
+
+model TournamentAuction {
+  id             String   @id @default(uuid())
+  tournamentId   String
+  tournament     Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  title          String   @default("Player Auction")
+  status         String   @default("OPEN") // OPEN, PAUSED, CLOSED
+  pursePerTeamInr Int     @default(1000000)
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  teams          AuctionTeam[]
+  players        AuctionPlayer[]
+
+  @@index([tournamentId])
+}
+
+model AuctionTeam {
+  id               String   @id @default(uuid())
+  auctionId        String
+  auction          TournamentAuction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  name             String
+  shortCode        String?
+  purseRemainingInr Int     @default(0)
+  createdAt        DateTime @default(now())
+
+  @@unique([auctionId, name])
+  @@index([auctionId])
+}
+
+model AuctionPlayer {
+  id             String   @id @default(uuid())
+  auctionId      String
+  auction        TournamentAuction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  name           String
+  category       String   @default("Open")
+  role           String   @default("All-Rounder")
+  basePriceInr   Int      @default(10000)
+  status         String   @default("AVAILABLE") // AVAILABLE, SOLD, PASSED, UNSOLD
+  soldPriceInr   Int?
+  soldToTeamId   String?
+  lotOrder       Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  bids           AuctionBid[]
+
+  @@index([auctionId, status])
+}
+
+model AuctionBid {
+  id          String        @id @default(uuid())
+  playerId    String
+  player      AuctionPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  teamId      String
+  amountInr   Int
+  createdAt   DateTime      @default(now())
+
+  @@index([playerId, createdAt])
+}
+
+// ==========================================
+// PHASE 3: SCORER MARKETPLACE
+// ==========================================
+
+model ScorerListing {
+  id              String   @id @default(uuid())
+  userId          String
+  scorerName      String
+  sport           String   @default("Cricket")
+  city            String   @default("Chennai")
+  rateInrPerMatch Int      @default(500)
+  experienceYears Int      @default(1)
+  bio             String?
+  isAvailable     Boolean  @default(true)
+  ratingAvg       Float    @default(0)
+  ratingCount     Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  bookings        ScorerBooking[]
+  ratings         ScorerRating[]
+
+  @@unique([userId, sport])
+  @@index([sport, city])
+}
+
+model ScorerBooking {
+  id            String        @id @default(uuid())
+  listingId     String
+  listing       ScorerListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requesterUserId String?
+  requesterName String
+  requesterPhone String?
+  eventDate     String
+  venue         String?
+  notes         String?
+  status        String        @default("REQUESTED") // REQUESTED, CONFIRMED, DECLINED, CANCELLED, COMPLETED
+  matchId       String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([listingId, status])
+}
+
+model ScorerRating {
+  id            String        @id @default(uuid())
+  listingId     String
+  listing       ScorerListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  ratedByUserId String?
+  raterName     String?
+  stars         Int
+  comment       String?
+  createdAt     DateTime      @default(now())
+
+  @@index([listingId])
+}
+
 

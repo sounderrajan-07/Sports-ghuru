@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
-import { Modal } from '../../components/common/Modal.js';
 import {
   Radio,
   Plus,
@@ -14,42 +13,46 @@ import {
   ShieldCheck,
   ChevronRight,
 } from 'lucide-react';
-import { SCORING_SPORTS, CRICKET_FORMATS } from '@sports-ghuru/shared';
+import { SCORING_SPORTS } from '@sports-ghuru/shared';
+import { CreateTeamStudioModal } from '../../components/matches/CreateTeamStudioModal.js';
+import { CreateMatchStudioModal } from '../../components/matches/CreateMatchStudioModal.js';
+import { getProfileTheme } from '../../components/athletes/AthleteTradingCard.js';
+import { canScoreMatch } from '../../lib/matchAccess.js';
 
 export const MatchesHubPage: React.FC = () => {
-  const { isAuthenticated } = useAuth();
-  const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [matches, setMatches] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSport, setSelectedSport] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
-  const [activeTab, setActiveTab] = useState<'matches' | 'teams'>('matches');
+  const [activeTab, setActiveTab] = useState<'matches' | 'teams'>(() =>
+    searchParams.get('tab') === 'teams' ? 'teams' : 'matches'
+  );
 
   const [showCreateMatch, setShowCreateMatch] = useState(false);
-  const [matchForm, setMatchForm] = useState({
-    title: '',
-    sport: 'Cricket',
-    format: 'T20',
-    competitionCategory: 'Senior Club',
-    venue: 'Chepauk MAC B-Ground',
-    city: 'Chennai',
-    scheduledAt: '2026-11-26T16:00',
-    team1Name: '',
-    team2Name: '',
-    overs: 20,
-  });
-
   const [showCreateTeam, setShowCreateTeam] = useState(false);
-  const [teamForm, setTeamForm] = useState({
-    name: '',
-    shortCode: '',
-    sport: 'Cricket',
-    city: 'Chennai',
-    captainName: '',
-    playersText: '',
-  });
+  const [createTeamSport, setCreateTeamSport] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    const create = searchParams.get('create');
+    if (tab === 'teams') setActiveTab('teams');
+    else if (tab === 'matches') setActiveTab('matches');
+    if (create === 'match' && isAuthenticated) {
+      setShowCreateMatch(true);
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    } else if (create === 'team' && isAuthenticated) {
+      setCreateTeamSport(searchParams.get('sport') || undefined);
+      setShowCreateTeam(true);
+      setActiveTab('teams');
+      searchParams.delete('create');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, isAuthenticated]);
 
   const loadData = async () => {
     setLoading(true);
@@ -74,48 +77,6 @@ export const MatchesHubPage: React.FC = () => {
     loadData();
   }, [selectedSport, selectedStatus]);
 
-  const handleCreateMatch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await api.post('/matches', {
-        ...matchForm,
-        rulesConfig: matchForm.sport === 'Cricket' ? { overs: Number(matchForm.overs) || 20 } : {},
-      });
-      if (res.data.success) {
-        setShowCreateMatch(false);
-        navigate(`/matches/${res.data.data.id}/score`);
-      }
-    } catch (err: any) {
-      alert(err.response?.data?.error?.message || 'Failed to create match');
-    }
-  };
-
-  const handleCreateTeam = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const roster = teamForm.playersText
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((playerName) => ({ playerName, role: 'Player' }));
-      const res = await api.post('/matches/teams', {
-        name: teamForm.name,
-        shortCode: teamForm.shortCode,
-        sport: teamForm.sport,
-        city: teamForm.city,
-        captainName: teamForm.captainName,
-        roster,
-      });
-      if (res.data.success) {
-        setShowCreateTeam(false);
-        setTeamForm({ name: '', shortCode: '', sport: 'Cricket', city: 'Chennai', captainName: '', playersText: '' });
-        await loadData();
-      }
-    } catch (err: any) {
-      alert(err.response?.data?.error?.message || 'Failed to create team');
-    }
-  };
-
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
       <section className="bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-800 py-10">
@@ -137,7 +98,7 @@ export const MatchesHubPage: React.FC = () => {
             {isAuthenticated ? (
               <>
                 <button
-                  onClick={() => setShowCreateTeam(true)}
+                  onClick={() => { setCreateTeamSport(selectedSport !== 'ALL' ? selectedSport : undefined); setShowCreateTeam(true); }}
                   className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl border border-slate-700 flex items-center gap-1.5"
                 >
                   <Users className="w-4 h-4 text-blue-400" /> Create Team
@@ -198,12 +159,12 @@ export const MatchesHubPage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
         {activeTab === 'matches' && (
           <>
-            <div className="flex items-center gap-2 mb-6 overflow-x-auto">
-              {['ALL', 'LIVE', 'SCHEDULED', 'PAUSED', 'COMPLETED'].map((st) => (
+            <div className="flex items-center gap-2 mb-6 overflow-x-auto no-scrollbar">
+              {['ALL', 'LIVE', 'SCHEDULED', 'DRAFT', 'PAUSED', 'COMPLETED'].map((st) => (
                 <button
                   key={st}
                   onClick={() => setSelectedStatus(st)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                  className={`px-3 py-1 rounded-full text-xs font-bold ${
                     selectedStatus === st
                       ? 'bg-slate-100 text-slate-950'
                       : 'bg-slate-900 text-slate-400 border border-slate-800'
@@ -236,17 +197,17 @@ export const MatchesHubPage: React.FC = () => {
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 text-[10px] font-black uppercase">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 text-xs font-black uppercase">
                             {m.sport} • {m.format}
                           </span>
                           {m.isVerified && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-400">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-400">
                               <ShieldCheck className="w-3.5 h-3.5" /> Verified
                             </span>
                           )}
                         </div>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-black uppercase ${
                             m.status === 'LIVE'
                               ? 'bg-red-600 text-white animate-pulse'
                               : m.status === 'COMPLETED'
@@ -287,12 +248,21 @@ export const MatchesHubPage: React.FC = () => {
                       >
                         Full Scorecard <ChevronRight className="w-3.5 h-3.5" />
                       </Link>
-                      <Link
-                        to={`/matches/${m.id}/score`}
-                        className="py-2.5 text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1"
-                      >
-                        <Play className="w-3.5 h-3.5" /> Live Scorer
-                      </Link>
+                      {canScoreMatch(m, user) ? (
+                        <Link
+                          to={`/matches/${m.id}/score`}
+                          className="py-2.5 text-center bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl flex items-center justify-center gap-1"
+                        >
+                          <Play className="w-3.5 h-3.5" /> Live Scorer
+                        </Link>
+                      ) : (
+                        <span
+                          className="py-2.5 text-center bg-slate-900 border border-slate-800 text-slate-400 font-bold text-xs rounded-xl flex items-center justify-center gap-1"
+                          title="Only the match creator or an assigned scorer can score this match"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" /> Spectator
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -302,197 +272,109 @@ export const MatchesHubPage: React.FC = () => {
         )}
 
         {activeTab === 'teams' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {teams.map((t) => (
-              <div key={t.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-black">{t.sport}</span>
-                  <span className="text-xs font-black text-slate-400">{t.shortCode}</span>
-                </div>
-                <h3 className="font-black text-lg text-white">{t.name}</h3>
-                {t.captainName && <p className="text-xs text-blue-400 mt-1">Captain: {t.captainName}</p>}
-                <p className="text-xs text-slate-400 mt-1">{t.city} • {t.roster?.length || 0} Players</p>
-                {t.roster?.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-slate-800 flex flex-wrap gap-1.5">
-                    {t.roster.slice(0, 6).map((r: any, idx: number) => (
-                      <span key={idx} className="text-[10px] px-2 py-0.5 rounded bg-slate-950 text-slate-300 border border-slate-800">
-                        {r.playerName}
-                      </span>
-                    ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {teams.map((t) => {
+              const theme = getProfileTheme(t.themeColor);
+              const detailsObj = t.sportDetails && typeof t.sportDetails === 'object' ? (t.sportDetails as Record<string, any>) : {};
+              const tacticalBadges: string[] = Array.isArray(detailsObj.summaryChips)
+                ? detailsObj.summaryChips.filter(Boolean).slice(0, 4)
+                : Object.entries(detailsObj)
+                    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
+                    .map(([, v]) => String(v))
+                    .slice(0, 3);
+                  return (
+                <Link
+                  key={t.id}
+                  to={`/teams/${t.id}`}
+                  style={{
+                    background: theme.cardCss,
+                    borderColor: `${theme.borderHex}80`,
+                  }}
+                  className="block relative overflow-hidden rounded-2xl border p-5 transition-all hover:scale-[1.01] hover:border-blue-400"
+                >
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded-xl bg-slate-950/70 border border-white/10 overflow-hidden flex items-center justify-center shrink-0">
+                        {t.logoUrl ? (
+                          <img src={t.logoUrl} alt={t.name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
+                        ) : (
+                          <span className="text-sm font-black text-white">{t.shortCode || t.name?.slice(0, 3).toUpperCase()}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded text-xs font-black uppercase ${theme.pill}`}>{t.sport}</span>
+                          <span className="text-xs font-black text-slate-300 tracking-wider">{t.shortCode}</span>
+                        </div>
+                        <h3 className="font-black text-lg text-white truncate mt-0.5">{t.name}</h3>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {t.motto && (
+                    <p className="text-xs italic text-slate-300/90 mb-2 line-clamp-1">&ldquo;{t.motto}&rdquo;</p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+                    {t.captainName && <span className="text-blue-300 font-bold">C: {t.captainName}</span>}
+                    <span>{t.homeGround ? `${t.homeGround}, ` : ''}{t.city}</span>
+                    <span>• {t.roster?.length || 0} Players</span>
+                  </div>
+
+                  {tacticalBadges.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {tacticalBadges.map((badgeText, bIdx) => (
+                        <span
+                          key={bIdx}
+                          className="text-xs px-2 py-0.5 rounded-md bg-slate-950/70 text-slate-200 border border-white/10"
+                        >
+                          {badgeText}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {t.roster?.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap gap-1.5">
+                      {t.roster.slice(0, 6).map((r: any, idx: number) => (
+                        <span key={idx} className="text-xs px-2 py-0.5 rounded bg-slate-950/80 text-slate-300 border border-slate-800">
+                          {r.jerseyNumber ? `#${r.jerseyNumber} ` : ''}{r.playerName}
+                        </span>
+                      ))}
+                      {t.roster.length > 6 && (
+                        <span className="text-xs px-2 py-0.5 rounded bg-slate-950/80 text-slate-400 border border-slate-800">
+                          +{t.roster.length - 6} more
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <div className="mt-3 pt-2.5 border-t border-white/10 text-xs font-black text-cyan-300 flex items-center justify-between">
+                    <span>Open Team Clubhouse &amp; Roster</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Create Match Modal */}
-      <Modal isOpen={showCreateMatch} onClose={() => setShowCreateMatch(false)} title="Create & Schedule Match">
-        <form onSubmit={handleCreateMatch} className="space-y-3 text-xs">
-          <div>
-            <label className="block font-bold text-slate-300 mb-1">Match Title *</label>
-            <input
-              type="text"
-              required
-              value={matchForm.title}
-              onChange={(e) => setMatchForm({ ...matchForm, title: e.target.value })}
-              placeholder="e.g. Chennai Club T20 Quarterfinal"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Sport *</label>
-              <select
-                value={matchForm.sport}
-                onChange={(e) => setMatchForm({ ...matchForm, sport: e.target.value, format: e.target.value === 'Cricket' ? 'T20' : 'Standard' })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              >
-                {SCORING_SPORTS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Format</label>
-              {matchForm.sport === 'Cricket' ? (
-                <select
-                  value={matchForm.format}
-                  onChange={(e) => {
-                    const fmt = e.target.value as keyof typeof CRICKET_FORMATS;
-                    setMatchForm({ ...matchForm, format: fmt, overs: CRICKET_FORMATS[fmt]?.overs || 20 });
-                  }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                >
-                  {Object.entries(CRICKET_FORMATS).map(([k, v]) => (
-                    <option key={k} value={k}>{v.label}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={matchForm.format}
-                  onChange={(e) => setMatchForm({ ...matchForm, format: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-                />
-              )}
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Team 1 / Player 1 *</label>
-              <input
-                type="text"
-                required
-                value={matchForm.team1Name}
-                onChange={(e) => setMatchForm({ ...matchForm, team1Name: e.target.value })}
-                placeholder="Anna Nagar Strikers"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Team 2 / Player 2 *</label>
-              <input
-                type="text"
-                required
-                value={matchForm.team2Name}
-                onChange={(e) => setMatchForm({ ...matchForm, team2Name: e.target.value })}
-                placeholder="Velachery Kings"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Venue *</label>
-              <input
-                type="text"
-                required
-                value={matchForm.venue}
-                onChange={(e) => setMatchForm({ ...matchForm, venue: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Scheduled Date/Time *</label>
-              <input
-                type="datetime-local"
-                required
-                value={matchForm.scheduledAt}
-                onChange={(e) => setMatchForm({ ...matchForm, scheduledAt: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl"
-          >
-            Create Match & Open Scorer
-          </button>
-        </form>
-      </Modal>
+      {/* Host & Schedule Match Studio Modal */}
+      <CreateMatchStudioModal
+        isOpen={showCreateMatch}
+        onClose={() => setShowCreateMatch(false)}
+        onCreated={loadData}
+        onOpenCreateTeam={(sport) => { setCreateTeamSport(sport); setShowCreateTeam(true); }}
+        teams={teams}
+      />
 
-      {/* Create Team Modal */}
-      <Modal isOpen={showCreateTeam} onClose={() => setShowCreateTeam(false)} title="Create Sports Team">
-        <form onSubmit={handleCreateTeam} className="space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <label className="block font-bold text-slate-300 mb-1">Team Name *</label>
-              <input
-                type="text"
-                required
-                value={teamForm.name}
-                onChange={(e) => setTeamForm({ ...teamForm, name: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Short Code *</label>
-              <input
-                type="text"
-                required
-                maxLength={6}
-                value={teamForm.shortCode}
-                onChange={(e) => setTeamForm({ ...teamForm, shortCode: e.target.value })}
-                placeholder="ANSS"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white uppercase"
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-slate-300 mb-1">Sport *</label>
-              <select
-                value={teamForm.sport}
-                onChange={(e) => setTeamForm({ ...teamForm, sport: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              >
-                {SCORING_SPORTS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div className="col-span-2">
-              <label className="block font-bold text-slate-300 mb-1">Captain Name</label>
-              <input
-                type="text"
-                value={teamForm.captainName}
-                onChange={(e) => setTeamForm({ ...teamForm, captainName: e.target.value })}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block font-bold text-slate-300 mb-1">Players (one name per line)</label>
-              <textarea
-                rows={4}
-                value={teamForm.playersText}
-                onChange={(e) => setTeamForm({ ...teamForm, playersText: e.target.value })}
-                placeholder="S. Kavin Kumar&#10;R. Vignesh&#10;M. Karthik"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
-              />
-            </div>
-          </div>
-          <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl">
-            Save Team
-          </button>
-        </form>
-      </Modal>
+      {/* Create Team Franchise Studio Modal */}
+      <CreateTeamStudioModal
+        isOpen={showCreateTeam}
+        initialSport={createTeamSport}
+        onClose={() => setShowCreateTeam(false)}
+        onCreated={loadData}
+      />
     </div>
   );
 };

@@ -151,7 +151,7 @@ export const SportsEventsPage: React.FC = () => {
 
           {/* Sport Selector Pills */}
           <div className="mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider shrink-0">
               Sport:
             </span>
             {SPORT_OPTIONS.map((sport) => (
@@ -209,23 +209,22 @@ export const SportsEventsPage: React.FC = () => {
                     <img
                       src={event.bannerUrl}
                       alt={event.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+                    <div className="absolute inset-0 sg-hero-scrim" aria-hidden="true" />
 
                     {/* Floating Badges */}
                     <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <span className="bg-slate-900/90 backdrop-blur-md text-emerald-400 font-bold text-[10px] px-2.5 py-1 rounded-md uppercase tracking-wider">
+                      <span className="bg-slate-900/90 backdrop-blur-md text-emerald-400 font-bold text-xs px-2.5 py-1 rounded-md uppercase tracking-wider">
                         {event.sport}
                       </span>
-                      <span className="bg-blue-600/90 backdrop-blur-md text-white font-bold text-[10px] px-2.5 py-1 rounded-md uppercase tracking-wider">
+                      <span className="bg-blue-600/90 backdrop-blur-md text-white font-bold text-xs px-2.5 py-1 rounded-md uppercase tracking-wider">
                         {event.eventType?.replace('_', ' ')}
                       </span>
                       {(event.title?.toLowerCase().includes('girl') ||
                         event.eligibility?.toLowerCase().includes('girl') ||
                         event.title?.toLowerCase().includes('women') ||
                         event.eligibility?.toLowerCase().includes('women')) && (
-                        <span className="bg-pink-600/95 backdrop-blur-md text-white font-black text-[10px] px-2.5 py-1 rounded-md uppercase tracking-wider">
+                        <span className="bg-pink-600/95 backdrop-blur-md text-white font-black text-xs px-2.5 py-1 rounded-md uppercase tracking-wider">
                           👧 Girls & Women
                         </span>
                       )}
@@ -283,7 +282,7 @@ export const SportsEventsPage: React.FC = () => {
                 <div className="p-6 pt-0">
                   <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-[10px] text-slate-500 block uppercase">Registration</span>
+                      <span className="text-xs text-slate-500 block uppercase">Registration</span>
                       <span className="text-xs font-bold text-white">
                         {event.entryFee ? `₹${event.entryFee}` : 'Free Entry'}
                       </span>

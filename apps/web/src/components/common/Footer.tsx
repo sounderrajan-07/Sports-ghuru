@@ -4,19 +4,19 @@ import { Trophy, Mail, Phone, MapPin, ShieldCheck, Heart } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-slate-950 text-slate-400 border-t border-slate-800 pt-16 pb-24 md:pb-12">
+    <footer className="sg-footer-band sg-on-dark pt-16 pb-24 lg:pb-12 safe-bottom-bar">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 mb-12">
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
             <Link to="/" className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-emerald-400 p-0.5 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl sg-logo-grad p-0.5 flex items-center justify-center">
                 <div className="w-full h-full bg-slate-900 rounded-[10px] flex items-center justify-center">
                   <Trophy className="w-5 h-5 text-emerald-400" />
                 </div>
               </div>
               <span className="text-2xl font-black text-white">
-                SPORTS<span className="text-emerald-400">GHURU</span>
+                SPORTS<span style={{ color: '#34d399' }}>GHURU</span>
               </span>
             </Link>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
@@ -74,7 +74,7 @@ export const Footer: React.FC = () => {
             <div className="mt-5">
               <Link
                 to="/list-your-academy"
-                className="inline-block text-xs font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 px-3.5 py-2 rounded-lg transition-colors border border-slate-700"
+                className="sg-footer-btn inline-block text-xs font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 px-3.5 py-2 rounded-lg transition-colors border border-slate-700"
               >
                 Join as Academy Partner
               </Link>

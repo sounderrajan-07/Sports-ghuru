@@ -4,40 +4,43 @@ import { api } from '../../lib/api.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
 import { ShareBar } from '../../components/common/ShareBar.js';
 import { VerificationPassModal } from '../../components/common/VerificationPassModal.js';
+import { QrPassportScannerModal } from '../../components/athletes/QrPassportScannerModal.js';
+import { Modal } from '../../components/common/Modal.js';
 import {
   UserCheck,
-  Trophy,
   Search,
   MapPin,
   ShieldCheck,
-  Award,
-  Share2,
   ChevronLeft,
-  Activity,
   Lock,
-  CheckCircle2,
-  Calendar,
   QrCode,
   Bell,
   BellRing,
+  GitCompare,
+  Bookmark,
+  Flag,
+  Flame,
 } from 'lucide-react';
+import { getProfileTheme, getLegendAvatar } from '../../components/athletes/AthleteTradingCard.js';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
+  ATHLETE_UNIVERSE_SECTIONS,
+  AthleteSectionId,
+  AthleteUniverseSectionView,
+  StatsProvenanceBadge,
+} from '../../components/athletes/AthleteUniverseSections.js';
 import { SCORING_SPORTS } from '@sports-ghuru/shared';
+import { TrustBadge } from '../../components/common/TrustBadge.js';
 
 export const AthletesPage: React.FC = () => {
+  const { isFollowed, toggleFollow } = usePreferences();
   const [athletes, setAthletes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [sport, setSport] = useState('ALL');
   const [gender, setGender] = useState('ALL');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [shortlistedOnly, setShortlistedOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const [showQrScanner, setShowQrScanner] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -46,6 +49,7 @@ export const AthletesPage: React.FC = () => {
         const params = new URLSearchParams();
         if (sport !== 'ALL') params.set('sport', sport);
         if (gender !== 'ALL') params.set('gender', gender);
+        if (verifiedOnly) params.set('verifiedOnly', 'true');
         if (search.trim()) params.set('search', search.trim());
         const res = await api.get(`/athletes?${params.toString()}`);
         if (res.data.success) setAthletes(res.data.data || []);
@@ -56,34 +60,53 @@ export const AthletesPage: React.FC = () => {
       }
     };
     load();
-  }, [sport, gender, search]);
+  }, [sport, gender, verifiedOnly, search]);
+
+  const displayedAthletes = shortlistedOnly
+    ? athletes.filter((a) => isFollowed(a.id))
+    : athletes;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
       <section className="bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-800 py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div className="inline-flex items-center gap-2 text-emerald-400 text-xs font-black uppercase tracking-widest mb-2">
               <UserCheck className="w-4 h-4" />
-              <span>SPORTS GHURU ATHLETE PROFILES</span>
+              <span>SPORTS GHURU • ATHLETE UNIVERSE</span>
             </div>
             <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
-              Verified Athletes & Performance Records
+              Verified Athletes & Performance Intelligence
             </h1>
             <p className="mt-2 text-slate-400 text-sm sm:text-base max-w-2xl">
-              Explore multi-sport athlete portfolios, verified match statistics, personal bests, and tournament histories.
+              Explore multi-sport athlete identities, Player DNA analytics, career timelines, and verified match records.
             </p>
           </div>
-          <Link
-            to="/athlete-portal"
-            className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/20 whitespace-nowrap self-start md:self-auto"
-          >
-            My Athlete Dashboard →
-          </Link>
+          <div className="flex flex-wrap gap-2.5 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => setShowQrScanner(true)}
+              className="px-4 py-3 bg-slate-900 border border-emerald-500/40 hover:border-emerald-400 text-emerald-300 font-black text-xs rounded-xl flex items-center gap-1.5"
+            >
+              <QrCode className="w-4 h-4" /> Scan Athlete QR
+            </button>
+            <Link
+              to="/athletes/compare"
+              className="px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white font-black text-xs rounded-xl flex items-center gap-1.5"
+            >
+              <GitCompare className="w-4 h-4" /> Compare Players
+            </Link>
+            <Link
+              to="/athlete-portal"
+              className="px-5 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs rounded-xl shadow-lg shadow-emerald-500/20 whitespace-nowrap"
+            >
+              My Athlete Dashboard →
+            </Link>
+          </div>
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-4 relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
             <input
               type="text"
@@ -93,7 +116,7 @@ export const AthletesPage: React.FC = () => {
               className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
             />
           </div>
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <select
               value={sport}
               onChange={(e) => setSport(e.target.value)}
@@ -105,7 +128,7 @@ export const AthletesPage: React.FC = () => {
               ))}
             </select>
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <select
               value={gender}
               onChange={(e) => setGender(e.target.value)}
@@ -115,6 +138,28 @@ export const AthletesPage: React.FC = () => {
               <option value="Male">Men / Boys</option>
               <option value="Female">Women / Girls</option>
             </select>
+          </div>
+          <div className="md:col-span-3 flex gap-2">
+            <button
+              onClick={() => setVerifiedOnly(!verifiedOnly)}
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border ${
+                verifiedOnly
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-slate-900 text-slate-300 border-slate-800'
+              }`}
+            >
+              ✓ Verified
+            </button>
+            <button
+              onClick={() => setShortlistedOnly(!shortlistedOnly)}
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 ${
+                shortlistedOnly
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-slate-900 text-slate-300 border-slate-800'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" /> Shortlist
+            </button>
           </div>
         </div>
       </section>
@@ -126,101 +171,178 @@ export const AthletesPage: React.FC = () => {
               <div key={i} className="h-64 bg-slate-900 animate-pulse rounded-2xl border border-slate-800" />
             ))}
           </div>
-        ) : athletes.length === 0 ? (
+        ) : displayedAthletes.length === 0 ? (
           <div className="text-center py-16 bg-slate-900/50 border border-slate-800 rounded-2xl">
             <p className="text-slate-400 text-sm">No public athlete profiles matched your filters.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {athletes.map((a) => {
+            {displayedAthletes.map((a) => {
               const primary = a.sportProfiles?.[0];
+              const saved = isFollowed(a.id);
+              const theme = getProfileTheme(a.profileTheme);
+              const legend = getLegendAvatar(a.avatarPreset);
               return (
-                <Link
+                <div
                   key={a.id}
-                  to={`/athletes/${a.shareSlug}`}
-                  className="group bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-3xl p-6 transition-all flex flex-col justify-between"
+                  style={{
+                    background: theme.cardCss,
+                    borderColor: theme.borderHex,
+                  }}
+                  className="group border hover:brightness-110 rounded-3xl p-6 transition-all flex flex-col justify-between shadow-lg"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={a.photoUrl || 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=200&q=80'}
-                          alt={a.displayName}
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=200&q=80';
-                          }}
-                          className="w-14 h-14 rounded-2xl object-cover border border-slate-700"
-                        />
-                        <div>
-                          <h3 className="font-black text-base text-white group-hover:text-emerald-400 transition-colors">
+                      <Link to={`/athletes/${a.shareSlug}`} className="flex items-center gap-3 min-w-0">
+                        <div className="relative shrink-0">
+                          {a.photoUrl ? (
+                            <img
+                              src={a.photoUrl}
+                              loading="lazy"
+                              decoding="async"
+                              alt={a.displayName}
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).src =
+                                  'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=200&q=80';
+                              }}
+                              style={{ borderColor: theme.borderHex }}
+                              className="w-14 h-14 rounded-2xl object-cover border-2"
+                            />
+                          ) : legend ? (
+                            <div
+                              style={{ background: legend.gradientCss }}
+                              className="w-14 h-14 rounded-2xl border-2 border-white/30 flex flex-col items-center justify-center text-white shadow"
+                            >
+                              <span className="text-base leading-none">{legend.emoji}</span>
+                              <span className="text-xs font-black leading-none mt-0.5">#{legend.jersey}</span>
+                            </div>
+                          ) : (
+                            <img
+                              src="https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=200&q=80"
+                              alt={a.displayName}
+                              className="w-14 h-14 rounded-2xl object-cover border border-slate-700" loading="lazy" decoding="async" />
+                          )}
+                          {(a.jerseyNumber || legend) && (
+                            <span className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-slate-950/90 border border-white/20 text-xs font-black text-amber-300">
+                              #{a.jerseyNumber || legend?.jersey}
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className={`font-black text-base text-white group-hover:${theme.accent} transition-colors truncate`}>
                             {a.displayName}
                           </h3>
-                          <p className="text-xs text-slate-400 flex items-center gap-1 mt-0.5">
-                            <MapPin className="w-3 h-3" /> {a.locality ? `${a.locality}, ` : ''}{a.city}
+                          <p className="text-xs text-slate-300 flex items-center gap-1 mt-0.5 truncate">
+                            <MapPin className="w-3 h-3 shrink-0" /> {a.playerRegion || `${a.locality ? `${a.locality}, ` : ''}${a.city}`}
                           </p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {a.athleteCode && (
+                              <span className="text-xs font-bold text-slate-400">{a.athleteCode}</span>
+                            )}
+                            {legend && (
+                              <span className="text-xs font-bold text-amber-300 flex items-center gap-0.5">
+                                <Flame className="w-2.5 h-2.5" /> {legend.nickname}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      </Link>
+                      <button
+                        onClick={() => toggleFollow({ id: a.id, type: 'athlete', label: a.displayName })}
+                        title="Shortlist / Follow Athlete"
+                        className={`p-2 rounded-xl border shrink-0 ${
+                          saved
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                            : 'bg-slate-950/70 text-slate-400 border-slate-800 hover:text-white'
+                        }`}
+                      >
+                        <Bookmark className={`w-3.5 h-3.5 ${saved ? 'fill-amber-300' : ''}`} />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      <TrustBadge trust={a.trust} compact />
                       {a.isVerified ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-black">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-black">
                           <ShieldCheck className="w-3 h-3" /> VERIFIED
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-950/60 text-slate-300 text-xs font-bold">
                           SELF-REPORTED
                         </span>
                       )}
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {a.fitnessLevel && (
+                        <span className={`px-2 py-0.5 rounded-full border text-xs font-bold ${theme.pill}`}>
+                          {a.fitnessLevel}
+                        </span>
+                      )}
                       {a.sportProfiles?.map((sp: any) => (
-                        <span key={sp.id} className="px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 text-[10px] font-bold">
+                        <span key={sp.id} className="px-2.5 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 text-xs font-bold">
                           {sp.sport} • {sp.playingRole}
                         </span>
                       ))}
+                      {Array.isArray(a.interestedSports) &&
+                        a.interestedSports
+                          .filter((s: string) => !a.sportProfiles?.some((sp: any) => sp.sport === s))
+                          .slice(0, 3)
+                          .map((s: string) => (
+                            <span key={s} className={`px-2 py-0.5 rounded-md border text-xs font-semibold ${theme.pill}`}>
+                              {s}
+                            </span>
+                          ))}
                     </div>
 
-                    <p className="mt-3 text-xs text-slate-300 line-clamp-2 leading-relaxed">{a.bio}</p>
+                    {a.playingMotto ? (
+                      <p className="mt-3 text-xs italic text-slate-200/90 line-clamp-2 leading-relaxed">"{a.playingMotto}"</p>
+                    ) : (
+                      <p className="mt-3 text-xs text-slate-300 line-clamp-2 leading-relaxed">{a.bio}</p>
+                    )}
                   </div>
 
                   {primary?.stats && (
-                    <div className="mt-5 pt-4 border-t border-slate-800 grid grid-cols-3 gap-2 text-center">
+                    <Link to={`/athletes/${a.shareSlug}`} className="mt-5 pt-4 border-t border-slate-800 grid grid-cols-3 gap-2 text-center">
                       <div className="bg-slate-950 rounded-xl p-2">
-                        <div className="text-[10px] text-slate-500 uppercase">Matches</div>
-                        <div className="text-sm font-black text-white">{primary.stats.matches || 0}</div>
+                        <div className="text-xs text-slate-500 uppercase">Matches</div>
+                        <div className="text-sm font-black text-white tabular-nums">{primary.stats.matches || 0}</div>
                       </div>
                       {primary.sport === 'Cricket' ? (
                         <>
                           <div className="bg-slate-950 rounded-xl p-2">
-                            <div className="text-[10px] text-slate-500 uppercase">Runs</div>
-                            <div className="text-sm font-black text-emerald-400">{primary.stats.runs || 0}</div>
+                            <div className="text-xs text-slate-500 uppercase">Runs</div>
+                            <div className="text-sm font-black text-emerald-400 tabular-nums">{primary.stats.runs || 0}</div>
                           </div>
                           <div className="bg-slate-950 rounded-xl p-2">
-                            <div className="text-[10px] text-slate-500 uppercase">Wickets</div>
-                            <div className="text-sm font-black text-amber-400">{primary.stats.wickets || 0}</div>
+                            <div className="text-xs text-slate-500 uppercase">Wickets</div>
+                            <div className="text-sm font-black text-amber-400 tabular-nums">{primary.stats.wickets || 0}</div>
                           </div>
                         </>
                       ) : (
                         <>
                           <div className="bg-slate-950 rounded-xl p-2">
-                            <div className="text-[10px] text-slate-500 uppercase">Wins / Pts</div>
-                            <div className="text-sm font-black text-emerald-400">
+                            <div className="text-xs text-slate-500 uppercase">Wins / Pts</div>
+                            <div className="text-sm font-black text-emerald-400 tabular-nums">
                               {primary.stats.wins ?? primary.stats.goals ?? primary.stats.raidPoints ?? 0}
                             </div>
                           </div>
                           <div className="bg-slate-950 rounded-xl p-2">
-                            <div className="text-[10px] text-slate-500 uppercase">Exp</div>
-                            <div className="text-sm font-black text-blue-400">{primary.experienceYears}y</div>
+                            <div className="text-xs text-slate-500 uppercase">Exp</div>
+                            <div className="text-sm font-black text-blue-400 tabular-nums">{primary.experienceYears}y</div>
                           </div>
                         </>
                       )}
-                    </div>
+                    </Link>
                   )}
-                </Link>
+                </div>
               );
             })}
           </div>
         )}
       </section>
+
+      <QrPassportScannerModal
+        isOpen={showQrScanner}
+        onClose={() => setShowQrScanner(false)}
+      />
     </div>
   );
 };
@@ -230,9 +352,13 @@ export const AthleteProfilePage: React.FC = () => {
   const { isFollowed, toggleFollow } = usePreferences();
   const [athlete, setAthlete] = useState<any | null>(null);
   const [selectedSportIdx, setSelectedSportIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState<AthleteSectionId>('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showQrPass, setShowQrPass] = useState(false);
+  const [showClaimModal, setShowClaimModal] = useState(false);
+  const [claimForm, setClaimForm] = useState({ requestType: 'CORRECTION', targetField: '', details: '', evidenceUrl: '' });
+  const [claimSent, setClaimSent] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -250,10 +376,25 @@ export const AthleteProfilePage: React.FC = () => {
     if (slug) load();
   }, [slug]);
 
+  const handleClaimSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.post(`/athletes/${athlete.id}/claim-or-report`, claimForm);
+      setClaimSent(true);
+      setTimeout(() => {
+        setShowClaimModal(false);
+        setClaimSent(false);
+        setClaimForm({ requestType: 'CORRECTION', targetField: '', details: '', evidenceUrl: '' });
+      }, 1500);
+    } catch (err: any) {
+      alert(err.response?.data?.error?.message || 'Failed to submit request');
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-        Loading athlete profile...
+        Loading Athlete Universe profile...
       </div>
     );
   }
@@ -272,59 +413,140 @@ export const AthleteProfilePage: React.FC = () => {
 
   const activeSport = athlete.sportProfiles?.[selectedSportIdx];
   const stats = activeSport?.stats || {};
-  const trendData = Array.isArray(stats.monthlyTrend) ? stats.monthlyTrend : [];
+  const heroTheme = getProfileTheme(athlete.profileTheme);
+  const heroLegend = getLegendAvatar(athlete.avatarPreset);
+  const provenance = athlete.statsProvenance || {
+    verifiedMatchCount: (athlete.matchHistory || []).filter((m: any) => m.isVerified).length,
+    recordedMatchCount: (athlete.matchHistory || []).length,
+  };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        <Link to="/athletes" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-white mb-6">
-          <ChevronLeft className="w-4 h-4" /> Back to Athletes
-        </Link>
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 space-y-6">
+        <div className="flex items-center justify-between">
+          <Link to="/athletes" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-white">
+            <ChevronLeft className="w-4 h-4" /> Back to Athletes
+          </Link>
+          <Link to="/athletes/compare" className="text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1">
+            <GitCompare className="w-3.5 h-3.5" /> Compare in Studio →
+          </Link>
+        </div>
 
-        {/* Profile Header Card */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
+        {/* 3.1 CINEMATIC PROFILE HERO */}
+        <div
+          style={{
+            background: heroTheme.cardCss,
+            borderColor: heroTheme.borderHex,
+          }}
+          className="border rounded-3xl overflow-hidden shadow-2xl"
+        >
+          <div className="relative h-36 sm:h-48 w-full overflow-hidden">
             <img
-              src={athlete.photoUrl || 'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=300&q=80'}
-              alt={athlete.displayName}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=300&q=80';
-              }}
-              className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl object-cover border-2 border-emerald-500/40"
-            />
-            <div>
-              <div className="flex flex-wrap items-center gap-2 mb-1">
-                <h1 className="text-2xl sm:text-3xl font-black text-white">{athlete.displayName}</h1>
-                {athlete.isVerified ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] font-black">
-                    <ShieldCheck className="w-3.5 h-3.5" /> VERIFIED RECORD
-                  </span>
-                ) : (
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px] font-bold">
-                    SELF-REPORTED
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-300">
-                {athlete.ageCategory} • {athlete.gender} • {athlete.locality ? `${athlete.locality}, ` : ''}{athlete.city}
-              </p>
-              {athlete.coachName && (
-                <p className="text-xs text-blue-400 font-semibold mt-1">Coach: {athlete.coachName}</p>
+              src={athlete.coverImageUrl || 'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1400&q=80'}
+              alt="Cover"
+              className="w-full h-full object-cover opacity-45" loading="lazy" decoding="async" />
+            <div className="absolute inset-0 sg-hero-scrim" aria-hidden="true" />
+            <div className="absolute top-3 left-4 flex flex-wrap gap-2">
+              {athlete.athleteCode && (
+                <span className="px-2.5 py-0.5 rounded-md bg-slate-950/90 border border-slate-700 text-xs font-black text-slate-200">
+                  ID: {athlete.athleteCode}
+                </span>
               )}
-              <p className="text-xs text-slate-400 mt-2 max-w-2xl">{athlete.bio}</p>
-              {athlete.badges?.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mt-2.5">
-                  {athlete.badges.map((b: string) => (
-                    <span key={b} className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-black inline-flex items-center gap-1">
-                      <Award className="w-3 h-3" /> {b}
-                    </span>
-                  ))}
-                </div>
+              <span className="px-2.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-500/40 text-xs font-black text-emerald-300">
+                {athlete.careerStatus || 'ACTIVE'}
+              </span>
+              {(athlete.jerseyNumber || heroLegend) && (
+                <span className={`px-2.5 py-0.5 rounded-md border text-xs font-black ${heroTheme.pill}`}>
+                  JERSEY #{athlete.jerseyNumber || heroLegend?.jersey}
+                </span>
               )}
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 self-start md:self-center">
+          <div className="px-5 sm:px-8 pb-6 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+              <div className="relative shrink-0">
+                {athlete.photoUrl ? (
+                  <img
+                    src={athlete.photoUrl}
+                    loading="lazy"
+                    decoding="async"
+                    alt={athlete.displayName}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).src =
+                        'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=300&q=80';
+                    }}
+                    className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 ${heroTheme.border} shadow-xl bg-slate-900`}
+                  />
+                ) : heroLegend ? (
+                  <div
+                    style={{ background: heroLegend.gradientCss }}
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-white/30 shadow-xl flex flex-col items-center justify-center text-white p-2 text-center"
+                  >
+                    <span className="text-2xl leading-none mb-0.5">{heroLegend.emoji}</span>
+                    <span className="text-2xl font-black leading-none">#{heroLegend.jersey}</span>
+                    <span className="text-xs font-extrabold uppercase tracking-wider mt-1">{heroLegend.badge}</span>
+                  </div>
+                ) : (
+                  <img
+                    src="https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=300&q=80"
+                    alt={athlete.displayName}
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-slate-900 shadow-xl" loading="lazy" decoding="async" />
+                )}
+                {heroLegend && (
+                  <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-slate-950 border border-white/20 text-xs font-bold text-amber-300 flex items-center gap-1 shadow">
+                    <Flame className="w-3 h-3 text-amber-400" /> {heroLegend.nickname}
+                  </span>
+                )}
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <h1 className="text-2xl sm:text-3xl font-black text-white">{athlete.displayName}</h1>
+                  {athlete.identityVerified && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-xs font-black">
+                      <ShieldCheck className="w-3 h-3" /> IDENTITY VERIFIED
+                    </span>
+                  )}
+                  <StatsProvenanceBadge
+                    statsVerified={athlete.statsVerified}
+                    recordedMatchCount={provenance.recordedMatchCount}
+                    verifiedMatchCount={provenance.verifiedMatchCount}
+                  />
+                  <TrustBadge trust={athlete.trust || provenance.trust} />
+                </div>
+                <p className="text-xs text-slate-200">
+                  {athlete.ageCategory} • {athlete.gender} • {athlete.playerRegion || `${athlete.locality ? `${athlete.locality}, ` : ''}${athlete.city}, ${athlete.country || 'India'}`}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                  {athlete.dominantSide && (
+                    <span className="px-2 py-0.5 rounded-md bg-black/30 border border-white/10 text-xs font-semibold text-slate-200">
+                      {athlete.dominantSide}
+                    </span>
+                  )}
+                  {athlete.fitnessLevel && (
+                    <span className={`px-2 py-0.5 rounded-md border text-xs font-semibold ${heroTheme.pill}`}>
+                      {athlete.fitnessLevel}
+                    </span>
+                  )}
+                  {athlete.coachName && (
+                    <span className="text-xs text-blue-300 font-semibold">Coach: {athlete.coachName}</span>
+                  )}
+                </div>
+                {athlete.playingMotto && (
+                  <p className="text-xs italic text-slate-200/90 mt-2">"{athlete.playingMotto}"</p>
+                )}
+                {Array.isArray(athlete.interestedSports) && athlete.interestedSports.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {athlete.interestedSports.map((sp: string) => (
+                      <span key={sp} className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${heroTheme.pill}`}>
+                        {sp}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => toggleFollow({ id: athlete.id, type: 'athlete', label: athlete.displayName })}
@@ -335,188 +557,168 @@ export const AthleteProfilePage: React.FC = () => {
                 }`}
               >
                 {isFollowed(athlete.id) ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                {isFollowed(athlete.id) ? 'Following' : 'Follow Athlete'}
+                {isFollowed(athlete.id) ? 'Following' : 'Follow'}
               </button>
               <button
                 onClick={() => setShowQrPass(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black"
               >
-                <QrCode className="w-3.5 h-3.5" /> QR Athlete Pass
+                <QrCode className="w-3.5 h-3.5" /> QR Pass
+              </button>
+              <button
+                onClick={() => setShowClaimModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold"
+              >
+                <Flag className="w-3.5 h-3.5" /> Claim / Report
               </button>
             </div>
+          </div>
+
+          {/* Summary Chips + Share Bar */}
+          <div className="px-5 sm:px-8 py-4 border-t border-slate-800/80 bg-slate-950/50 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-bold text-white">
+                🏅 {athlete.achievements?.length || 0} Vault Awards
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 font-bold text-emerald-400">
+                📊 {stats.matches || 0} Appearances
+              </span>
+              {athlete.badges?.slice(0, 3).map((b: string) => (
+                <span key={b} className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 font-bold text-amber-300">
+                  {b}
+                </span>
+              ))}
+            </div>
             <ShareBar
-              title={`${athlete.displayName} — Sports Ghuru Athlete Profile`}
+              title={`${athlete.displayName} — Sports Ghuru Athlete Universe`}
               text={`${athlete.ageCategory} • ${athlete.sportProfiles?.map((s: any) => s.sport).join(', ')}`}
             />
           </div>
         </div>
 
-        <VerificationPassModal
-          isOpen={showQrPass}
-          onClose={() => setShowQrPass(false)}
-          passType="ATHLETE"
-          title={athlete.displayName}
-          subtitle={`${athlete.ageCategory} • ${athlete.city}`}
-          codeValue={`${window.location.origin}/athletes/${athlete.shareSlug}`}
-          badgeText={athlete.isVerified ? 'OFFICIAL VERIFIED ATHLETE' : 'SPORTS GHURU ATHLETE PASS'}
-        />
-
         {/* Sport Switcher */}
-        {athlete.sportProfiles?.length > 0 && (
-          <div className="mt-8">
-            <div className="flex items-center gap-2 overflow-x-auto pb-2">
-              {athlete.sportProfiles.map((sp: any, idx: number) => (
+        {athlete.sportProfiles?.length > 1 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {athlete.sportProfiles.map((sp: any, idx: number) => (
+              <button
+                key={sp.id}
+                onClick={() => setSelectedSportIdx(idx)}
+                className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap ${
+                  selectedSportIdx === idx
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-900 text-slate-300 border border-slate-800'
+                }`}
+              >
+                {sp.sport} ({sp.playingRole})
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* 12-SECTION ATHLETE UNIVERSE NAVIGATION */}
+        <div className="space-y-2">
+          {/* Mobile Section Quick Selector */}
+          <div className="sm:hidden">
+            <select
+              aria-label="Athlete profile section"
+              value={activeTab}
+              onChange={(e) => setActiveTab(e.target.value as AthleteSectionId)}
+              className="w-full min-h-[44px] bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-black text-white focus:outline-none focus:border-emerald-500"
+            >
+              {ATHLETE_UNIVERSE_SECTIONS.map((tab) => (
+                <option key={tab.id} value={tab.id}>
+                  {tab.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Scrollable 12-Section Pill Strip */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-slate-800">
+            {ATHLETE_UNIVERSE_SECTIONS.map((tab) => {
+              const Icon = tab.icon;
+              return (
                 <button
-                  key={sp.id}
-                  onClick={() => setSelectedSportIdx(idx)}
-                  className={`px-4 py-2 rounded-xl text-xs font-black transition-all ${
-                    selectedSportIdx === idx
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors ${
+                    activeTab === tab.id
                       ? 'bg-emerald-500 text-slate-950'
                       : 'bg-slate-900 text-slate-300 border border-slate-800 hover:text-white'
                   }`}
                 >
-                  {sp.sport} ({sp.playingRole})
+                  <Icon className="w-3.5 h-3.5" /> {tab.label}
                 </button>
-              ))}
-            </div>
-
-            {activeSport && (
-              <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Left: Specs & Achievements */}
-                <div className="lg:col-span-4 space-y-6">
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
-                    <h3 className="font-black text-white text-sm flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-emerald-400" /> Sport Specifications
-                    </h3>
-                    <div className="flex justify-between py-1.5 border-b border-slate-800">
-                      <span className="text-slate-400">Role / Position</span>
-                      <span className="font-bold text-white">{activeSport.playingRole}</span>
-                    </div>
-                    {activeSport.battingStyle && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-800">
-                        <span className="text-slate-400">Batting Style</span>
-                        <span className="font-bold text-white">{activeSport.battingStyle}</span>
-                      </div>
-                    )}
-                    {activeSport.bowlingStyle && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-800">
-                        <span className="text-slate-400">Bowling Style</span>
-                        <span className="font-bold text-white">{activeSport.bowlingStyle}</span>
-                      </div>
-                    )}
-                    {activeSport.preferredFoot && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-800">
-                        <span className="text-slate-400">Preferred Foot</span>
-                        <span className="font-bold text-white">{activeSport.preferredFoot}</span>
-                      </div>
-                    )}
-                    {activeSport.playingHand && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-800">
-                        <span className="text-slate-400">Playing Hand</span>
-                        <span className="font-bold text-white">{activeSport.playingHand}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between py-1.5">
-                      <span className="text-slate-400">Experience</span>
-                      <span className="font-bold text-emerald-400">{activeSport.experienceYears} Years</span>
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-                    <h3 className="font-black text-white text-sm flex items-center gap-2 mb-3">
-                      <Award className="w-4 h-4 text-amber-400" /> Milestones & Awards
-                    </h3>
-                    {activeSport.achievements?.length > 0 ? (
-                      <ul className="space-y-2 text-xs text-slate-300">
-                        {activeSport.achievements.map((ach: string, i: number) => (
-                          <li key={i} className="flex items-start gap-2">
-                            <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                            <span>{ach}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-slate-500">No awards added yet.</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Right: Career Stats + Trend Chart */}
-                <div className="lg:col-span-8 space-y-6">
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-                    <h3 className="font-black text-white text-base mb-4">
-                      {activeSport.sport} Career Statistics
-                    </h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {Object.entries(stats)
-                        .filter(([k]) => k !== 'monthlyTrend')
-                        .map(([key, val]) => (
-                          <div key={key} className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                            <div className="text-[10px] text-slate-400 uppercase font-bold">
-                              {key.replace(/([A-Z])/g, ' $1')}
-                            </div>
-                            <div className="text-xl font-black text-emerald-400 mt-1">{String(val)}</div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-
-                  {trendData.length > 0 && (
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-                      <h3 className="font-black text-white text-sm mb-4">Monthly Performance Trend</h3>
-                      <div className="h-56 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={trendData}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                            <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
-                            <YAxis stroke="#94a3b8" fontSize={12} />
-                            <Tooltip
-                              contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', color: '#fff', fontSize: 12 }}
-                            />
-                            <Bar dataKey={Object.keys(trendData[0]).find((k) => k !== 'month') || 'runs'} fill="#10b981" radius={[6, 6, 0, 0]} />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+              );
+            })}
           </div>
-        )}
-
-        {/* Match History */}
-        <div className="mt-8 bg-slate-900 border border-slate-800 rounded-2xl p-6">
-          <h3 className="font-black text-white text-base flex items-center gap-2 mb-4">
-            <Calendar className="w-4 h-4 text-blue-400" /> Recorded Match History
-          </h3>
-          {athlete.matchHistory?.length > 0 ? (
-            <div className="space-y-3">
-              {athlete.matchHistory.map((m: any) => (
-                <Link
-                  key={m.id}
-                  to={`/matches/${m.id}`}
-                  className="block bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="text-[10px] font-bold text-emerald-400 uppercase">{m.sport} • {m.format}</div>
-                    <div className="font-bold text-sm text-white">{m.title}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">
-                      {m.team1Name} ({m.team1ScoreDisplay}) vs {m.team2Name} ({m.team2ScoreDisplay})
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs font-black text-amber-400 block">{m.resultSummary || m.status}</span>
-                    <span className="text-[11px] text-blue-400 font-semibold">View Scorecard →</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">No scored matches linked to this athlete yet.</p>
-          )}
         </div>
+
+        <AthleteUniverseSectionView
+          athlete={athlete}
+          activeTab={activeTab}
+          activeSport={activeSport}
+          onSelectSportIdx={setSelectedSportIdx}
+          onOpenQrPass={() => setShowQrPass(true)}
+        />
       </div>
+
+      <VerificationPassModal
+        isOpen={showQrPass}
+        onClose={() => setShowQrPass(false)}
+        passType="ATHLETE"
+        title={athlete.displayName}
+        subtitle={`${athlete.athleteCode || ''} • ${athlete.ageCategory} • ${athlete.city}`}
+        codeValue={`${window.location.origin}/athletes/${athlete.shareSlug}`}
+        badgeText={athlete.identityVerified ? 'IDENTITY VERIFIED ATHLETE' : 'SPORTS GHURU ATHLETE PASS'}
+      />
+
+      <Modal isOpen={showClaimModal} onClose={() => setShowClaimModal(false)} title="Claim Profile / Report Correction">
+        {claimSent ? (
+          <div className="py-6 text-center text-emerald-400 font-bold text-sm">
+            Request submitted for Sports Ghuru editorial review!
+          </div>
+        ) : (
+          <form onSubmit={handleClaimSubmit} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-bold text-slate-300 mb-1">Request Type</label>
+              <select
+                value={claimForm.requestType}
+                onChange={(e) => setClaimForm({ ...claimForm, requestType: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+              >
+                <option value="CORRECTION">Stat / Info Correction</option>
+                <option value="CLAIM">Claim Profile Ownership</option>
+                <option value="REPORT">Report Issue / Duplicate</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-300 mb-1">Target Field / Section</label>
+              <input
+                type="text"
+                value={claimForm.targetField}
+                onChange={(e) => setClaimForm({ ...claimForm, targetField: e.target.value })}
+                placeholder="e.g. Career Runs, Identity, Achievement"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-300 mb-1">Details *</label>
+              <textarea
+                rows={3}
+                required
+                value={claimForm.details}
+                onChange={(e) => setClaimForm({ ...claimForm, details: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+            <button type="submit" className="w-full py-2.5 bg-emerald-500 text-slate-950 font-black rounded-xl">
+              Submit for Review
+            </button>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };

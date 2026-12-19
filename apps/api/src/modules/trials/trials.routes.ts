@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { TrialsController } from './trials.controller.js';
 import { requireAuth, requireAcademyOwnerOrStaff } from '../../middleware/auth.js';
+import { publicWriteLimiter } from '../../middleware/rateLimit.js';
 
 const router = Router();
 const controller = new TrialsController();
 
 // Public / Authenticated guest booking
-router.post('/request', controller.createTrialRequest);
+router.post('/request', publicWriteLimiter, controller.createTrialRequest);
 
 // Guardian's own requests
 router.get('/my-requests', requireAuth, controller.getUserTrials);
