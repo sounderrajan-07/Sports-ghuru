@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { CheckCircle2, Radio, RefreshCw, ShieldCheck, Trophy } from 'lucide-react';
@@ -23,18 +24,15 @@ const PAGE_SIZE = 12;
 
 export const LiveScoreCenterPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [matches, setMatches] = useState<any[]>([]);
   const [selectedSport, setSelectedSport] = useState<string>(() => searchParams.get('sport') || 'ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>(() => searchParams.get('status') || 'ALL');
   const [search, setSearch] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [dateFilter, setDateFilter] = useState<string>('');
   const [tournamentFilter, setTournamentFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [verifiedOnly, setVerifiedOnly] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
   useEffect(() => {
@@ -44,56 +42,63 @@ export const LiveScoreCenterPage: React.FC = () => {
     if (st && st !== selectedStatus) setSelectedStatus(st);
   }, [searchParams]);
 
-  const fetchScores = async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    setIsRefreshing(true);
-    setError(null);
-    try {
+  useEffect(() => {
+    setPage(1);
+    const t = setTimeout(() => setDebouncedSearch(search), search ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [selectedSport, selectedStatus, verifiedOnly, dateFilter, categoryFilter, tournamentFilter, search]);
+
+  const scoresQuery = useQuery({
+    queryKey: ['scores-live', selectedSport, selectedStatus, debouncedSearch, dateFilter, tournamentFilter, categoryFilter, verifiedOnly],
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+    refetchInterval: 15_000,
+    queryFn: async () => {
       const params = new URLSearchParams();
       if (selectedSport !== 'ALL') params.append('sport', selectedSport);
       if (selectedStatus !== 'ALL') params.append('status', selectedStatus);
-      if (search.trim()) params.append('search', search.trim());
+      if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
       if (dateFilter) params.append('date', dateFilter);
       if (tournamentFilter.trim()) params.append('tournament', tournamentFilter.trim());
       if (categoryFilter !== 'ALL') params.append('category', categoryFilter);
       if (verifiedOnly) params.append('verifiedOnly', 'true');
 
       const res = await api.get(`/scores/live?${params.toString()}`);
-      if (res.data.success) {
-        // Guard against duplicate IDs across mixed endpoints
-        const raw: any[] = res.data.data || [];
-        const unique = Array.from(new Map(raw.map((item) => [item.id, item])).values());
-        setMatches(unique);
-        setLastUpdated(new Date());
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Unable to load live scores right now.');
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
+      const raw: any[] = res.data?.success ? res.data.data || [] : [];
+      setLastUpdated(new Date());
+      return Array.from(new Map(raw.map((item) => [item.id, item])).values());
+    },
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ['scores-summary'],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const res = await api.get('/scores/live');
+      const raw: any[] = res.data?.success ? res.data.data || [] : [];
+      return Array.from(new Map(raw.map((item) => [item.id, item])).values());
+    },
+  });
+
+  const matches = scoresQuery.data || [];
+  const loading = scoresQuery.isLoading && !scoresQuery.data;
+  const isRefreshing = scoresQuery.isFetching;
+  const error = scoresQuery.isError
+    ? ((scoresQuery.error as any)?.response?.data?.error?.message || 'Unable to load live scores right now.')
+    : null;
+  const fetchScores = (_showLoading?: boolean) => {
+    void scoresQuery.refetch();
+    void summaryQuery.refetch();
   };
 
-  useEffect(() => {
-    setPage(1);
-    const timerDebounce = setTimeout(() => fetchScores(true), search ? 250 : 0);
-    // Skip background polls when the tab/app is hidden (battery/data saving).
-    const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') fetchScores(false);
-    }, 15000);
-    return () => {
-      clearTimeout(timerDebounce);
-      clearInterval(interval);
-    };
-  }, [selectedSport, selectedStatus, verifiedOnly, dateFilter, categoryFilter, tournamentFilter, search]);
-
   const statsSummary = useMemo(() => {
-    const live = matches.filter((m) => m.status === 'LIVE').length;
-    const upcoming = matches.filter((m) => ['SCHEDULED', 'UPCOMING', 'READY', 'SETUP'].includes(m.status)).length;
-    const completed = matches.filter((m) => m.status === 'COMPLETED' || m.status === 'VERIFIED').length;
-    const verified = matches.filter((m) => Boolean(m.isVerified)).length;
+    const source = summaryQuery.data || matches;
+    const live = source.filter((m) => m.status === 'LIVE').length;
+    const upcoming = source.filter((m) => ['SCHEDULED', 'UPCOMING', 'READY', 'SETUP'].includes(m.status)).length;
+    const completed = source.filter((m) => m.status === 'COMPLETED' || m.status === 'VERIFIED').length;
+    const verified = source.filter((m) => Boolean(m.isVerified)).length;
     return { live, upcoming, completed, verified };
-  }, [matches]);
+  }, [summaryQuery.data, matches]);
 
   const activeFilterCount =
     (tournamentFilter.trim() ? 1 : 0) +

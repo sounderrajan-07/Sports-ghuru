@@ -9,14 +9,16 @@ const athletesService = new AthletesService();
 export class AthletesController {
   async getPublicAthletes(req: Request, res: Response, next: NextFunction) {
     try {
-      const data = await athletesService.getPublicAthletes({
+      const result = await athletesService.getPublicAthletes({
         sport: req.query.sport as string | undefined,
         city: req.query.city as string | undefined,
         gender: req.query.gender as string | undefined,
         search: req.query.search as string | undefined,
         verifiedOnly: req.query.verifiedOnly === 'true',
+        page: req.query.page ? Number(req.query.page) : 1,
+        limit: req.query.limit ? Number(req.query.limit) : 24,
       });
-      res.json({ success: true, data });
+      res.json({ success: true, data: result.items, pagination: result.pagination });
     } catch (err) {
       next(err);
     }

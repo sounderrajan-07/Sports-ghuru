@@ -13,13 +13,15 @@ export const TeamIdentity: React.FC<{
   subtitle?: string;
   isLeader?: boolean;
 }> = ({ name, shortCode, logoUrl, subtitle, isLeader = false }) => {
+  const [logoFailed, setLogoFailed] = React.useState(false);
   const code = (shortCode || name || 'TM').trim().slice(0, 3).toUpperCase();
   return (
     <div className="flex items-center gap-2.5 min-w-0">
-      {logoUrl ? (
+      {logoUrl && !logoFailed ? (
         <img
           src={logoUrl}
           alt={name}
+          onError={() => setLogoFailed(true)}
           className="w-9 h-9 rounded-lg object-contain border sg-chip-neutral shrink-0"
           style={{ padding: 2 }}
           loading="lazy"
@@ -51,7 +53,7 @@ function getCountdownLabel(matchTime?: string | null, status?: string): string |
   const target = new Date(matchTime);
   if (Number.isNaN(target.getTime())) return String(matchTime).slice(0, 16);
   const diffMs = target.getTime() - Date.now();
-  if (diffMs <= 0) return target.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (diffMs <= 0) return target.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
   const totalHours = Math.floor(diffMs / 3600000);
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;

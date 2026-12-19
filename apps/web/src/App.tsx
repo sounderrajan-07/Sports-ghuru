@@ -2,7 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/query.js';
-import { AuthProvider } from './context/AuthContext.js';
+import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { PreferencesProvider } from './context/PreferencesContext.js';
 import { ToastProvider } from './context/ToastContext.js';
 import { LiveScoreTicker } from './components/common/LiveScoreTicker.js';
@@ -112,6 +112,19 @@ const RouteFallback: React.FC = () => (
   </div>
 );
 
+const RoleDashboardRedirect: React.FC = () => {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!isAuthenticated || !user) return <Navigate to="/login" replace />;
+  const role = user.role;
+  if (role === 'ACADEMY_OWNER' || role === 'ACADEMY_STAFF') return <Navigate to="/academy-portal" replace />;
+  if (role === 'COACH') return <Navigate to="/coach-portal" replace />;
+  if (role === 'TOURNAMENT_ORGANISER') return <Navigate to="/organiser-portal" replace />;
+  if (role === 'SCORER') return <Navigate to="/scorer" replace />;
+  if (role === 'SUPER_ADMIN' || role === 'SPORTS_ADMIN') return <Navigate to="/admin" replace />;
+  return <Navigate to="/athletes/me" replace />;
+};
+
 const MainApp: React.FC = () => {
   const location = useLocation();
   useRouteSeo(location.pathname);
@@ -174,6 +187,7 @@ const MainApp: React.FC = () => {
             <Route path="/matches/:id" element={<MatchScoreboardPage />} />
             <Route path="/matches/:id/score" element={<LiveScorerConsolePage />} />
             <Route path="/matches/:id/broadcast" element={<BroadcastOverlayPage />} />
+            <Route path="/scorer" element={<ScorersPage />} />
             <Route path="/scorers" element={<ScorersPage />} />
             <Route path="/teams/:id" element={<TeamDashboardPage />} />
             <Route path="/coaches" element={<CoachesPage />} />
@@ -193,6 +207,7 @@ const MainApp: React.FC = () => {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/dashboard" element={<RoleDashboardRedirect />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

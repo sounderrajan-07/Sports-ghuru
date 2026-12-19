@@ -54,8 +54,14 @@ router.patch('/coaches/:id/verify', controller.verifyCoach);
 router.get('/tournaments', controller.getTournaments);
 router.patch('/tournaments/:id/status', controller.updateTournamentStatus);
 router.patch('/tournaments/:id/moderate', controller.moderateTournament);
+router.delete('/tournaments/:id', controller.deleteTournament);
 router.get('/tournament-media', controller.getTournamentMedia);
 router.patch('/users/:id/verify-roles', controller.verifyUserRoles);
+
+// Trial Bookings Governance
+router.get('/trials', controller.getTrialBookings);
+router.patch('/trials/:id/archive', controller.archiveTrialBooking);
+router.delete('/trials/:id', controller.deleteTrialBooking);
 
 export const adminRoutes = router;
 

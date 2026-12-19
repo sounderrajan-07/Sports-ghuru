@@ -1765,6 +1765,16 @@ export class MatchesService {
         throw Object.assign(new Error(trans.message), { statusCode: 400, code: trans.code });
       }
 
+      if (status === MATCH_STATUS.COMPLETED && match.scheduledAt) {
+        const schedTs = Date.parse(match.scheduledAt);
+        if (Number.isFinite(schedTs) && schedTs > Date.now() + 2 * 60 * 60 * 1000) {
+          throw Object.assign(
+            new Error('Cannot mark a future-dated match as COMPLETED before its scheduled start time.'),
+            { statusCode: 400, code: 'FUTURE_MATCH_CANNOT_COMPLETE' }
+          );
+        }
+      }
+
       const eligibilityMap = await this.loadTeamEligibilityMap(match, tx);
       const ctx = this.buildContext(match, match.lineups, eligibilityMap);
       const engine = getSportEngine(match.sport);

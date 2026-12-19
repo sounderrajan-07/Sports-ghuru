@@ -91,16 +91,21 @@ export const TournamentScorersPanel: React.FC<Props> = ({
   }, [tournamentId]);
 
   useEffect(() => {
+    const q = candidateQuery.trim();
+    if (inviteTab !== 'search' || q.length < 3) {
+      setCandidates([]);
+      return;
+    }
     const timer = setTimeout(() => {
       api
-        .get(`/tournament-os/users/search?q=${encodeURIComponent(candidateQuery.trim())}`)
+        .get(`/tournament-os/users/search?q=${encodeURIComponent(q)}`)
         .then((res) => {
           if (res.data?.success) setCandidates(res.data.data || []);
         })
         .catch(() => {});
     }, 250);
     return () => clearTimeout(timer);
-  }, [candidateQuery]);
+  }, [candidateQuery, inviteTab]);
 
   const handleAssignScorer = async (entry: StagedScorerEntry): Promise<boolean> => {
     setErrMsg('');

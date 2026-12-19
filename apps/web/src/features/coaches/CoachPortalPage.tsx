@@ -526,7 +526,7 @@ export const CoachPortalPage: React.FC = () => {
               passType="ATHLETE"
               title={form.fullName || 'Sports Coach'}
               subtitle={`${form.sport} • ${form.specialisation}`}
-              codeValue={coachData?.id || form.contactPhone || 'SG-COACH'}
+              codeValue={coachData?.id ? `SG-COACH-${coachData.id.slice(0, 8).toUpperCase()}` : form.contactPhone || 'SG-COACH'}
               badgeText={coachData?.isVerified ? 'VERIFIED COACH' : 'COACH PASS'}
             />
 

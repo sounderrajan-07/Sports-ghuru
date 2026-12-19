@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
-import { Trophy, AlertCircle, Shield, Building, User } from 'lucide-react';
+import { Trophy, AlertCircle } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -24,28 +24,6 @@ export const LoginPage: React.FC = () => {
       navigate(redirect);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Invalid email or password');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickDemoLogin = async (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError(null);
-    setLoading(true);
-
-    try {
-      await login(demoEmail, demoPass);
-      if (demoEmail.includes('admin')) {
-        navigate('/admin');
-      } else if (demoEmail.includes('owner')) {
-        navigate('/academy-portal');
-      } else {
-        navigate('/');
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Login failed');
     } finally {
       setLoading(false);
     }
@@ -113,45 +91,6 @@ export const LoginPage: React.FC = () => {
               {loading ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
-
-          {/* Quick Demo Accounts Helper */}
-          <div className="mt-8 pt-6 border-t border-slate-800">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3 text-center">
-              Quick 1-Click Demo Logins
-            </span>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('owner@chennaicricket.com', 'Password@123')}
-                className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
-              >
-                <Building className="w-4 h-4 text-blue-400 mb-1" />
-                <span className="text-xs font-bold text-white block truncate">Academy Owner</span>
-                <span className="text-xs text-slate-400">Ashwin Kumar</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('admin@sportsghuru.in', 'Admin@123')}
-                className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
-              >
-                <Shield className="w-4 h-4 text-amber-400 mb-1" />
-                <span className="text-xs font-bold text-white block truncate">Super Admin</span>
-                <span className="text-xs text-slate-400">Master Panel</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('parent@gmail.com', 'Password@123')}
-                className="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left transition-all group"
-              >
-                <User className="w-4 h-4 text-emerald-400 mb-1" />
-                <span className="text-xs font-bold text-white block truncate">Athlete / Player</span>
-                <span className="text-xs text-slate-400">Priya N.</span>
-              </button>
-            </div>
-          </div>
 
           <div className="mt-6 text-center text-xs text-slate-400">
             Don&apos;t have an account?{' '}

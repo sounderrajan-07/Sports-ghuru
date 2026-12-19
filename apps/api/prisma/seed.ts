@@ -1,11 +1,17 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { computeMatchState } from '../src/modules/scoring/scoring.engine.js';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Starting Sports Ghuru database seeding...');
+  if (process.env.ALLOW_DEMO_SEED !== 'true' || process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Refusing to run demo seed: set ALLOW_DEMO_SEED=true and NODE_ENV!=production in local/staging only.'
+    );
+  }
+  console.log('🌱 Starting Sports Ghuru database seeding (local/staging demo)...');
 
   // Clean existing records
   await prisma.trialAudit.deleteMany();
@@ -23,8 +29,10 @@ async function main() {
   await prisma.academy.deleteMany();
   await prisma.user.deleteMany();
 
-  const passwordHash = await bcrypt.hash('Password@123', 10);
-  const adminPasswordHash = await bcrypt.hash('Admin@123', 10);
+  const seedDemoPassword = process.env.SEED_DEMO_PASSWORD || crypto.randomBytes(16).toString('base64url');
+  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD || crypto.randomBytes(16).toString('base64url');
+  const passwordHash = await bcrypt.hash(seedDemoPassword, 12);
+  const adminPasswordHash = await bcrypt.hash(seedAdminPassword, 12);
 
   // 1. Create Core Users
   console.log('👤 Creating demo users...');
@@ -44,7 +52,7 @@ async function main() {
       email: 'admin@sportsghuru.com',
       fullName: 'Sports Ghuru Master Admin',
       phone: '9840119999',
-      passwordHash: await bcrypt.hash('AdminPass@2026', 10),
+      passwordHash: adminPasswordHash,
       role: 'SUPER_ADMIN',
       status: 'ACTIVE',
     },
@@ -2042,8 +2050,8 @@ The initiative will sponsor 1,000 schoolgirls from government and aided schools 
     },
     {
       userId: parent1.id,
-      shareSlug: 'aarav-narayanan-u14',
-      displayName: 'Aarav Narayanan',
+      shareSlug: 'priya-narayanan',
+      displayName: 'Priya Narayanan',
       ageCategory: 'Under-14',
       gender: 'Male',
       city: 'Chennai',

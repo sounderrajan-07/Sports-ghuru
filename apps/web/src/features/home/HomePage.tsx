@@ -56,7 +56,7 @@ export const HomePage: React.FC = () => {
   const [selectedSport, setSelectedSport] = useState<string>('ALL');
   const [selectedLocality, setSelectedLocality] = useState<string>('');
   const [academySearch, setAcademySearch] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
 
   // Trial Modal State
   const [trialAcademy, setTrialAcademy] = useState<any | null>(null);

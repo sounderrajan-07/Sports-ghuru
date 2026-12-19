@@ -1691,34 +1691,39 @@ export class TournamentEngineService {
   }
 
   /**
-   * Safe creator lookup of registered Sports Ghuru users for scorer allocation.
-   * Masks phone/email for privacy; surfaces verified badges accurately.
+   * Search registered Sports Ghuru users as scorer candidates without dumping
+   * the full user directory. Requires an explicit query (min 3 characters for
+   * name, exact email, or full 10-digit phone) and returns minimal masked fields.
    */
   async searchScorerCandidates(query: string) {
     const q = String(query || '').trim();
     const digitsOnly = q.replace(/\D/g, '');
-    const where: any = { status: 'ACTIVE' };
-    if (q.length >= 2) {
-      where.OR = [
-        { fullName: { contains: q, mode: 'insensitive' } },
-        { email: { contains: q, mode: 'insensitive' } },
-        ...(digitsOnly.length >= 4 ? [{ phone: { endsWith: digitsOnly } }] : []),
-      ];
+    const isExactPhone = digitsOnly.length >= 10;
+    const isExactEmail = q.includes('@') && q.length >= 5;
+    if (!isExactPhone && !isExactEmail && q.length < 3) {
+      return [];
     }
+
+    const where: any = {
+      status: 'ACTIVE',
+      OR: [
+        ...(isExactPhone ? [{ phone: { endsWith: digitsOnly.slice(-10) } }] : []),
+        ...(isExactEmail ? [{ email: { equals: q.toLowerCase() } }] : []),
+        ...(!isExactPhone && !isExactEmail ? [{ fullName: { contains: q, mode: 'insensitive' } }] : []),
+      ],
+    };
 
     const users = await prisma.user.findMany({
       where,
       select: {
         id: true,
         fullName: true,
-        role: true,
         isScorerVerified: true,
-        isOrganiserVerified: true,
         phoneVerifiedAt: true,
         phone: true,
       },
       orderBy: [{ isScorerVerified: 'desc' }, { createdAt: 'desc' }],
-      take: 25,
+      take: 10,
     });
 
     return users.map((u) => {
@@ -1727,10 +1732,8 @@ export class TournamentEngineService {
       return {
         id: u.id,
         fullName: u.fullName,
-        role: u.role,
         isVerified: Boolean(u.isScorerVerified || u.phoneVerifiedAt),
         isScorerVerified: Boolean(u.isScorerVerified),
-        isOrganiserVerified: Boolean(u.isOrganiserVerified),
         maskedPhone,
       };
     });

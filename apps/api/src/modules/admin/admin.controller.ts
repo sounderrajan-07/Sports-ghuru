@@ -936,5 +936,86 @@ export class AdminController {
       next(err);
     }
   }
+
+  async deleteTournament(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      await prisma.$transaction([
+        prisma.tournamentMedia.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentScorer.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentRule.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentStanding.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentFixture.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentTeam.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentStage.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentOfficial.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentVenue.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournamentRegistration.deleteMany({ where: { tournamentId: id } }),
+        prisma.tournament.delete({ where: { id } }),
+      ]);
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_TOURNAMENT_DELETED',
+        resourceType: 'Tournament',
+        resourceId: id,
+      });
+      res.json({ success: true, message: 'Tournament deleted permanently' });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getTrialBookings(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const trials = await prisma.trialRequest.findMany({
+        include: {
+          academy: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 150,
+      });
+      res.json({ success: true, data: trials });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async archiveTrialBooking(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const updated = await prisma.trialRequest.update({
+        where: { id },
+        data: { status: 'CANCELLED', cancellationReason: 'Archived by administrator' },
+      });
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_TRIAL_ARCHIVED',
+        resourceType: 'TrialRequest',
+        resourceId: id,
+      });
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async deleteTrialBooking(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      await prisma.$transaction([
+        prisma.trialAudit.deleteMany({ where: { trialRequestId: id } }),
+        prisma.trialRequest.delete({ where: { id } }),
+      ]);
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'ADMIN_TRIAL_DELETED',
+        resourceType: 'TrialRequest',
+        resourceId: id,
+      });
+      res.json({ success: true, message: 'Trial booking deleted permanently' });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
 

@@ -183,3 +183,31 @@ export async function requireAcademyOwnerOrStaff(
     return next(err);
   }
 }
+
+/**
+ * Attaches `req.user` if a valid Bearer or cookie JWT is present, without
+ * blocking unauthenticated requests.
+ */
+export async function optionalAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
+  try {
+    let token: string | undefined;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7);
+    } else if (req.cookies?.[config.cookieName]) {
+      token = req.cookies[config.cookieName];
+    }
+    if (token) {
+      const payload = verifyToken(token);
+      if (payload?.userId) {
+        const account = await loadAccountState(payload.userId);
+        if (account && account.status === 'ACTIVE') {
+          req.user = { ...payload, role: account.role };
+        }
+      }
+    }
+  } catch {
+    // Ignore invalid/expired optional tokens on public endpoints
+  }
+  next();
+}

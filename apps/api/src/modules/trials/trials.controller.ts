@@ -63,7 +63,12 @@ export class TrialsController {
       }
 
       const validated = trialStatusUpdateSchema.parse(req.body);
-      const updated = await trialsService.updateTrialStatus(req.params.trialId, req.user.userId, validated);
+      const updated = await trialsService.updateTrialStatus(
+        req.params.trialId,
+        req.user.userId,
+        req.user.role,
+        validated
+      );
 
       res.json({
         success: true,
@@ -82,7 +87,12 @@ export class TrialsController {
       }
 
       const validated = trialEnrolmentSchema.parse(req.body);
-      const updated = await trialsService.recordEnrolment(req.params.trialId, req.user.userId, validated);
+      const updated = await trialsService.recordEnrolment(
+        req.params.trialId,
+        req.user.userId,
+        req.user.role,
+        validated
+      );
 
       res.json({
         success: true,

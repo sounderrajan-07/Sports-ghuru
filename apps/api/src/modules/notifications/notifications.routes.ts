@@ -8,12 +8,16 @@ router.use(requireAuth);
 
 router.get('/', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    const notifications = await prisma.notification.findMany({
-      where: { userId: req.user!.userId },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
-    });
-    const unreadCount = notifications.filter((n) => !n.isRead).length;
+    const [notifications, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where: { userId: req.user!.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      prisma.notification.count({
+        where: { userId: req.user!.userId, isRead: false },
+      }),
+    ]);
     res.json({ success: true, data: { notifications, unreadCount } });
   } catch (err) {
     next(err);

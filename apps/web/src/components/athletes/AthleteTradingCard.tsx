@@ -69,7 +69,7 @@ export const AthleteTradingCard: React.FC<AthleteTradingCardProps> = ({
         borderColor: theme.borderHex,
         boxShadow: `0 20px 50px -12px ${theme.borderHex}40`,
       }}
-      className={`relative overflow-hidden rounded-3xl border-2 p-6 text-white transition-all duration-300 ${className}`}
+      className={`sg-on-dark relative overflow-hidden rounded-3xl border-2 p-6 text-white transition-all duration-300 ${className}`}
     >
       {/* Decorative Ambient Glow & Diagonal Pattern */}
       <div

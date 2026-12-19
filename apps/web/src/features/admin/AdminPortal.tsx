@@ -38,7 +38,7 @@ export const AdminPortal: React.FC = () => {
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    'news' | 'scores' | 'verification' | 'events' | 'academies' | 'athletes' | 'coaches' | 'tournaments' | 'users' | 'stats'
+    'news' | 'scores' | 'verification' | 'events' | 'academies' | 'athletes' | 'coaches' | 'tournaments' | 'trials' | 'users' | 'stats'
   >('news');
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -56,6 +56,7 @@ export const AdminPortal: React.FC = () => {
   const [coachesList, setCoachesList] = useState<any[]>([]);
   const [tournamentsList, setTournamentsList] = useState<any[]>([]);
   const [tournamentMediaList, setTournamentMediaList] = useState<any[]>([]);
+  const [trialsList, setTrialsList] = useState<any[]>([]);
   const [suspendTarget, setSuspendTarget] = useState<any | null>(null);
   const [suspendReasonText, setSuspendReasonText] = useState<string>('');
   const [athleteSearch, setAthleteSearch] = useState<string>('');
@@ -128,6 +129,7 @@ export const AdminPortal: React.FC = () => {
         coachesRes,
         tournamentsRes,
         tournamentMediaRes,
+        trialsRes,
       ] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/news'),
@@ -141,6 +143,7 @@ export const AdminPortal: React.FC = () => {
         api.get('/admin/coaches'),
         api.get('/admin/tournaments'),
         api.get('/admin/tournament-media').catch(() => ({ data: { success: false, data: [] } })),
+        api.get('/admin/trials').catch(() => ({ data: { success: false, data: [] } })),
       ]);
 
       if (statsRes.data.success) setStats(statsRes.data.data);
@@ -155,6 +158,7 @@ export const AdminPortal: React.FC = () => {
       if (coachesRes.data.success) setCoachesList(coachesRes.data.data || []);
       if (tournamentsRes.data.success) setTournamentsList(tournamentsRes.data.data || []);
       if (tournamentMediaRes.data?.success) setTournamentMediaList(tournamentMediaRes.data.data || []);
+      if (trialsRes.data?.success) setTrialsList(trialsRes.data.data || []);
     } catch (err) {
       console.error('Failed to load admin management data', err);
     } finally {
@@ -490,6 +494,7 @@ export const AdminPortal: React.FC = () => {
             { id: 'athletes', label: '🏅 Athletes & Claims', count: athletesList.length },
             { id: 'coaches', label: '🎓 Sports Coaches', count: coachesList.length },
             { id: 'tournaments', label: '🏟️ Tournaments', count: tournamentsList.length },
+            { id: 'trials', label: '📋 Trial Bookings', count: trialsList.length },
             { id: 'users', label: '👥 Registered Users', count: usersList.length },
           ].map((tab) => (
             <button
@@ -1335,6 +1340,30 @@ export const AdminPortal: React.FC = () => {
                               Restore
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.patch(`/admin/tournaments/${t.id}/moderate`, {
+                                status: 'CANCELLED',
+                                isHidden: true,
+                              });
+                              loadAllAdminData();
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold"
+                          >
+                            Archive
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`Permanently delete tournament "${t.title}"? This removes its fixtures and registrations.`)) return;
+                              await api.delete(`/admin/tournaments/${t.id}`);
+                              loadAllAdminData();
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-bold"
+                          >
+                            Delete
+                          </button>
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -1462,6 +1491,84 @@ export const AdminPortal: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'trials' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-black text-white">Trial Bookings &amp; Enquiries ({trialsList.length})</h3>
+            </div>
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 uppercase tracking-wider">
+                    <th className="px-4 py-3">Applicant</th>
+                    <th className="px-4 py-3">Academy / Sport</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Submitted</th>
+                    <th className="px-4 py-3 text-right">Controls</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {trialsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                        No trial bookings found.
+                      </td>
+                    </tr>
+                  ) : (
+                    trialsList.map((tr: any) => (
+                      <tr key={tr.id} className="hover:bg-slate-950/60">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-white">{tr.participantName || 'Applicant'}</div>
+                          <div className="text-[11px] text-slate-400">{tr.guardianName ? `Guardian: ${tr.guardianName}` : ''}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-200">{tr.academy?.name || 'Academy'}</div>
+                          <div className="text-[11px] text-slate-400">{tr.sport || tr.academy?.sport || 'Multi-Sport'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 font-bold text-[10px]">
+                            {tr.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-400">
+                          {tr.createdAt ? new Date(tr.createdAt).toLocaleDateString() : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {tr.status !== 'ARCHIVED' && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await api.patch(`/admin/trials/${tr.id}/archive`);
+                                  loadAllAdminData();
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold"
+                              >
+                                Archive
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm('Permanently delete this trial booking?')) return;
+                                await api.delete(`/admin/trials/${tr.id}`);
+                                loadAllAdminData();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-bold"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

@@ -131,7 +131,38 @@ export class TrialsService {
     return trials;
   }
 
-  async updateTrialStatus(trialId: string, updatedByUserId: string, input: TrialStatusUpdateInput) {
+  private async assertCanManageTrialAcademy(academyId: string, actorUserId: string, actorRole: string) {
+    if (actorRole === 'SUPER_ADMIN' || actorRole === 'SPORTS_ADMIN') return;
+    const academy = await prisma.academy.findUnique({
+      where: { id: academyId },
+      select: { ownerId: true },
+    });
+    if (academy?.ownerId === actorUserId) return;
+
+    const membership = await prisma.organisationMembership.findFirst({
+      where: {
+        userId: actorUserId,
+        organisationType: 'ACADEMY',
+        organisationId: academyId,
+        status: 'ACTIVE',
+      },
+      select: { role: true },
+    });
+    const allowedStaff = new Set(['OWNER', 'BRANCH_MANAGER', 'STAFF', 'COACH']);
+    if (membership && allowedStaff.has(membership.role)) return;
+
+    const error: any = new Error('You do not have permission to manage trials for this academy');
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN';
+    throw error;
+  }
+
+  async updateTrialStatus(
+    trialId: string,
+    updatedByUserId: string,
+    actorRole: string,
+    input: TrialStatusUpdateInput
+  ) {
     const trial = await prisma.trialRequest.findUnique({
       where: { id: trialId },
     });
@@ -141,6 +172,8 @@ export class TrialsService {
       error.statusCode = 404;
       throw error;
     }
+
+    await this.assertCanManageTrialAcademy(trial.academyId, updatedByUserId, actorRole);
 
     const updated = await prisma.trialRequest.update({
       where: { id: trialId },
@@ -176,7 +209,12 @@ export class TrialsService {
     return updated;
   }
 
-  async recordEnrolment(trialId: string, updatedByUserId: string, input: TrialEnrolmentInput) {
+  async recordEnrolment(
+    trialId: string,
+    updatedByUserId: string,
+    actorRole: string,
+    input: TrialEnrolmentInput
+  ) {
     const trial = await prisma.trialRequest.findUnique({
       where: { id: trialId },
     });
@@ -186,6 +224,8 @@ export class TrialsService {
       error.statusCode = 404;
       throw error;
     }
+
+    await this.assertCanManageTrialAcademy(trial.academyId, updatedByUserId, actorRole);
 
     const updated = await prisma.trialRequest.update({
       where: { id: trialId },

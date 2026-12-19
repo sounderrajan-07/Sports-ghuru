@@ -25,12 +25,14 @@ export const UserDrawer: React.FC<UserDrawerProps> = ({ isOpen, onClose, onOpenS
   const navigate = useNavigate();
 
   const portalHref =
-    user?.role === 'ACADEMY_OWNER'
+    user?.role === 'ACADEMY_OWNER' || user?.role === 'ACADEMY_STAFF'
       ? '/academy-portal'
       : user?.role === 'COACH'
       ? '/coach-portal'
       : user?.role === 'TOURNAMENT_ORGANISER'
       ? '/organiser-portal'
+      : user?.role === 'SCORER'
+      ? '/scorer'
       : user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN'
       ? '/admin'
       : '/athletes/me';

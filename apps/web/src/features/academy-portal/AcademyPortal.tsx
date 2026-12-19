@@ -503,7 +503,16 @@ export const AcademyPortal: React.FC = () => {
                   Review incoming requests, confirm practice slots, and log student enrolment outcomes.
                 </p>
               </div>
-              <span className="text-xs font-semibold text-slate-400">{trials.length} Total Enquiries</span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-semibold text-slate-400">{trials.length} Total Enquiries</span>
+                <button
+                  type="button"
+                  onClick={() => loadPortalData()}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition-colors"
+                >
+                  Refresh
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">

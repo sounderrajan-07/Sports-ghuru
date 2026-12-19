@@ -33,7 +33,7 @@ export const TrialRequestModal: React.FC<TrialRequestModalProps> = ({
   );
   const [preferredTimeSlot, setPreferredTimeSlot] = useState<string>('06:30 AM - 08:00 AM (Morning)');
   const [message, setMessage] = useState<string>('');
-  const [consent, setConsent] = useState<boolean>(true);
+  const [consent, setConsent] = useState<boolean>(false);
   const [showQrPass, setShowQrPass] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(false);

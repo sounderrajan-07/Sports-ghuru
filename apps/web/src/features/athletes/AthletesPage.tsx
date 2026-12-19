@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
@@ -33,34 +34,41 @@ import { TrustBadge } from '../../components/common/TrustBadge.js';
 
 export const AthletesPage: React.FC = () => {
   const { isFollowed, toggleFollow } = usePreferences();
-  const [athletes, setAthletes] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [sport, setSport] = useState('ALL');
   const [gender, setGender] = useState('ALL');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [shortlistedOnly, setShortlistedOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [showQrScanner, setShowQrScanner] = useState(false);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (sport !== 'ALL') params.set('sport', sport);
-        if (gender !== 'ALL') params.set('gender', gender);
-        if (verifiedOnly) params.set('verifiedOnly', 'true');
-        if (search.trim()) params.set('search', search.trim());
-        const res = await api.get(`/athletes?${params.toString()}`);
-        if (res.data.success) setAthletes(res.data.data || []);
-      } catch (err) {
-        console.error('Failed to load athletes', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    setPage(1);
   }, [sport, gender, verifiedOnly, search]);
+
+  const athletesQuery = useQuery({
+    queryKey: ['athletes-list', sport, gender, verifiedOnly, search.trim(), page],
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (sport !== 'ALL') params.set('sport', sport);
+      if (gender !== 'ALL') params.set('gender', gender);
+      if (verifiedOnly) params.set('verifiedOnly', 'true');
+      if (search.trim()) params.set('search', search.trim());
+      params.set('page', String(page));
+      params.set('limit', '24');
+      const res = await api.get(`/athletes?${params.toString()}`);
+      return {
+        items: res.data?.success ? res.data.data || [] : [],
+        pagination: res.data?.pagination || { page: 1, limit: 24, total: 0, totalPages: 1 },
+      };
+    },
+  });
+
+  const athletes: any[] = athletesQuery.data?.items || [];
+  const pagination = athletesQuery.data?.pagination || { page: 1, limit: 24, total: 0, totalPages: 1 };
+  const loading = athletesQuery.isLoading && !athletesQuery.data;
 
   const displayedAthletes = shortlistedOnly
     ? athletes.filter((a) => isFollowed(a.id))
@@ -335,6 +343,39 @@ export const AthletesPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {!loading && pagination.totalPages > 1 && (
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-800 pt-6">
+            <p className="text-xs sm:text-sm text-slate-400">
+              Showing page <span className="font-bold text-white">{pagination.page}</span> of{' '}
+              <span className="font-bold text-white">{pagination.totalPages}</span> ({pagination.total} verified athletes)
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => {
+                  setPage((p) => Math.max(1, p - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-bold text-slate-200 hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= pagination.totalPages}
+                onClick={() => {
+                  setPage((p) => Math.min(pagination.totalPages, p + 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </section>

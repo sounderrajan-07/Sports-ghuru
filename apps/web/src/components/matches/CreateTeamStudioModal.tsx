@@ -484,8 +484,15 @@ export const CreateTeamStudioModal: React.FC<CreateTeamStudioModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    if (!name.trim() || !shortCode.trim()) {
-      setError('Team Name and Short Code are required.');
+    const cleanName = name.trim();
+    const cleanCode = shortCode.trim().toUpperCase();
+    if (cleanName.length < 2) {
+      setError('Team Name is required (at least 2 characters).');
+      setStep(1);
+      return;
+    }
+    if (cleanCode.length < 2 || cleanCode.length > 6) {
+      setError('Short Code must be 2 to 6 characters (e.g. CSK, MRC).');
       setStep(1);
       return;
     }
@@ -503,17 +510,23 @@ export const CreateTeamStudioModal: React.FC<CreateTeamStudioModalProps> = ({
       return;
     }
 
-    const resolvedCaptain = captainName || roster[0]?.playerName || null;
+    const rosterNamesLower = new Set(roster.map((r) => r.playerName.trim().toLowerCase()));
+    const resolvedCaptain =
+      captainName && rosterNamesLower.has(captainName.trim().toLowerCase())
+        ? captainName.trim()
+        : roster[0]?.playerName || null;
     const resolvedViceCaptain =
-      viceCaptainName && resolvedCaptain && viceCaptainName.trim().toLowerCase() === resolvedCaptain.trim().toLowerCase()
-        ? null
-        : viceCaptainName || null;
+      viceCaptainName &&
+      rosterNamesLower.has(viceCaptainName.trim().toLowerCase()) &&
+      (!resolvedCaptain || viceCaptainName.trim().toLowerCase() !== resolvedCaptain.toLowerCase())
+        ? viceCaptainName.trim()
+        : null;
 
     setSaving(true);
     try {
       const payload = {
-        name: name.trim(),
-        shortCode: shortCode.trim().toUpperCase(),
+        name: cleanName,
+        shortCode: cleanCode,
         sport,
         city: city.trim() || 'Chennai',
         homeGround: homeGround.trim() || null,
@@ -536,15 +549,18 @@ export const CreateTeamStudioModal: React.FC<CreateTeamStudioModalProps> = ({
           starterCount: roster.filter((r) => r.isStarter).length,
           summaryChips: getSportSummaryChips(),
         },
-        roster: roster.map((r) => ({
-          playerName: r.playerName,
-          role: r.role,
-          jerseyNumber: r.jerseyNumber ? Number(r.jerseyNumber) : null,
-          athleteProfileId: r.athleteProfileId,
-          userId: r.userId,
-          usernameOrPhone: r.usernameOrPhone,
-          isPhoneInvite: Boolean(r.isPhoneInvite),
-        })),
+        roster: roster.map((r) => {
+          const parsedJersey = r.jerseyNumber ? Number(r.jerseyNumber) : null;
+          return {
+            playerName: r.playerName.trim(),
+            role: r.role,
+            jerseyNumber: parsedJersey && Number.isInteger(parsedJersey) ? parsedJersey : null,
+            athleteProfileId: r.athleteProfileId || null,
+            userId: r.userId || null,
+            usernameOrPhone: r.usernameOrPhone || null,
+            isPhoneInvite: Boolean(r.isPhoneInvite),
+          };
+        }),
       };
 
       const res = await api.post('/matches/teams', payload);
@@ -553,7 +569,19 @@ export const CreateTeamStudioModal: React.FC<CreateTeamStudioModalProps> = ({
         onClose();
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Could not create team. Please check fields.');
+      const apiErr = err.response?.data?.error;
+      const detailsMsg =
+        Array.isArray(apiErr?.details) && apiErr.details.length > 0
+          ? apiErr.details
+              .map((d: any) => `${d.field ? `${d.field}: ` : ''}${d.message}`)
+              .join(' • ')
+          : '';
+      setError(
+        detailsMsg ||
+          apiErr?.message ||
+          err.response?.data?.message ||
+          'Could not create team. Please check fields.'
+      );
     } finally {
       setSaving(false);
     }

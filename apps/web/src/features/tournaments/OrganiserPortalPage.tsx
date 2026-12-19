@@ -567,7 +567,9 @@ export const OrganiserPortalPage: React.FC = () => {
                       <Sparkles className="w-3 h-3 shrink-0" /> {crest.label} • Official Organiser Pass
                     </span>
                     <h2 className="text-lg sm:text-2xl font-black truncate">{user?.fullName || 'Tournament Organiser'}</h2>
-                    <p className="text-xs text-slate-300 break-all">{user?.email}</p>
+                    <p className="text-xs text-slate-300">
+                      {(user as any)?.isOrganiserVerified ? 'Verified Organiser Account' : 'Sports Ghuru Organiser'}
+                    </p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-4 shrink-0">
@@ -625,7 +627,7 @@ export const OrganiserPortalPage: React.FC = () => {
           passType="ATHLETE"
           title={user?.fullName || 'Tournament Organiser'}
           subtitle={`${tournaments.length} Tournaments Hosted • ${totalEntries} Entries`}
-          codeValue={user?.id || user?.email || 'SG-ORGANISER'}
+          codeValue={user?.id ? `SG-ORG-${user.id.slice(0, 8).toUpperCase()}` : 'SG-ORGANISER'}
           badgeText="OFFICIAL ORGANISER"
         />
 

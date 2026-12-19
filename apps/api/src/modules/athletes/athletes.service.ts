@@ -42,10 +42,21 @@ export class AthletesService {
     gender?: string;
     search?: string;
     verifiedOnly?: boolean;
+    page?: number;
+    limit?: number;
   }) {
+    const page = Math.max(1, Number(filters.page) || 1);
+    const limit = Math.min(60, Math.max(1, Number(filters.limit) || 24));
     const where: any = {
       isPublic: true,
       isMinor: false,
+      NOT: {
+        OR: [
+          { displayName: { contains: 'Test Athlete', mode: 'insensitive' } },
+          { displayName: { contains: 'Pathway Test', mode: 'insensitive' } },
+          { displayName: { contains: 'Security Test', mode: 'insensitive' } },
+        ],
+      },
     };
 
     if (filters.city) where.city = { contains: filters.city, mode: 'insensitive' };
@@ -62,23 +73,33 @@ export class AthletesService {
       where.sportProfiles = { some: { sport: filters.sport } };
     }
 
-    const athletes = await prisma.athleteProfile.findMany({
-      where,
-      include: {
-        sportProfiles: true,
-        achievements: true,
-      },
-      orderBy: [{ isVerified: 'desc' }, { updatedAt: 'desc' }],
-      // Bounded result set: an unbounded public listing is both a scraping aid
-      // and a memory/latency risk as the athlete table grows.
-      take: 500,
-    });
+    const [total, athletes] = await Promise.all([
+      prisma.athleteProfile.count({ where }),
+      prisma.athleteProfile.findMany({
+        where,
+        include: {
+          sportProfiles: true,
+          achievements: true,
+        },
+        orderBy: [{ isVerified: 'desc' }, { updatedAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
 
     // Verified Stats headline: attach each athlete's trust summary (highest
     // level + per-level counts) so directory cards can show it without N+1 calls.
     const formatted = athletes.map((a) => this.formatAthlete(a));
     const trustMap = await trustByAthleteIds(formatted.map((a: any) => a.id));
-    return formatted.map((a: any) => ({ ...a, trust: trustMap.get(a.id) || null }));
+    return {
+      items: formatted.map((a: any) => ({ ...a, trust: trustMap.get(a.id) || null })),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
   }
 
   async resolvePassportCode(rawInput: string, viewerUserId?: string, viewerRole?: string) {
@@ -229,6 +250,9 @@ export class AthletesService {
   }
 
   async getMyDashboard(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404 });
+
     let athlete = await prisma.athleteProfile.findFirst({
       where: { userId },
       include: {
@@ -241,14 +265,24 @@ export class AthletesService {
       },
     });
 
+    // Prevent legacy minor/child profiles from hijacking the logged-in adult's own athlete dashboard.
+    if (athlete && athlete.isMinor && athlete.displayName.toLowerCase() !== user.fullName.toLowerCase()) {
+      await prisma.athleteProfile.update({
+        where: { id: athlete.id },
+        data: { userId: null },
+      });
+      athlete = null;
+    }
+
     if (!athlete) {
-      const user = await prisma.user.findUnique({ where: { id: userId } });
-      if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404 });
+      let baseSlug = slugify(user.fullName) || `athlete-${userId.slice(0, 6)}`;
+      const existingSlug = await prisma.athleteProfile.findUnique({ where: { shareSlug: baseSlug } });
+      if (existingSlug) baseSlug = `${baseSlug}-${userId.slice(0, 4)}`;
 
       athlete = await prisma.athleteProfile.create({
         data: {
           userId,
-          shareSlug: slugify(user.fullName),
+          shareSlug: baseSlug,
           athleteCode: await generateUniqueAthleteCode(),
           displayName: user.fullName,
           ageCategory: 'Open',
@@ -279,6 +313,21 @@ export class AthletesService {
     ]);
     const formatted = this.formatAthlete(athlete, true);
     await this.enrichLiveTrends(formatted.id, formatted.sportProfiles, matchHistory);
+    // Keep sport-profile match counters consistent with verified recorded matchHistory.
+    if (Array.isArray(formatted.sportProfiles)) {
+      formatted.sportProfiles = formatted.sportProfiles.map((sp: any) => {
+        const sportMatches = matchHistory.filter(
+          (m) => String(m.sport || '').toLowerCase() === String(sp.sport || '').toLowerCase()
+        );
+        return {
+          ...sp,
+          stats: {
+            ...(sp.stats || {}),
+            matches: sportMatches.length,
+          },
+        };
+      });
+    }
     const trust = (await trustByAthleteIds([athlete.id])).get(athlete.id) || null;
     const statsProvenance = {
       verifiedMatchCount: matchHistory.filter((m) => m.isVerified).length,

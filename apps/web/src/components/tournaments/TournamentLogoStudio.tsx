@@ -698,13 +698,13 @@ export const TournamentLogoGeneratorStudio: React.FC<{
             </div>
             <div className="min-w-0">
               <label className="block font-bold mb-1" style={{ color: 'var(--ink)' }}>Font Style</label>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {FONTS.map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setDraftConfig((prev) => ({ ...prev, fontStyle: f }))}
-                    className={`min-h-[42px] px-1.5 rounded-xl border text-[11px] font-black tracking-tight truncate ${
+                    className={`min-h-[42px] px-3 rounded-xl border text-[11px] font-black tracking-tight whitespace-nowrap ${
                       draftConfig.fontStyle === f
                         ? 'bg-[#047857] text-white border-[#047857]'
                         : 'border-slate-500/30'
