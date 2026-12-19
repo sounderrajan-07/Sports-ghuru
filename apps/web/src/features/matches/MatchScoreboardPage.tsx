@@ -105,7 +105,9 @@ export const MatchScoreboardPage: React.FC = () => {
   const matchStatusUpper = String(match?.status || '').toUpperCase();
   useEffect(() => {
     if (matchStatusUpper !== 'LIVE' && matchStatusUpper !== 'PAUSED') return;
-    const apiBase = (import.meta as any).env?.VITE_API_URL || 'http://localhost:5000/api/v1';
+    const apiBase = (
+      (import.meta as any).env?.VITE_API_URL || String(api.defaults.baseURL || '/api/v1')
+    ).replace(/\/$/, '');
     setStreamStatus('CONNECTING');
     const es = new EventSource(`${apiBase}/matches/${id}/stream`);
     es.onopen = () => setStreamStatus('CONNECTED');
