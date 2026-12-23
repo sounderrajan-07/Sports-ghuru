@@ -6,6 +6,15 @@ import { useAuth } from '../../context/AuthContext.js';
 import { Badge } from '../../components/common/Badge.js';
 import { Modal } from '../../components/common/Modal.js';
 import { AdminLoginPage } from './AdminLoginPage.js';
+import { AdminShell, AdminSectionId } from './AdminShell.js';
+import { AdminCommandDashboard, CommandCenterData } from './AdminCommandDashboard.js';
+import { ArticlesCmsPanel } from './ArticlesCmsPanel.js';
+import { MediaLibraryPanel } from './MediaLibraryPanel.js';
+import { AdminQueuesPanel } from './AdminQueuesPanel.js';
+import { EntityManagerPanel } from './EntityManagerPanel.js';
+import { AdminCurationPanel } from './AdminCurationPanel.js';
+import { AdminSettingsPanel } from './AdminSettingsPanel.js';
+import { AdminRbacPanel, AdminAuditLogsPanel } from './AdminRbacPanel.js';
 import {
   Shield,
   CheckCircle2,
@@ -37,9 +46,9 @@ export const AdminPortal: React.FC = () => {
   const navigate = useNavigate();
 
   // Navigation tab
-  const [activeTab, setActiveTab] = useState<
-    'news' | 'scores' | 'verification' | 'events' | 'academies' | 'athletes' | 'coaches' | 'tournaments' | 'trials' | 'users' | 'stats'
-  >('news');
+  const [activeTab, setActiveTab] = useState<AdminSectionId>('overview');
+  const [commandCenter, setCommandCenter] = useState<CommandCenterData | null>(null);
+  const [drillFilter, setDrillFilter] = useState<string | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -116,8 +125,25 @@ export const AdminPortal: React.FC = () => {
   const loadAllAdminData = async () => {
     setLoading(true);
     try {
+      if (user?.role === 'EDITOR') {
+        const newsRes = await api.get('/admin/news');
+        if (newsRes.data.success) setNewsList(newsRes.data.data || []);
+        setActiveTab('news');
+        return;
+      }
+      if (user?.role === 'MODERATOR') {
+        const commandRes = await api.get('/admin/command-center').catch(() => ({ data: { success: false, data: null } }));
+        if (commandRes.data?.success && commandRes.data.data) setCommandCenter(commandRes.data.data);
+        setActiveTab((prev) => (prev === 'overview' ? 'overview' : 'verification'));
+        return;
+      }
+      if (user?.role === 'VIEWER') {
+        setActiveTab((prev) => (prev === 'overview' ? 'users' : prev));
+        return;
+      }
       const [
         statsRes,
+        commandRes,
         newsRes,
         scoresRes,
         eventsRes,
@@ -132,6 +158,7 @@ export const AdminPortal: React.FC = () => {
         trialsRes,
       ] = await Promise.all([
         api.get('/admin/stats'),
+        api.get('/admin/command-center').catch(() => ({ data: { success: false, data: null } })),
         api.get('/admin/news'),
         api.get('/admin/scores'),
         api.get('/admin/events'),
@@ -147,6 +174,7 @@ export const AdminPortal: React.FC = () => {
       ]);
 
       if (statsRes.data.success) setStats(statsRes.data.data);
+      if (commandRes.data?.success && commandRes.data.data) setCommandCenter(commandRes.data.data);
       if (newsRes.data.success) setNewsList(newsRes.data.data || []);
       if (scoresRes.data.success) setScoresList(scoresRes.data.data || []);
       if (eventsRes.data.success) setEventsList(eventsRes.data.data || []);
@@ -167,7 +195,7 @@ export const AdminPortal: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isAuthenticated && (user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN')) {
+    if (isAuthenticated && ['SUPER_ADMIN', 'SPORTS_ADMIN', 'EDITOR', 'MODERATOR', 'VIEWER'].includes(user?.role || '')) {
       loadAllAdminData();
     }
   }, [isAuthenticated, user]);
@@ -375,8 +403,8 @@ export const AdminPortal: React.FC = () => {
     );
   }
 
-  // Amaze Times pattern: Unauthenticated visits directly render the secure Admin Login form on /admin
-  if (!isAuthenticated || (user?.role !== 'SUPER_ADMIN' && user?.role !== 'SPORTS_ADMIN')) {
+  // Unauthenticated or non-admin/editor/moderator/viewer visits render the secure Admin Login form on /admin
+  if (!isAuthenticated || !['SUPER_ADMIN', 'SPORTS_ADMIN', 'EDITOR', 'MODERATOR', 'VIEWER'].includes(user?.role || '')) {
     return <AdminLoginPage onLoginSuccess={loadAllAdminData} />;
   }
 
@@ -388,226 +416,64 @@ export const AdminPortal: React.FC = () => {
     );
   }
 
+  const handleDrillDown = (section: AdminSectionId, filterHint?: string) => {
+    setDrillFilter(filterHint || null);
+    setActiveTab(section);
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-20">
-      {/* 1. Header Bar */}
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 sticky top-0 z-40 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/40">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-black text-white">
-                  Sports Ghuru Master Administration
-                </h1>
-                <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  SUPER ADMIN
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Manage News, Live Scores, Competitions, Academies & Users
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>View Website</span>
-            </Link>
-
+    <AdminShell
+      activeSection={activeTab}
+      onSelectSection={(sec) => {
+        setDrillFilter(null);
+        setActiveTab(sec);
+      }}
+      counts={{
+        news: newsList.length,
+        scores: scoresList.length,
+        verification: commandCenter?.actionRequired?.totalActionItems ?? scoresList.filter((s: any) => !s.isVerified).length,
+        events: eventsList.length,
+        academies: allAcademies.length || pendingAcademies.length,
+        athletes: athletesList.length,
+        coaches: coachesList.length,
+        tournaments: tournamentsList.length,
+        trials: trialsList.length,
+        users: usersList.length,
+      }}
+      userFullName={user?.fullName}
+      userRole={user?.role}
+      onRefresh={loadAllAdminData}
+      onLogout={logout}
+    >
+      <div className="space-y-6">
+        {drillFilter && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[#064E3B]/40 border border-[#10B981]/40 text-xs">
+            <span className="font-bold text-[#A3E635]">
+              Filtered view from Command Centre: <strong className="text-white">{drillFilter}</strong>
+            </span>
             <button
-              onClick={loadAllAdminData}
-              title="Refresh Data"
-              className="p-2 text-slate-400 hover:text-white bg-slate-800 rounded-lg transition-colors"
+              type="button"
+              onClick={() => setDrillFilter(null)}
+              className="text-xs font-bold text-slate-300 hover:text-white underline"
             >
-              <RefreshCw className="w-4 h-4" />
+              Clear Filter
             </button>
-
-            <div className="text-right text-xs text-slate-400 hidden sm:block">
-              <span>Logged as: </span>
-              <strong className="text-white">{user?.fullName}</strong>
-            </div>
-
-            <button
-              onClick={async () => {
-                await logout();
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 text-red-300 border border-red-800/60 text-xs font-bold transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* KPI Strip */}
-        {stats && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-slate-400">Sports News</span>
-              <p className="text-xl font-black text-white mt-1">{newsList.length}</p>
-            </div>
-
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-slate-400">Live Matches</span>
-              <p className="text-xl font-black text-white mt-1">{scoresList.length}</p>
-            </div>
-
-            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-slate-400">Competitions</span>
-              <p className="text-xl font-black text-white mt-1">{eventsList.length}</p>
-            </div>
-
-            <div className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-emerald-400">Live Academies</span>
-              <p className="text-xl font-black text-emerald-400 mt-1">{stats.approvedAcademies}</p>
-            </div>
-
-            <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-amber-400">Pending Review</span>
-              <p className="text-xl font-black text-amber-400 mt-1">{stats.pendingAcademies}</p>
-            </div>
-
-            <div className="bg-slate-900/90 border border-blue-500/30 rounded-2xl p-4">
-              <span className="text-xs font-bold uppercase text-blue-400">Total Users</span>
-              <p className="text-xl font-black text-blue-400 mt-1">{stats.totalUsers}</p>
-            </div>
           </div>
         )}
 
-        {/* Tab Selection */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 border-b border-slate-800 mb-8">
-          {[
-            { id: 'news', label: '📰 Sports News & Editorial', count: newsList.length },
-            { id: 'scores', label: '🔴 Live Scores Engine', count: scoresList.length },
-            { id: 'verification', label: '✅ Result Verification', count: scoresList.filter((s: any) => !s.isVerified).length },
-            { id: 'events', label: '🏆 Competitions & Events', count: eventsList.length },
-            { id: 'academies', label: '🛡️ Academies & Verifications', count: pendingAcademies.length },
-            { id: 'athletes', label: '🏅 Athletes & Claims', count: athletesList.length },
-            { id: 'coaches', label: '🎓 Sports Coaches', count: coachesList.length },
-            { id: 'tournaments', label: '🏟️ Tournaments', count: tournamentsList.length },
-            { id: 'trials', label: '📋 Trial Bookings', count: trialsList.length },
-            { id: 'users', label: '👥 Registered Users', count: usersList.length },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
-                activeTab === tab.id
-                  ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/30'
-                  : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-xs bg-slate-950/60 font-semibold">
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
+        {activeTab === 'overview' && commandCenter && (
+          <AdminCommandDashboard data={commandCenter} onDrillDown={handleDrillDown} />
+        )}
 
         {/* TAB 1: NEWS MANAGEMENT */}
         {activeTab === 'news' && (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-black text-white">Sports Editorial News Articles</h3>
-                <p className="text-xs text-slate-400">Publish breaking stories, match reports, and player profiles</p>
-              </div>
-              <button
-                onClick={() => setShowNewsModal(true)}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Publish New Story</span>
-              </button>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-xl">
-              <div className="divide-y divide-slate-800">
-                {newsList.map((item) => (
-                  <div key={item.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-850/50 transition-colors">
-                    <div className="flex items-start gap-4">
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title}
-                        className="w-20 h-16 rounded-xl object-cover shrink-0" loading="lazy" decoding="async" />
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-extrabold uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400">
-                            {item.sport}
-                          </span>
-                          {item.isBreaking && (
-                            <span className="text-xs font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white animate-pulse">
-                              BREAKING
-                            </span>
-                          )}
-                          {item.isTrending && (
-                            <span className="text-xs font-black uppercase px-2 py-0.5 rounded bg-amber-500 text-slate-950">
-                              TRENDING
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="font-bold text-sm text-white leading-snug line-clamp-1">{item.title}</h4>
-                        <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                          <span>By {item.authorName}</span>
-                          <span>•</span>
-                          <span>{item.viewsCount} reads</span>
-                          <span>•</span>
-                          <span>{new Date(item.publishedAt).toLocaleDateString()}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        onClick={() => handleToggleNewsBreaking(item.id, item.isBreaking)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          item.isBreaking
-                            ? 'bg-red-600/20 text-red-400 border border-red-500/40'
-                            : 'bg-slate-800 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {item.isBreaking ? 'Breaking: ON' : 'Make Breaking'}
-                      </button>
-
-                      <button
-                        onClick={() => handleToggleNewsTrending(item.id, item.isTrending)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          item.isTrending
-                            ? 'bg-amber-600/20 text-amber-400 border border-amber-500/40'
-                            : 'bg-slate-800 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {item.isTrending ? 'Trending: ON' : 'Make Trending'}
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteNews(item.id)}
-                        className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-800 rounded-lg transition-colors"
-                        title="Delete Article"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <ArticlesCmsPanel initialArticles={newsList} onChanged={loadAllAdminData} />
         )}
 
-        {/* TAB: RESULT VERIFICATION QUEUE */}
+        {/* TAB: RESULT VERIFICATION & UNIFIED QUEUES */}
         {activeTab === 'verification' && (
           <div className="space-y-6">
+            <AdminQueuesPanel initialTab={drillFilter} onChanged={loadAllAdminData} />
             <MatchVerificationQueuePanel />
           </div>
         )}
@@ -701,6 +567,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB 3: EVENTS & COMPETITIONS */}
         {activeTab === 'events' && (
           <div className="space-y-6">
+            <EntityManagerPanel
+              entityType="events"
+              title="Competitions & Events Control"
+              subtitle="Direct creation, full profile, edit, feature, hide, suspend & CSV export"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-black text-white">Competitions, Tournaments & Marathons</h3>
@@ -766,6 +639,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB 4: ACADEMIES MANAGEMENT & VERIFICATION */}
         {activeTab === 'academies' && (
           <div className="space-y-8">
+            <EntityManagerPanel
+              entityType="academies"
+              title="Academies Control Centre"
+              subtitle="Create academies directly, inspect full profiles & audit history, edit, verify, feature, suspend & export CSV"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             {/* 1. Pending Verification Queue */}
             <div>
               <h3 className="text-lg font-black text-white mb-1">
@@ -833,7 +713,7 @@ export const AdminPortal: React.FC = () => {
               <h3 className="text-lg font-black text-white mb-1">All Registered Academies ({allAcademies.length})</h3>
               <p className="text-xs text-slate-400 mb-4">Toggle featured placement and review status</p>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-slate-950/60 text-slate-400 uppercase tracking-wider font-bold border-b border-slate-800">
                     <tr>
@@ -890,6 +770,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB 5: REGISTERED USERS MANAGEMENT */}
         {activeTab === 'users' && (
           <div className="space-y-6">
+            <EntityManagerPanel
+              entityType="users"
+              title="Users & Roles Control"
+              subtitle="Create users, assign roles, trigger password resets, view last-login & linked profiles, suspend/reactivate, reveal PII (audit-logged) & export CSV"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             <div>
               <h3 className="text-lg font-black text-white">Registered Users & Role Management</h3>
               <p className="text-xs text-slate-400">Suspend, activate, or elevate permissions across Sports Ghuru</p>
@@ -994,6 +881,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB: ATHLETES & CLAIMS */}
         {activeTab === 'athletes' && (
           <div className="space-y-6">
+            <EntityManagerPanel
+              entityType="athletes"
+              title="Athletes Directory Control"
+              subtitle="Create athlete profiles directly, inspect full profile & history, edit, verify, feature, hide & export CSV"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             {claimsList.filter((c) => c.status === 'PENDING').length > 0 && (
               <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-5 space-y-3">
                 <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
@@ -1158,6 +1052,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB: SPORTS COACHES */}
         {activeTab === 'coaches' && (
           <div className="space-y-4">
+            <EntityManagerPanel
+              entityType="coaches"
+              title="Coaches Control Centre"
+              subtitle="Create coaches directly, inspect full profile & history, edit, verify, feature, hide, suspend & export CSV"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             <div>
               <h3 className="text-lg font-black text-white">Sports Coaches Governance</h3>
               <p className="text-xs text-slate-400">Verify certified coaches and moderate public directory profiles</p>
@@ -1214,6 +1115,13 @@ export const AdminPortal: React.FC = () => {
         {/* TAB: TOURNAMENTS & ORGANISERS */}
         {activeTab === 'tournaments' && (
           <div className="space-y-6">
+            <EntityManagerPanel
+              entityType="tournaments"
+              title="Tournaments Control Centre"
+              subtitle="Create tournaments directly, inspect full profile & history, edit, feature, hide, suspend & export CSV"
+              userRole={user?.role}
+              onChanged={loadAllAdminData}
+            />
             <div>
               <h3 className="text-lg font-black text-white">Tournaments, Featuring &amp; Moderation</h3>
               <p className="text-xs text-slate-400">
@@ -1413,7 +1321,7 @@ export const AdminPortal: React.FC = () => {
                     value={suspendReasonText}
                     onChange={(e) => setSuspendReasonText(e.target.value)}
                     placeholder="Reason for suspension (e.g., Unverified entry fee details)"
-                    className="flex-1 min-w-[240px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                    className="flex-1 min-w-0 w-full sm:min-w-[240px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
                   />
                   <button type="submit" className="px-4 py-2 rounded-xl bg-rose-600 text-white font-black">
                     Confirm Suspend
@@ -1572,6 +1480,45 @@ export const AdminPortal: React.FC = () => {
             </div>
           </div>
         )}
+
+        {activeTab === 'audit-logs' && <AdminAuditLogsPanel />}
+
+        {activeTab === 'media' && <MediaLibraryPanel />}
+
+        {activeTab === 'officials' && (
+          <EntityManagerPanel
+            entityType="officials"
+            title="Officials & Scorers Directory"
+            subtitle="Create, edit, verify, feature, suspend, inspect audit history, and export CSV"
+            userRole={user?.role}
+            switcherTypes={[
+              { type: 'officials', label: 'Match Officials' },
+              { type: 'scorers', label: 'Certified Scorers' },
+            ]}
+            onChanged={loadAllAdminData}
+          />
+        )}
+
+        {activeTab === 'programs' && (
+          <EntityManagerPanel
+            entityType="camps"
+            title="Camps, Courses & Facilities"
+            subtitle="Create, edit, feature, hide, suspend, inspect history, and export CSV"
+            userRole={user?.role}
+            switcherTypes={[
+              { type: 'camps', label: 'Training Camps' },
+              { type: 'courses', label: 'Training Courses' },
+              { type: 'facilities', label: 'Sports Facilities' },
+            ]}
+            onChanged={loadAllAdminData}
+          />
+        )}
+
+        {activeTab === 'banners' && <AdminCurationPanel onChanged={loadAllAdminData} />}
+
+        {activeTab === 'settings' && <AdminSettingsPanel onChanged={loadAllAdminData} />}
+
+        {activeTab === 'roles' && <AdminRbacPanel userRole={user?.role} />}
       </div>
 
       {/* CREATE NEWS MODAL */}
@@ -2021,6 +1968,6 @@ export const AdminPortal: React.FC = () => {
           </button>
         </div>
       </Modal>
-    </div>
+    </AdminShell>
   );
 };

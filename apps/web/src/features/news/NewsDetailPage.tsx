@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useSeo } from '../../lib/seo.js';
 import {
@@ -18,17 +18,31 @@ import {
 
 export const NewsDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const [article, setArticle] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
+  const [lang, setLang] = useState<'en' | 'ta'>('en');
 
   useEffect(() => {
     const fetchArticle = async () => {
       setLoading(true);
       try {
-        const res = await api.get(`/news/${slug}`);
+        const readKey = `sg_read_${slug}`;
+        const isNewReader = typeof window !== 'undefined' && !localStorage.getItem(readKey);
+        const res = await api.get(`/news/${slug}`, {
+          headers: isNewReader ? { 'x-sg-new-reader': '1' } : undefined,
+        });
         if (res.data.success) {
+          if (res.data.data?.redirectToSlug) {
+            navigate(`/news/${res.data.data.redirectToSlug}`, { replace: true });
+            return;
+          }
+          if (isNewReader && typeof window !== 'undefined') {
+            localStorage.setItem(readKey, '1');
+          }
           setArticle(res.data.data);
+          setLang('en');
         }
       } catch (err) {
         console.error('Failed to load news article', err);
@@ -39,14 +53,14 @@ export const NewsDetailPage: React.FC = () => {
 
     if (slug) fetchArticle();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [slug]);
+  }, [slug, navigate]);
 
   useSeo(
     article
       ? {
-          title: article.title,
-          description: (article.summary || '').slice(0, 160),
-          image: article.imageUrl,
+          title: article.metaTitle || article.title,
+          description: (article.metaDescription || article.summary || '').slice(0, 160),
+          image: article.ogImageUrl || article.imageUrl,
           type: 'article',
         }
       : null,
@@ -55,6 +69,7 @@ export const NewsDetailPage: React.FC = () => {
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
     setCopied(true);
+    if (slug) api.post(`/news/${slug}/share`).catch(() => {});
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -91,7 +106,12 @@ export const NewsDetailPage: React.FC = () => {
   }
 
   // Split content into readable paragraphs if necessary
-  const paragraphs = article.content.split('\n\n');
+  const hasTamil = article.tamilStatus === 'APPROVED' && Boolean(article.titleTa && article.contentTa);
+  const displayTitle = lang === 'ta' && hasTamil ? article.titleTa : article.title;
+  const displaySubtitle = lang === 'ta' && hasTamil ? article.subtitleTa : article.subtitle;
+  const displaySummary = lang === 'ta' && hasTamil ? article.summaryTa || article.summary : article.summary;
+  const displayContent = lang === 'ta' && hasTamil ? article.contentTa : article.content;
+  const paragraphs = (displayContent || '').split('\n\n');
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
@@ -106,6 +126,24 @@ export const NewsDetailPage: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2">
+            {hasTamil && (
+              <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`px-2.5 py-1 rounded-md ${lang === 'en' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-300'}`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('ta')}
+                  className={`px-2.5 py-1 rounded-md ${lang === 'ta' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-300'}`}
+                >
+                  தமிழ்
+                </button>
+              </div>
+            )}
             <button
               onClick={handleShare}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
@@ -138,14 +176,19 @@ export const NewsDetailPage: React.FC = () => {
           </span>
         </div>
 
-        {/* Headline */}
+        {/* Headline & Dek */}
         <h1 className="text-[28px] sm:text-[34px] font-extrabold sg-text-ink tracking-tight leading-[1.2]">
-          {article.title}
+          {displayTitle}
         </h1>
+        {displaySubtitle && (
+          <p className="mt-2 text-base sm:text-lg text-slate-300 font-semibold leading-snug">
+            {displaySubtitle}
+          </p>
+        )}
 
         {/* Article Summary Lead */}
         <p className="mt-4 text-lg sm:text-xl text-slate-300 font-normal leading-relaxed border-l-4 border-emerald-500 pl-4 py-1">
-          {article.summary}
+          {displaySummary}
         </p>
 
         {/* Metadata & Author Row */}
@@ -191,21 +234,37 @@ export const NewsDetailPage: React.FC = () => {
         <div className="mt-8 relative rounded-2xl overflow-hidden sg-card">
           <img
             src={article.imageUrl}
-            alt={article.title}
+            alt={article.coverAlt || article.title}
             className="w-full h-auto max-h-[500px] object-cover" loading="lazy" decoding="async" />
           <div className="bg-slate-900/90 text-slate-400 text-xs px-4 py-2 flex items-center justify-between border-t border-slate-800">
-            <span>Sports Ghuru Exclusive Photography • {article.sport}</span>
-            <span>Verified Source</span>
+            <span>{article.coverCredit || `Sports Ghuru Exclusive Photography • ${article.sport}`}</span>
+            <span>{article.sourceAttribution || 'Verified Source'}</span>
           </div>
         </div>
 
         {/* Main Editorial Text */}
-        <div className="mt-10 prose prose-invert max-w-none space-y-6 text-slate-200 text-base sm:text-lg leading-relaxed">
-          {paragraphs.map((p: string, idx: number) => (
-            <p key={idx} className="first-letter:text-4xl first-letter:font-black first-letter:text-emerald-400 first-letter:mr-1">
-              {p}
-            </p>
-          ))}
+        <div className="mt-10 prose prose-invert max-w-none space-y-5 text-slate-200 text-base sm:text-lg leading-relaxed">
+          {paragraphs.map((p: string, idx: number) => {
+            const trimmed = p.trim();
+            if (trimmed.startsWith('## ')) {
+              return <h2 key={idx} className="text-xl sm:text-2xl font-black text-white pt-2">{trimmed.slice(3)}</h2>;
+            }
+            if (trimmed.startsWith('### ')) {
+              return <h3 key={idx} className="text-lg sm:text-xl font-bold text-emerald-300 pt-1">{trimmed.slice(4)}</h3>;
+            }
+            if (trimmed.startsWith('> ')) {
+              return (
+                <blockquote key={idx} className="border-l-4 border-emerald-500 pl-4 italic text-slate-300 bg-slate-900/50 py-2 rounded-r-xl">
+                  {trimmed.slice(2)}
+                </blockquote>
+              );
+            }
+            return (
+              <p key={idx} className={idx === 0 ? 'first-letter:text-4xl first-letter:font-black first-letter:text-emerald-400 first-letter:mr-1' : ''}>
+                {trimmed}
+              </p>
+            );
+          })}
         </div>
 
         {/* Tags */}

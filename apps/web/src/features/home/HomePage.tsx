@@ -57,6 +57,7 @@ export const HomePage: React.FC = () => {
   const [selectedLocality, setSelectedLocality] = useState<string>('');
   const [academySearch, setAcademySearch] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [curation, setCuration] = useState<any | null>(null);
 
   // Trial Modal State
   const [trialAcademy, setTrialAcademy] = useState<any | null>(null);
@@ -67,7 +68,7 @@ export const HomePage: React.FC = () => {
     queryKey: ['home-feed'],
     staleTime: 60_000,
     queryFn: async () => {
-      const [newsRes, breakingRes, trendRes, scoresRes, eventsRes, acRes, trnRes, athRes] =
+      const [newsRes, breakingRes, trendRes, scoresRes, eventsRes, acRes, trnRes, athRes, curRes] =
         await Promise.allSettled([
           api.get('/news?limit=10'),
           api.get('/news/breaking'),
@@ -77,9 +78,11 @@ export const HomePage: React.FC = () => {
           api.get('/academies?limit=8'),
           api.get('/tournaments?limit=4'),
           api.get('/athletes?limit=4'),
+          api.get('/curation'),
         ]);
       const val = (r: PromiseSettledResult<any>) =>
         r.status === 'fulfilled' && r.value.data.success ? r.value.data.data || [] : [];
+      const curData = curRes.status === 'fulfilled' && curRes.value.data?.success ? curRes.value.data.data : null;
       return {
         news: val(newsRes),
         breaking: val(breakingRes),
@@ -89,6 +92,7 @@ export const HomePage: React.FC = () => {
         academies: val(acRes),
         tournaments: val(trnRes).slice(0, 4),
         athletes: val(athRes).slice(0, 4),
+        curation: curData,
       };
     },
   });
@@ -96,7 +100,14 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     const d = homeQueries.data;
     if (!d) return;
-    setNews(d.news);
+    const cur = d.curation;
+    setCuration(cur);
+
+    // Merge curated featured picks first (one source of truth)
+    const featuredArticles: any[] = cur?.featured?.articles || [];
+    const seenNewsIds = new Set(featuredArticles.map((a: any) => a.id));
+    setNews([...featuredArticles, ...(d.news || []).filter((n: any) => !seenNewsIds.has(n.id))]);
+
     setBreakingNews(d.breaking);
     setTrendingNews(d.trending);
     setLiveMatches(
@@ -111,9 +122,9 @@ export const HomePage: React.FC = () => {
       )
     );
     setSportsEvents(d.events);
-    setAcademies(d.academies);
-    setTournaments(d.tournaments);
-    setTrendingAthletes(d.athletes);
+    setAcademies(cur?.featured?.academies?.length ? cur.featured.academies : d.academies);
+    setTournaments(cur?.featured?.tournaments?.length ? cur.featured.tournaments.slice(0, 4) : d.tournaments);
+    setTrendingAthletes(cur?.featured?.athletes?.length ? cur.featured.athletes.slice(0, 4) : d.athletes);
     setLoading(false);
   }, [homeQueries.data]);
 
@@ -175,10 +186,39 @@ export const HomePage: React.FC = () => {
   // state below instead of silently showing other tabs' matches (SG-UI-32).
   const shownMatches = filteredHomeMatches.slice(0, 3);
 
+  const sectionList: Array<{ sectionKey: string; isEnabled: boolean; orderIndex: number }> = curation?.sections || [];
+  const isSectionEnabled = (key: string) => {
+    const found = sectionList.find((s) => s.sectionKey === key);
+    return found ? found.isEnabled : true;
+  };
+  const getSectionOrder = (key: string, fallback: number) => {
+    const found = sectionList.find((s) => s.sectionKey === key);
+    return found ? found.orderIndex : fallback;
+  };
+  const topBanners = (curation?.banners || []).filter((b: any) => b.position === 'HERO_TOP');
+  const midBanners = (curation?.banners || []).filter((b: any) => b.position === 'MID_PAGE');
+
   return (
-    <div className="min-h-screen bg-brand-midnight text-slate-100">
+    <div className="min-h-screen bg-brand-midnight text-slate-100 flex flex-col">
+      {topBanners.length > 0 && (
+        <div className="max-w-7xl mx-auto w-full px-4 pt-4" style={{ order: -1 }}>
+          {topBanners.map((b: any) => (
+            <a
+              key={b.id}
+              href={b.linkUrl || '#'}
+              className="block rounded-2xl overflow-hidden border border-slate-800 hover:border-emerald-500/40 transition-colors"
+            >
+              <img src={b.imageUrl} alt={b.title} className="w-full h-28 sm:h-40 object-cover" />
+            </a>
+          ))}
+        </div>
+      )}
+
       {/* 1. Welcome Hero & Multi-Sport Live Match Hub */}
-      <section className="sg-hero-gradient border-b border-slate-800/80 py-6 sm:py-8 px-4">
+      <section
+        className={`sg-hero-gradient border-b border-slate-800/80 py-6 sm:py-8 px-4 ${!isSectionEnabled('HERO_MATCHES') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('HERO_MATCHES', 0) }}
+      >
         <div className="max-w-7xl mx-auto space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -263,7 +303,10 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 1.2 Interactive 7-Sport Selector Hub */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 space-y-3">
+      <section
+        className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-7 space-y-3 ${!isSectionEnabled('SPORTS_GRID') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('SPORTS_GRID', 2) }}
+      >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base sm:text-xl font-black text-white">Explore Supported Sports</h2>
@@ -382,7 +425,10 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 2. Top News Grid (Lead Editorial + Trending Desk) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-10">
+      <section
+        className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 pb-10 ${!isSectionEnabled('NEWS_DESK') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('NEWS_DESK', 1) }}
+      >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Main Lead Story */}
           <div className="lg:col-span-8 space-y-6">
@@ -541,7 +587,10 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 3. PROMINENT VERIFIED ACADEMY & USER ECOSYSTEM SECTION */}
-      <section className="bg-slate-900/60 border-t border-b border-slate-800 py-16">
+      <section
+        className={`bg-slate-900/60 border-t border-b border-slate-800 py-16 ${!isSectionEnabled('ACADEMIES') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('ACADEMIES', 3) }}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
@@ -699,7 +748,10 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 4. DEDICATED SPOTLIGHT: EMPOWERING GIRLS IN SPORTS / பெண்கள் விளையாட்டு அரங்கம் */}
-      <section className="bg-gradient-to-b from-slate-950 via-pink-950/20 to-slate-950 border-t border-b border-pink-900/30 py-16">
+      <section
+        className={`bg-gradient-to-b from-slate-950 via-pink-950/20 to-slate-950 border-t border-b border-pink-900/30 py-16 ${!isSectionEnabled('GIRLS_SPOTLIGHT') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('GIRLS_SPOTLIGHT', 4) }}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Section Header */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
@@ -834,7 +886,10 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 5. Sport-Specific Editorial Rows (Cricket & Football) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-12">
+      <section
+        className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-16 space-y-12 ${!isSectionEnabled('CRICKET_NEWS') ? 'hidden' : ''}`}
+        style={{ order: getSectionOrder('CRICKET_NEWS', 5) }}
+      >
         <div>
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
@@ -860,10 +915,26 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 6. Featured Tournaments & Trending Athletes */}
-      {(tournaments.length > 0 || trendingAthletes.length > 0) && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-10">
-          {tournaments.length > 0 && (
+      {midBanners.length > 0 && (
+        <div className="max-w-7xl mx-auto w-full px-4 pb-8" style={{ order: 5 }}>
+          {midBanners.map((b: any) => (
+            <a
+              key={b.id}
+              href={b.linkUrl || '#'}
+              className="block rounded-2xl overflow-hidden border border-slate-800 hover:border-emerald-500/40 transition-colors"
+            >
+              <img src={b.imageUrl} alt={b.title} className="w-full h-28 sm:h-36 object-cover" />
+            </a>
+          ))}
+        </div>
+      )}
+
+      {/* 6. Featured Tournaments */}
+      {isSectionEnabled('FEATURED_TOURNAMENTS') && tournaments.length > 0 && (
+        <section
+          className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12 space-y-4"
+          style={{ order: getSectionOrder('FEATURED_TOURNAMENTS', 6) }}
+        >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -909,9 +980,15 @@ export const HomePage: React.FC = () => {
                 ))}
               </div>
             </div>
-          )}
+        </section>
+      )}
 
-          {trendingAthletes.length > 0 && (
+      {/* 7. Trending Verified Athletes */}
+      {isSectionEnabled('TRENDING_ATHLETES') && trendingAthletes.length > 0 && (
+        <section
+          className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 space-y-4"
+          style={{ order: getSectionOrder('TRENDING_ATHLETES', 7) }}
+        >
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -928,7 +1005,6 @@ export const HomePage: React.FC = () => {
                 ))}
               </div>
             </div>
-          )}
         </section>
       )}
 

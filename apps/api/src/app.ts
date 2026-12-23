@@ -33,6 +33,7 @@ import { tournamentOsRoutes } from './modules/tournament-os/tournament-os.routes
 import { courseRoutes } from './modules/courses/courses.routes.js';
 import { officialRoutes } from './modules/officials/officials.routes.js';
 import { scorerRoutes } from './modules/scorers/scorers.routes.js';
+import { curationRoutes } from './modules/curation/curation.routes.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -199,6 +200,7 @@ export function createApp() {
   app.use('/api/v1/courses', courseRoutes);
   app.use('/api/v1/officials', officialRoutes);
   app.use('/api/v1/scorers', scorerRoutes);
+  app.use('/api/v1/curation', curationRoutes);
 
   // JSON 404 instead of Express' HTML error page (avoids leaking the stack).
   app.use(notFoundHandler);

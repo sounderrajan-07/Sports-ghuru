@@ -237,6 +237,23 @@ export class AcademyOsController {
       if (!name || !locality) {
         return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'Branch name and locality required' } });
       }
+      // Enforce SubscriptionPlan.maxLocations at API level
+      const activeSub = await prisma.academySubscription.findFirst({
+        where: { academyId, status: 'ACTIVE' },
+        include: { plan: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      const maxLocations = activeSub?.plan?.maxLocations ?? 1;
+      const existingBranches = await prisma.academyBranch.count({ where: { academyId, isActive: true } });
+      if (existingBranches >= maxLocations) {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'PLAN_LIMIT_EXCEEDED',
+            message: `Your current plan allows up to ${maxLocations} branch location(s). Upgrade your plan to add more.`,
+          },
+        });
+      }
       const branch = await prisma.academyBranch.create({
         data: {
           academyId,

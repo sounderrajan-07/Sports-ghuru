@@ -30,6 +30,19 @@ export const LiveScoreTicker: React.FC = () => {
     staleTime: 60_000,
   });
 
+  const curationQuery = useQuery({
+    queryKey: ['public-curation'],
+    queryFn: async () => {
+      const res = await api.get('/curation');
+      return res.data?.success ? res.data.data : null;
+    },
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+
+  const tickerCfg = curationQuery.data?.ticker;
+  const maxItems = tickerCfg?.maxItems ?? 12;
+
   const displayMatches = useMemo(() => {
     const seen = new Set<string>();
     const out: any[] = [];
@@ -38,9 +51,14 @@ export const LiveScoreTicker: React.FC = () => {
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(m);
+      if (out.length >= maxItems) break;
     }
     return out;
-  }, [scoresQuery.data]);
+  }, [scoresQuery.data, maxItems]);
+
+  if (tickerCfg && tickerCfg.enabled === false) {
+    return null;
+  }
 
   const loadingTicker = scoresQuery.isPending;
   const breakingNews: any[] = breakingQuery.data ?? [];

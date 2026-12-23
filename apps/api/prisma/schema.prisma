@@ -18,6 +18,9 @@ model User {
   isOrganiserVerified Boolean  @default(false)
   isScorerVerified    Boolean  @default(false)
   phoneVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  suspendedReason     String?
+  passwordResetRequestedAt DateTime?
   createdAt           DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -51,6 +54,7 @@ model Academy {
   rejectionReason    String?
   verifiedAt         DateTime?
   isFeatured         Boolean  @default(false)
+  featuredOrder      Int      @default(0)
   rating             Float    @default(4.8)
   reviewCount        Int      @default(0)
   createdAt          DateTime @default(now())
@@ -190,6 +194,12 @@ model CoachProfile {
   bio                String
   hourlyRateInr      Int      @default(500)
   isVerified         Boolean  @default(true)
+  verificationStatus String   @default("APPROVED") // PENDING, APPROVED, REJECTED, INFO_REQUESTED
+  reviewNotes        String?
+  status             String   @default("ACTIVE") // ACTIVE, SUSPENDED, HIDDEN
+  suspendedReason    String?
+  isFeatured         Boolean  @default(false)
+  isHidden           Boolean  @default(false)
   rating             Float    @default(4.9)
   photoUrl           String?
   createdAt          DateTime @default(now())
@@ -212,6 +222,9 @@ model SportsFacility {
   imageUrl      String?
   rating        Float    @default(4.7)
   isVerified    Boolean  @default(true)
+  isFeatured    Boolean  @default(false)
+  isHidden      Boolean  @default(false)
+  suspendedReason String?
   createdAt     DateTime @default(now())
 }
 
@@ -231,6 +244,9 @@ model Camp {
   description     String
   imageUrl        String?
   status          String   @default("OPEN")
+  isFeatured      Boolean  @default(false)
+  isHidden        Boolean  @default(false)
+  suspendedReason String?
   createdAt       DateTime @default(now())
 }
 
@@ -342,24 +358,100 @@ model AuditLog {
 }
 
 model NewsArticle {
-  id              String   @id @default(uuid())
-  title           String
-  slug            String   @unique
-  summary         String
-  content         String
-  sport           String   // Cricket, Football, Kabaddi, Badminton, Chess, Athletics, Tennis, General
-  category        String   // BREAKING, TOP_STORY, MATCH_REPORT, GRASSROOTS, EXCLUSIVE, INTERVIEW
-  imageUrl        String
-  authorName      String   @default("Sports Ghuru Editorial Desk")
-  authorRole      String   @default("Senior Sports Correspondent")
-  readTimeMinutes Int      @default(3)
-  isBreaking      Boolean  @default(false)
-  isTrending      Boolean  @default(false)
-  viewsCount      Int      @default(0)
-  tagsJson        String   // JSON stringified array of tags
-  publishedAt     DateTime @default(now())
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  title                String
+  slug                 String   @unique
+  subtitle             String?
+  summary              String
+  content              String
+  titleTa              String?
+  subtitleTa           String?
+  summaryTa            String?
+  contentTa            String?
+  tamilStatus          String   @default("NONE") // NONE, DRAFT, APPROVED
+  tamilApprovedByUserId String?
+  tamilApprovedAt      DateTime?
+  sport                String   // Cricket, Football, Kabaddi, Badminton, Chess, Athletics, Tennis, General
+  category             String   // Match Report, Tournament News, Academy Spotlight, Athlete Story, Coaching Tips, Announcements, Women & Girls, School/College
+  status               String   @default("PUBLISHED") // DRAFT, IN_REVIEW, SCHEDULED, PUBLISHED, ARCHIVED
+  scheduledAt          DateTime?
+  imageUrl             String
+  coverAlt             String?
+  coverCredit          String?
+  coverCropJson        String?
+  authorName           String   @default("Sports Ghuru Editorial Desk")
+  authorRole           String   @default("Senior Sports Correspondent")
+  authorUserId         String?
+  sourceAttribution    String?
+  readTimeMinutes      Int      @default(3)
+  isBreaking           Boolean  @default(false)
+  breakingExpiresAt    DateTime?
+  isFeatured           Boolean  @default(false)
+  featuredOrder        Int      @default(0)
+  isTrending           Boolean  @default(false)
+  trendingOverride     Boolean? // null = auto by views, true/false = manual override
+  viewsCount           Int      @default(0)
+  uniqueReadersCount   Int      @default(0)
+  sharesCount          Int      @default(0)
+  metaTitle            String?
+  metaDescription      String?
+  ogImageUrl           String?
+  sitemapInclude       Boolean  @default(true)
+  tagsJson             String   // JSON stringified array of free tags
+  sportTagsJson        String   @default("[]")
+  areaTagsJson         String   @default("[]")
+  linkedMatchId        String?
+  linkedTournamentId   String?
+  linkedAthleteId      String?
+  linkedAcademyId      String?
+  reviewedByUserId     String?
+  reviewedAt           DateTime?
+  publishedAt          DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  revisions            NewsRevision[]
+  slugRedirects        NewsSlugRedirect[]
+}
+
+model NewsSlugRedirect {
+  id        String      @id @default(uuid())
+  oldSlug   String      @unique
+  articleId String
+  article   NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+}
+
+model MediaAsset {
+  id               String   @id @default(uuid())
+  url              String
+  altText          String?
+  credit           String?
+  mimeType         String   @default("image/jpeg")
+  sizeBytes        Int      @default(0)
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
+}
+
+model NewsRevision {
+  id             String      @id @default(uuid())
+  articleId      String
+  article        NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  versionNumber  Int
+  title          String
+  subtitle       String?
+  summary        String
+  content        String
+  category       String
+  sport          String
+  status         String
+  snapshotJson   String
+  editedByUserId String?
+  editedByName   String?
+  note           String?
+  createdAt      DateTime    @default(now())
+
+  @@index([articleId, versionNumber])
 }
 
 model LiveMatch {
@@ -401,6 +493,10 @@ model SportsEvent {
   imageUrl        String?
   description     String
   status          String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED
+  isVerified      Boolean  @default(true)
+  isFeatured      Boolean  @default(false)
+  isHidden        Boolean  @default(false)
+  suspendedReason String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -433,6 +529,8 @@ model AthleteProfile {
   isMinor          Boolean  @default(false)
   isPublic         Boolean  @default(true)
   isVerified       Boolean  @default(false)
+  isFeatured       Boolean  @default(false)
+  featuredOrder    Int      @default(0)
   identityVerified Boolean  @default(false)
   statsVerified    Boolean  @default(false)
   claimStatus      String   @default("CLAIMED") // CLAIMED, UNCLAIMED, PENDING_CLAIM
@@ -1188,6 +1286,9 @@ model TrainingCourse {
   curriculumJson  String            @default("[]")
   description     String?
   status          String            @default("PUBLISHED") // DRAFT, PUBLISHED, ARCHIVED
+  isFeatured      Boolean           @default(false)
+  isHidden        Boolean           @default(false)
+  suspendedReason String?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -1280,6 +1381,12 @@ model OfficialProfile {
   matchesOfficiated Int      @default(0)
   contactPhone      String?
   isVerified        Boolean  @default(false)
+  verificationStatus String  @default("PENDING") // PENDING, APPROVED, REJECTED, INFO_REQUESTED
+  reviewNotes       String?
+  status            String   @default("ACTIVE")
+  suspendedReason   String?
+  isFeatured        Boolean  @default(false)
+  isHidden          Boolean  @default(false)
   isAvailable       Boolean  @default(true)
   bio               String?
   createdAt         DateTime @default(now())
@@ -1367,6 +1474,13 @@ model ScorerListing {
   rateInrPerMatch Int      @default(500)
   experienceYears Int      @default(1)
   bio             String?
+  isVerified      Boolean  @default(false)
+  verificationStatus String @default("PENDING") // PENDING, APPROVED, REJECTED, INFO_REQUESTED
+  reviewNotes     String?
+  status          String   @default("ACTIVE")
+  suspendedReason String?
+  isFeatured      Boolean  @default(false)
+  isHidden        Boolean  @default(false)
   isAvailable     Boolean  @default(true)
   ratingAvg       Float    @default(0)
   ratingCount     Int      @default(0)
@@ -1409,6 +1523,103 @@ model ScorerRating {
   createdAt     DateTime      @default(now())
 
   @@index([listingId])
+}
+
+model ContentReport {
+  id               String    @id @default(uuid())
+  resourceType     String    // NEWS_COMMENT, NEWS_ARTICLE, ATHLETE_PROFILE, MATCH_COMMENTARY, ACADEMY, OTHER
+  resourceId       String
+  reason           String
+  details          String?
+  reporterUserId   String?
+  status           String    @default("OPEN") // OPEN, RESOLVED, DISMISSED
+  resolutionNote   String?
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([resourceType, resourceId])
+}
+
+model HomepageSectionConfig {
+  id         String   @id @default(uuid())
+  sectionKey String   @unique
+  title      String
+  isEnabled  Boolean  @default(true)
+  orderIndex Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+model HomepageBanner {
+  id         String    @id @default(uuid())
+  title      String
+  imageUrl   String
+  linkUrl    String?
+  position   String    @default("HERO_TOP") // HERO_TOP, MID_PAGE, FOOTER_STRIP
+  audience   String    @default("ALL") // ALL, ATHLETES, PARENTS, ACADEMIES
+  startsAt   DateTime?
+  endsAt     DateTime?
+  isActive   Boolean   @default(true)
+  orderIndex Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model MasterDataItem {
+  id         String   @id @default(uuid())
+  category   String   // SPORT, ARTICLE_CATEGORY, CHENNAI_AREA, AGE_GROUP
+  label      String
+  value      String
+  orderIndex Int      @default(0)
+  isActive   Boolean  @default(true)
+  metaJson   String   @default("{}")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([category, value])
+  @@index([category, isActive, orderIndex])
+}
+
+model HomepageCurationSetting {
+  key       String   @id
+  valueJson String   @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+model PlatformSetting {
+  key             String   @id
+  group           String
+  valueJson       String   @default("{}")
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+
+  @@index([group])
+}
+
+model NotificationTemplate {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  channel   String   @default("EMAIL") // EMAIL, WHATSAPP, IN_APP
+  subject   String?
+  body      String
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model BroadcastLog {
+  id             String   @id @default(uuid())
+  segment        String
+  channel        String   @default("IN_APP")
+  templateKey    String?
+  title          String
+  message        String
+  recipientCount Int      @default(0)
+  sentByUserId   String?
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 

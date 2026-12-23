@@ -1,6 +1,7 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { api } from './lib/api.js';
 import { queryClient } from './lib/query.js';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { PreferencesProvider } from './context/PreferencesContext.js';
@@ -121,7 +122,7 @@ const RoleDashboardRedirect: React.FC = () => {
   if (role === 'COACH') return <Navigate to="/coach-portal" replace />;
   if (role === 'TOURNAMENT_ORGANISER') return <Navigate to="/organiser-portal" replace />;
   if (role === 'SCORER') return <Navigate to="/scorer" replace />;
-  if (role === 'SUPER_ADMIN' || role === 'SPORTS_ADMIN') return <Navigate to="/admin" replace />;
+  if (role === 'SUPER_ADMIN' || role === 'SPORTS_ADMIN' || role === 'EDITOR') return <Navigate to="/admin" replace />;
   return <Navigate to="/athletes/me" replace />;
 };
 
@@ -129,6 +130,17 @@ const MainApp: React.FC = () => {
   const location = useLocation();
   useRouteSeo(location.pathname);
   const isAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  const curationQuery = useQuery({
+    queryKey: ['public-curation'],
+    queryFn: async () => {
+      const res = await api.get('/curation');
+      return res.data?.success ? res.data.data : null;
+    },
+    staleTime: 30_000,
+  });
+  const pubSettings = curationQuery.data?.settings;
+  const maintenanceOn = !isAdmin && pubSettings?.maintenance?.enabled === true;
+  const featureFlags = pubSettings?.featureFlags || {};
   // Scorer console is full-screen tooling: hide public chrome (ticker/footer)
   // so the scoring pad gets the whole viewport on a phone.
   const isScorer = /^\/matches\/[^/]+\/score$/.test(location.pathname);
@@ -156,6 +168,18 @@ const MainApp: React.FC = () => {
             <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </Suspense>
+      </div>
+    );
+  }
+
+  if (maintenanceOn) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6 text-center">
+        <div className="max-w-md bg-slate-900 border border-amber-500/40 rounded-2xl p-6 space-y-3">
+          <div className="text-xs font-black uppercase tracking-widest text-amber-400">Scheduled Maintenance</div>
+          <h1 className="text-xl font-black text-white">{pubSettings?.general?.siteName || 'SPORTS GHURU'}</h1>
+          <p className="text-sm text-slate-300">{pubSettings?.maintenance?.message || 'Back shortly.'}</p>
+        </div>
       </div>
     );
   }
@@ -197,7 +221,7 @@ const MainApp: React.FC = () => {
             <Route path="/officials" element={<OfficialsPage />} />
             <Route path="/facilities" element={<FacilitiesPage />} />
             <Route path="/camps" element={<CampsPage />} />
-            <Route path="/tournaments" element={<TournamentsPage />} />
+            <Route path="/tournaments" element={featureFlags.tournaments === false ? <Navigate to="/" replace /> : <TournamentsPage />} />
             <Route path="/tournaments/:slug/certificate/:registrationId" element={<CertificatePage />} />
             <Route path="/tournaments/:slug/auction" element={<AuctionBoardPage />} />
             <Route path="/tournaments/:slug" element={<TournamentDetailPage />} />
@@ -205,7 +229,7 @@ const MainApp: React.FC = () => {
             <Route path="/list-your-academy" element={<AcademyRegistrationWizard />} />
             <Route path="/academy-portal" element={<AcademyPortal />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/register" element={featureFlags.registrations === false ? <Navigate to="/login" replace /> : <RegisterPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/dashboard" element={<RoleDashboardRedirect />} />
             <Route path="*" element={<Navigate to="/" replace />} />

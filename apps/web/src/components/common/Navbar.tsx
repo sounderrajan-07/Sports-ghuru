@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../lib/api.js';
 import {
   Trophy,
   Newspaper,
@@ -92,6 +94,19 @@ export const Navbar: React.FC = () => {
   const [showUserDrawer, setShowUserDrawer] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
+  const publicSettingsQuery = useQuery({
+    queryKey: ['public-curation'],
+    queryFn: async () => {
+      const res = await api.get('/curation');
+      return res.data?.success ? res.data.data : null;
+    },
+    staleTime: 30_000,
+  });
+  const generalSettings = publicSettingsQuery.data?.settings?.general;
+  const customLogoUrl = generalSettings?.logoUrl || '';
+  const customSiteName = generalSettings?.siteName || '';
+  const customTagline = generalSettings?.tagline || 'Live Scoring • Athletes • Academies';
+
   const pageLabel = getPageContextLabel(location.pathname);
 
   useEffect(() => {
@@ -115,16 +130,20 @@ export const Navbar: React.FC = () => {
           <div className="flex items-center gap-2 min-w-0 shrink-0">
             <Link to="/" className="flex items-center gap-2.5 group shrink-0">
               <div className="w-8 h-8 sm:w-10 sm:h-10 xl:w-11 xl:h-11 rounded-xl sg-logo-grad p-0.5 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-                <div className="w-full h-full rounded-[10px] flex items-center justify-center" style={{ background: 'var(--sg-bg-main)' }}>
-                  <Trophy className="w-4 h-4 sm:w-5 sm:h-5 sg-primary-text" />
+                <div className="w-full h-full rounded-[10px] flex items-center justify-center overflow-hidden" style={{ background: 'var(--sg-bg-main)' }}>
+                  {customLogoUrl ? (
+                    <img src={customLogoUrl} alt={customSiteName || 'Sports Ghuru'} className="w-full h-full object-cover" />
+                  ) : (
+                    <Trophy className="w-4 h-4 sm:w-5 sm:h-5 sg-primary-text" />
+                  )}
                 </div>
               </div>
               <div>
                 <span className="text-sm sm:text-lg xl:text-[22px] 2xl:text-2xl font-black tracking-tight sg-text-ink flex items-center gap-0.5 whitespace-nowrap">
-                  SPORTS<span className="sg-primary-text">GHURU</span>
+                  {customSiteName ? customSiteName : <>SPORTS<span className="sg-primary-text">GHURU</span></>}
                 </span>
                 <span className="hidden 2xl:block text-[10px] uppercase font-extrabold tracking-widest sg-muted-text -mt-0.5 whitespace-nowrap">
-                  Live Scoring • Athletes • Academies
+                  {customTagline}
                 </span>
               </div>
             </Link>

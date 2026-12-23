@@ -3,6 +3,8 @@ import { AuthService } from './auth.service.js';
 import { registerSchema, loginSchema } from '@sports-ghuru/shared';
 import { AuthenticatedRequest, invalidateAuthCache } from '../../middleware/auth.js';
 import { config } from '../../config/index.js';
+import { prisma } from '../../utils/prisma.js';
+import { getSettingGroup } from '../settings/settings.service.js';
 
 const authService = new AuthService();
 
@@ -37,6 +39,13 @@ function noStore(res: Response) {
 export class AuthController {
   async register(req: Request, res: Response, next: NextFunction) {
     try {
+      const flags = await getSettingGroup('featureFlags');
+      if (flags.registrations === false) {
+        return res.status(503).json({
+          success: false,
+          error: { code: 'FEATURE_DISABLED', message: 'New user registrations are currently paused by the administrator.' },
+        });
+      }
       const validated = registerSchema.parse(req.body);
       const result = await authService.register(validated);
 
@@ -58,6 +67,11 @@ export class AuthController {
       const validated = loginSchema.parse(req.body);
       const result = await authService.login(validated);
 
+      await prisma.user.update({
+        where: { id: result.user.id },
+        data: { lastLoginAt: new Date() },
+      }).catch(() => {});
+
       noStore(res);
       res.cookie(config.cookieName, result.token, sessionCookieOptions());
 
@@ -76,7 +90,7 @@ export class AuthController {
       const validated = loginSchema.parse(req.body);
       const result = await authService.login(validated);
 
-      if (result.user.role !== 'SUPER_ADMIN' && result.user.role !== 'SPORTS_ADMIN') {
+      if (!['SUPER_ADMIN', 'SPORTS_ADMIN', 'EDITOR', 'MODERATOR', 'VIEWER'].includes(result.user.role)) {
         return res.status(403).json({
           success: false,
           error: {
@@ -85,6 +99,11 @@ export class AuthController {
           },
         });
       }
+
+      await prisma.user.update({
+        where: { id: result.user.id },
+        data: { lastLoginAt: new Date() },
+      }).catch(() => {});
 
       noStore(res);
       res.cookie(config.cookieName, result.token, sessionCookieOptions());
