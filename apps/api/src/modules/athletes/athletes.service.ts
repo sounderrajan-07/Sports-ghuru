@@ -1679,6 +1679,10 @@ export class AthletesService {
     if (!includePrivate) {
       delete result.contactPhone;
       delete result.contactEmail;
+      if (a.isMinor) {
+        delete result.schoolName;
+        delete result.locality;
+      }
     }
 
     return result;

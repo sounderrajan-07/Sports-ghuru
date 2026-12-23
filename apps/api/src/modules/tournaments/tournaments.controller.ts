@@ -236,6 +236,16 @@ export class TournamentsController {
     }
   }
 
+  async getEntryFeeReceipt(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await tournamentsService.getEntryFeeReceipt(req.params.regId);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async checkInByToken(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const data = await tournamentsService.checkInByToken(

@@ -34,6 +34,7 @@ import { courseRoutes } from './modules/courses/courses.routes.js';
 import { officialRoutes } from './modules/officials/officials.routes.js';
 import { scorerRoutes } from './modules/scorers/scorers.routes.js';
 import { curationRoutes } from './modules/curation/curation.routes.js';
+import { aiStudioRoutes } from './modules/ai-studio/ai-studio.routes.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -201,6 +202,7 @@ export function createApp() {
   app.use('/api/v1/officials', officialRoutes);
   app.use('/api/v1/scorers', scorerRoutes);
   app.use('/api/v1/curation', curationRoutes);
+  app.use('/api/v1/ai-studio', aiStudioRoutes);
 
   // JSON 404 instead of Express' HTML error page (avoids leaking the stack).
   app.use(notFoundHandler);

@@ -9,6 +9,7 @@ import { recordAuditLog, createNotification } from '../../utils/audit.js';
 import { publishDueScheduledArticles } from '../news/news.controller.js';
 import { ensureCurationDefaults } from '../curation/curation.service.js';
 import { getAllSettingsMap, DEFAULT_PLATFORM_SETTINGS } from '../settings/settings.service.js';
+import { getAiLogoConfig } from '../ai-studio/ai-studio.service.js';
 
 const userStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION']),
@@ -3729,6 +3730,179 @@ export class AdminController {
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="sports-ghuru-${dataset}-export.csv"`);
       res.send(csv);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // --- AI LOGO STUDIO ADMIN CONTROLS ---
+  async getAdminAiLogos(_req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const [assets, config] = await Promise.all([
+        prisma.aiLogoAsset.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
+        getAiLogoConfig(),
+      ]);
+      res.json({ success: true, data: { assets, config } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async moderateAiLogo(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { moderationStatus } = z.object({
+        moderationStatus: z.enum(['APPROVED', 'PENDING', 'FLAGGED', 'REJECTED']),
+      }).parse(req.body);
+
+      const updated = await prisma.aiLogoAsset.update({
+        where: { id },
+        data: { moderationStatus },
+      });
+
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'AI_LOGO_MODERATED',
+        resourceType: 'AiLogoAsset',
+        resourceId: id,
+        details: { moderationStatus },
+      });
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async saveAiLogoConfig(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const cfg = z.object({
+        dailyLimitPerUser: z.number().int().min(1).max(500),
+        moderationRequired: z.boolean(),
+        enabledStyles: z.array(z.string()).min(1),
+      }).parse(req.body);
+
+      await prisma.platformSetting.upsert({
+        where: { key: 'aiLogoConfig' },
+        update: { valueJson: JSON.stringify(cfg), updatedByUserId: req.user?.userId || null },
+        create: { key: 'aiLogoConfig', group: 'aiLogoConfig', valueJson: JSON.stringify(cfg), updatedByUserId: req.user?.userId || null },
+      });
+
+      await recordAuditLog({
+        userId: req.user?.userId || null,
+        action: 'AI_LOGO_CONFIG_UPDATED',
+        resourceType: 'PlatformSetting',
+        resourceId: 'aiLogoConfig',
+        details: cfg,
+      });
+
+      res.json({ success: true, data: cfg });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // --- PHASE 9: GROWTH FUNNEL & TRUST / FAKE-SCORE / DISPUTE CENTRE ---
+  async getGrowthAndTrustCentre(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const [
+        enquiriesTotal,
+        approvedTrials,
+        enrolledAdmissions,
+        recentTrials,
+        draftsTotal,
+        publishedTotal,
+        completedTotal,
+        recentTournaments,
+        articlesPublished,
+        aiDraftsPending,
+        sharesAndBroadcasts,
+        aiLogosPending,
+        allUsersPhones,
+        completedMatches,
+        openMatchDisputes,
+        openContentReports,
+      ] = await Promise.all([
+        prisma.trialRequest.count(),
+        prisma.trialRequest.count({ where: { status: { in: ['APPROVED', 'TRIAL_SCHEDULED'] } } }),
+        prisma.trialRequest.count({ where: { status: 'ENROLLED' } }),
+        prisma.trialRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, participantName: true, sport: true, status: true, createdAt: true } }),
+        prisma.tournament.count({ where: { status: 'DRAFT' } }),
+        prisma.tournament.count({ where: { status: { in: ['OPEN', 'LIVE', 'COMPLETED'] } } }),
+        prisma.tournament.count({ where: { status: 'COMPLETED' } }),
+        prisma.tournament.findMany({ orderBy: { createdAt: 'desc' }, take: 15, select: { id: true, title: true, sport: true, status: true, createdAt: true } }),
+        prisma.newsArticle.count({ where: { status: 'PUBLISHED' } }),
+        prisma.newsArticle.count({ where: { status: 'IN_REVIEW' } }),
+        prisma.auditLog.count({ where: { action: { in: ['TOURNAMENT_WHATSAPP_BROADCAST', 'SCORECARD_SHARE'] } } }),
+        prisma.aiLogoAsset.count({ where: { moderationStatus: 'PENDING' } }).catch(() => 0),
+        prisma.user.findMany({ select: { id: true, fullName: true, email: true, phone: true } }),
+        prisma.scoringMatch.findMany({
+          where: { status: 'COMPLETED' },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+          include: { _count: { select: { events: true } } },
+        }),
+        prisma.matchReport.findMany({
+          where: { status: 'OPEN' },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        }),
+        prisma.contentReport.findMany({ where: { status: 'OPEN' }, orderBy: { createdAt: 'desc' }, take: 50 }),
+      ]);
+
+      // Duplicate phone detection
+      const phoneBuckets = new Map<string, Array<{ id: string; fullName: string; email: string }>>();
+      for (const u of allUsersPhones) {
+        const clean = String(u.phone || '').replace(/\D/g, '').slice(-10);
+        if (!clean) continue;
+        const arr = phoneBuckets.get(clean) || [];
+        arr.push({ id: u.id, fullName: u.fullName, email: u.email });
+        phoneBuckets.set(clean, arr);
+      }
+      const duplicateAccounts = Array.from(phoneBuckets.entries())
+        .filter(([, users]) => users.length > 1)
+        .map(([phoneSuffix, users]) => ({ phoneMasked: `******${phoneSuffix.slice(-4)}`, count: users.length, users }));
+
+      // Suspicious / fake-score detection
+      const suspiciousMatches = completedMatches
+        .map((m) => {
+          const reasons: string[] = [];
+          if ((m._count?.events || 0) === 0 && !m.isVerified) {
+            reasons.push('Completed match has 0 recorded scoring events');
+          }
+          let st: any = {};
+          try { st = JSON.parse(m.stateJson || '{}'); } catch { /* ignore */ }
+          const runs = Number(st?.runs ?? st?.homeScore ?? 0);
+          const away = Number(st?.awayScore ?? 0);
+          if (runs < 0 || away < 0) reasons.push('Negative score detected');
+          if (m.sport?.toLowerCase() === 'football' && (runs > 25 || away > 25)) {
+            reasons.push('Implausible Football score (>25 goals)');
+          }
+          if (m.sport?.toLowerCase() === 'cricket' && runs > 450) {
+            reasons.push('Extreme Cricket total (>450 runs) — verify scorecard');
+          }
+          return reasons.length > 0
+            ? { id: m.id, title: m.title, sport: m.sport, isVerified: m.isVerified, eventsCount: m._count?.events || 0, reasons }
+            : null;
+        })
+        .filter(Boolean);
+
+      res.json({
+        success: true,
+        data: {
+          funnel: {
+            trials: { enquiriesTotal, approvedTrials, enrolledAdmissions, items: recentTrials },
+            tournaments: { draftsTotal, publishedTotal, completedTotal, items: recentTournaments },
+            content: { articlesPublished, aiDraftsPending, sharesAndBroadcasts, aiLogosPending },
+          },
+          trust: {
+            duplicateAccounts,
+            suspiciousMatches,
+            openMatchDisputes,
+            openContentReports,
+          },
+        },
+      });
     } catch (err) {
       next(err);
     }

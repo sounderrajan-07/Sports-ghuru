@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
 import { useSeo } from '../../lib/seo.js';
 import { openRazorpayCheckout } from '../../lib/razorpay.js';
+import { TeamBadge } from '../../components/ui/TeamBadge.js';
 import { TournamentLogoBadge } from '../../components/tournaments/TournamentLogoStudio.js';
 import { RoadToFinaleBracket } from '../../components/tournaments/RoadToFinaleBracket.js';
 import { TournamentStatsPanel } from '../../components/tournaments/TournamentStatsPanel.js';
@@ -808,6 +809,12 @@ export const TournamentDetailPage: React.FC = () => {
                               >
                                 #{idx + 1}
                               </span>
+                              <TeamBadge
+                                name={s.teamName}
+                                logoUrl={tournament.teams?.find((t: any) => t.nameEn?.toLowerCase() === s.teamName?.toLowerCase())?.logoUrl}
+                                themeColor={tournament.teams?.find((t: any) => t.nameEn?.toLowerCase() === s.teamName?.toLowerCase())?.jerseyColor}
+                                size="sm"
+                              />
                               <div className="min-w-0">
                                 <p className="text-[16px] font-bold truncate">{s.teamName}</p>
                                 <p className="sg-helper truncate">
@@ -855,7 +862,17 @@ export const TournamentDetailPage: React.FC = () => {
                           {tournament.standings.map((s: any, idx: number) => (
                             <tr key={s.id}>
                               <td className="px-4 py-3 font-black tabular-nums">{idx + 1}</td>
-                              <td className="px-4 py-3 font-bold">{s.teamName}</td>
+                              <td className="px-4 py-3 font-bold">
+                                <div className="flex items-center gap-2">
+                                  <TeamBadge
+                                    name={s.teamName}
+                                    logoUrl={tournament.teams?.find((t: any) => t.nameEn?.toLowerCase() === s.teamName?.toLowerCase())?.logoUrl}
+                                    themeColor={tournament.teams?.find((t: any) => t.nameEn?.toLowerCase() === s.teamName?.toLowerCase())?.jerseyColor}
+                                    size="xs"
+                                  />
+                                  <span>{s.teamName}</span>
+                                </div>
+                              </td>
                               <td className="px-3 py-3 tabular-nums">{s.played}</td>
                               <td className="px-3 py-3 font-bold text-[#047857] dark:text-emerald-400 tabular-nums">
                                 {s.won}

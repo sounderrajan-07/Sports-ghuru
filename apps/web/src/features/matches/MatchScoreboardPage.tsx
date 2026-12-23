@@ -19,6 +19,7 @@ import { PlayerAvatar } from '../../components/ui/PlayerAvatar.js';
 import { PlayerQuickProfileModal } from '../../components/matches/PlayerQuickProfileModal.js';
 import { MatchHighlightsStrip } from '../../components/matches/MatchHighlightsStrip.js';
 import { MatchMvpAndHighlightsCard } from '../../components/matches/MatchMvpAndHighlightsCard.js';
+import { TeamBadge } from '../../components/ui/TeamBadge.js';
 import { canScoreMatch } from '../../lib/matchAccess.js';
 import {
   CelebrationTrigger,
@@ -340,9 +341,13 @@ export const MatchScoreboardPage: React.FC = () => {
             {/* Team 1 */}
             <div className="md:col-span-5 bg-white/[0.06] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
               <div className="flex items-center gap-3 min-w-0 w-full">
-                <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center font-bold text-xs text-white shrink-0" aria-hidden="true">
-                  {getInitials(match.team1Name)}
-                </div>
+                <TeamBadge
+                  name={match.team1Name}
+                  shortCode={match.team1Short || match.team1Meta?.shortCode}
+                  logoUrl={match.team1Logo || match.team1Meta?.logoUrl}
+                  themeColor={match.team1Color || match.team1Meta?.themeColor}
+                  size="lg"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-base sm:text-lg text-white leading-tight line-clamp-2 break-words" title={match.team1Name}>{match.team1Name}</div>
                   <div className="text-[11px] font-bold text-white/55 uppercase tracking-wider">Home / Team 1</div>
@@ -367,9 +372,13 @@ export const MatchScoreboardPage: React.FC = () => {
             {/* Team 2 */}
             <div className="md:col-span-5 bg-white/[0.06] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-col gap-2">
               <div className="flex items-center gap-3 min-w-0 w-full">
-                <div className="w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center font-bold text-xs text-white shrink-0" aria-hidden="true">
-                  {getInitials(match.team2Name)}
-                </div>
+                <TeamBadge
+                  name={match.team2Name}
+                  shortCode={match.team2Short || match.team2Meta?.shortCode}
+                  logoUrl={match.team2Logo || match.team2Meta?.logoUrl}
+                  themeColor={match.team2Color || match.team2Meta?.themeColor}
+                  size="lg"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="font-bold text-base sm:text-lg text-white leading-tight line-clamp-2 break-words" title={match.team2Name}>{match.team2Name}</div>
                   <div className="text-[11px] font-bold text-white/55 uppercase tracking-wider">Away / Team 2</div>

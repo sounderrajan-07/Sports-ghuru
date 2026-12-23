@@ -527,4 +527,248 @@ export class CoachOsController {
       next(err);
     }
   }
+
+  // --- PHASE 6: SQUAD BUILDER SUGGESTION, SCOUTING, PARENT REPORT & TRIAL PIPELINE CRM ---
+  async getSquadSuggestion(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const teamId = String(req.query.teamId || '');
+      const sport = String(req.query.sport || 'Cricket');
+      const coach = await getOrEnsureCoach(req.user!.userId);
+
+      const members = teamId
+        ? await prisma.teamMember.findMany({ where: { teamId }, take: 30 })
+        : [];
+      const athleteIds = members.map((m) => m.athleteProfileId).filter(Boolean) as string[];
+
+      const [statsRows, assessRows] = await Promise.all([
+        athleteIds.length > 0
+          ? prisma.playerMatchStat.findMany({ where: { athleteProfileId: { in: athleteIds } }, take: 100 })
+          : Promise.resolve([]),
+        coach && athleteIds.length > 0
+          ? prisma.coachAssessment.findMany({ where: { coachProfileId: coach.id, athleteProfileId: { in: athleteIds } }, take: 50 })
+          : Promise.resolve([]),
+      ]);
+
+      const ranked = members.map((m) => {
+        const eligible = m.eligibilityStatus === 'ELIGIBLE';
+        const pStats = statsRows.filter((s) => s.athleteProfileId === m.athleteProfileId);
+        const pAssess = assessRows.filter((a) => a.athleteProfileId === m.athleteProfileId);
+        const formScore = pStats.length * 10 + pAssess.length * 15 + (eligible ? 50 : -100);
+        return {
+          memberId: m.id,
+          athleteProfileId: m.athleteProfileId,
+          playerName: m.playerName,
+          role: m.role || 'Player',
+          eligibilityStatus: m.eligibilityStatus,
+          formScore,
+          reason: eligible
+            ? `${pStats.length} recent match(es), ${pAssess.length} coach assessment(s)`
+            : `Unavailable (${m.eligibilityStatus})`,
+        };
+      }).sort((a, b) => b.formScore - a.formScore);
+
+      const targetSize = sport.toLowerCase() === 'cricket' ? 11 : sport.toLowerCase() === 'kabaddi' ? 7 : 11;
+      const eligiblePlayers = ranked.filter((r) => r.eligibilityStatus === 'ELIGIBLE');
+
+      res.json({
+        success: true,
+        data: {
+          sport,
+          coachDecides: true,
+          suggestedLineup: eligiblePlayers.slice(0, targetSize),
+          reserves: eligiblePlayers.slice(targetSize),
+          unavailable: ranked.filter((r) => r.eligibilityStatus !== 'ELIGIBLE'),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getOppositionScouting(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const teamName = String(req.query.teamName || '').trim();
+      const sport = String(req.query.sport || '').trim();
+      if (!teamName) {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'teamName is required' } });
+      }
+
+      const matches = await prisma.scoringMatch.findMany({
+        where: {
+          ...(sport ? { sport } : {}),
+          OR: [
+            { team1Name: { contains: teamName, mode: 'insensitive' } },
+            { team2Name: { contains: teamName, mode: 'insensitive' } },
+          ],
+        },
+        include: { events: { where: { isReverted: false }, take: 50 } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      });
+
+      let wins = 0;
+      let losses = 0;
+      const performerTally = new Map<string, number>();
+
+      for (const m of matches) {
+        if (m.winnerName) {
+          if (m.winnerName.toLowerCase().includes(teamName.toLowerCase())) wins += 1;
+          else losses += 1;
+        }
+        for (const ev of m.events) {
+          if (ev.teamName && ev.teamName.toLowerCase().includes(teamName.toLowerCase()) && ev.actorName) {
+            performerTally.set(ev.actorName, (performerTally.get(ev.actorName) || 0) + Math.max(1, Number(ev.value || 1)));
+          }
+        }
+      }
+
+      const topThreatPlayers = Array.from(performerTally.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([name, impactPoints]) => ({ name, impactPoints }));
+
+      res.json({
+        success: true,
+        data: {
+          teamName,
+          sport: sport || matches[0]?.sport || 'All',
+          matchesAnalysed: matches.length,
+          record: { wins, losses },
+          topThreatPlayers,
+          recentMatches: matches.slice(0, 5).map((m) => ({
+            id: m.id,
+            title: m.title,
+            score: `${m.team1Name} (${m.team1ScoreDisplay}) vs ${m.team2Name} (${m.team2ScoreDisplay})`,
+            winnerName: m.winnerName,
+          })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async generateParentReport(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { athleteProfileId, month, coachNote } = req.body || {};
+      if (!athleteProfileId) {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'athleteProfileId is required' } });
+      }
+
+      const coach = await getOrEnsureCoach(req.user!.userId);
+      const [athlete, assessments, matchStats] = await Promise.all([
+        prisma.athleteProfile.findUnique({ where: { id: athleteProfileId }, select: { id: true, displayName: true, city: true } }),
+        prisma.coachAssessment.findMany({
+          where: { athleteProfileId, ...(coach ? { coachProfileId: coach.id } : {}) },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+        prisma.playerMatchStat.findMany({ where: { athleteProfileId }, take: 10 }),
+      ]);
+      if (!athlete) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Athlete not found' } });
+
+      const periodLabel = month || new Date().toISOString().slice(0, 7);
+      const latestAss = assessments[0];
+      const summaryEn = `Monthly Progress Report (${periodLabel}) — ${athlete.displayName}\nMatches tracked: ${matchStats.length} | Assessments: ${assessments.length}${latestAss?.observations ? `\nCoach Focus: ${latestAss.observations}` : ''}${coachNote ? `\nNote: ${coachNote}` : ''}`;
+      const summaryTa = `மாதாந்திர முன்னேற்ற அறிக்கை (${periodLabel}) — ${athlete.displayName}\nபங்கேற்ற போட்டிகள்: ${matchStats.length} | மதிப்பீடுகள்: ${assessments.length}${coachNote ? `\nபயிற்சியாளர் குறிப்பு: ${coachNote}` : ''}`;
+
+      const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(`${summaryEn}\n\n${summaryTa}`)}`;
+
+      await recordAuditLog({
+        userId: req.user!.userId,
+        action: 'COACH_PARENT_REPORT_GENERATED',
+        resourceType: 'AthleteProfile',
+        resourceId: athleteProfileId,
+        details: { month: periodLabel, assessmentsCount: assessments.length },
+      });
+
+      res.json({
+        success: true,
+        data: { athlete, month: periodLabel, reportEn: summaryEn, reportTa: summaryTa, whatsappShareUrl },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getTrialPipeline(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const academy = await prisma.academy.findFirst({ where: { ownerId: req.user!.userId }, select: { id: true } });
+      const trials = await prisma.trialRequest.findMany({
+        where: academy ? { academyId: academy.id } : undefined,
+        include: { academy: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+
+      const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
+      const toStage = (st: string) => {
+        if (st === 'ENROLLED') return 'ADMISSION';
+        if (['CONFIRMED', 'COMPLETED', 'RESCHEDULED'].includes(st)) return 'TRIAL';
+        return 'ENQUIRY';
+      };
+
+      const pipeline = trials.map((t) => ({
+        ...t,
+        pipelineStage: toStage(t.status),
+        isOverdueReminder: t.status === 'PENDING' && new Date(t.createdAt).getTime() < twentyFourHoursAgo,
+      }));
+
+      res.json({ success: true, data: pipeline });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async updateTrialPipelineStage(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { stage, notes, sendReminder } = req.body || {};
+      const stageMap: Record<string, string> = {
+        ENQUIRY: 'PENDING',
+        TRIAL: 'CONFIRMED',
+        ADMISSION: 'ENROLLED',
+      };
+      const nextStatus = stageMap[String(stage || '').toUpperCase()];
+      if (!nextStatus) {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'stage must be ENQUIRY, TRIAL, or ADMISSION' } });
+      }
+
+      const prev = await prisma.trialRequest.findUnique({ where: { id } });
+      if (!prev) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Trial request not found' } });
+
+      const updated = await prisma.trialRequest.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          ...(nextStatus === 'ENROLLED' && { enrolmentOutcome: 'ENROLLED', enrolledDate: new Date().toISOString().slice(0, 10) }),
+          ...(notes && { internalNotes: notes }),
+        },
+      });
+
+      await prisma.trialAudit.create({
+        data: {
+          trialRequestId: id,
+          fromStatus: prev.status,
+          toStatus: nextStatus,
+          changedByUserId: req.user!.userId,
+          notes: notes || `Moved to ${stage}`,
+        },
+      });
+
+      if (sendReminder && prev.userId) {
+        await createNotification({
+          userId: prev.userId,
+          type: 'ADMISSION',
+          title: `Trial Update: ${stage}`,
+          message: `${prev.participantName} trial moved to ${stage}${notes ? ` — ${notes}` : ''}`,
+          linkUrl: '/academies',
+        });
+      }
+
+      res.json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

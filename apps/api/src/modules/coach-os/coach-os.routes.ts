@@ -26,4 +26,11 @@ router.get('/bookings', controller.getBookings);
 router.post('/bookings', controller.createBooking);
 router.patch('/bookings/:id/status', controller.updateBookingStatus);
 
+// Phase 6: Squad Builder Suggestion, Opposition Scouting, Parent Progress Report & Trial Pipeline CRM
+router.get('/squad-suggestion', controller.getSquadSuggestion);
+router.get('/scouting', controller.getOppositionScouting);
+router.post('/parent-report', controller.generateParentReport);
+router.get('/trial-pipeline', controller.getTrialPipeline);
+router.patch('/trial-pipeline/:id/stage', controller.updateTrialPipelineStage);
+
 export const coachOsRoutes = router;

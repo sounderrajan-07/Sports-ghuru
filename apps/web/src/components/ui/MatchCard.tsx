@@ -5,37 +5,19 @@ import { MatchStatus } from './MatchStatus.js';
 import { SPORT_META_DISPLAY } from './SportSelectorGrid.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { canScoreMatch } from '../../lib/matchAccess.js';
+import { TeamBadge } from './TeamBadge.js';
 
 export const TeamIdentity: React.FC<{
   name: string;
   shortCode?: string;
   logoUrl?: string | null;
+  themeColor?: string | null;
   subtitle?: string;
   isLeader?: boolean;
-}> = ({ name, shortCode, logoUrl, subtitle, isLeader = false }) => {
-  const [logoFailed, setLogoFailed] = React.useState(false);
-  const code = (shortCode || name || 'TM').trim().slice(0, 3).toUpperCase();
+}> = ({ name, shortCode, logoUrl, themeColor, subtitle, isLeader = false }) => {
   return (
     <div className="flex items-center gap-2.5 min-w-0">
-      {logoUrl && !logoFailed ? (
-        <img
-          src={logoUrl}
-          alt={name}
-          onError={() => setLogoFailed(true)}
-          className="w-9 h-9 rounded-lg object-contain border sg-chip-neutral shrink-0"
-          style={{ padding: 2 }}
-          loading="lazy"
-          decoding="async"
-        />
-      ) : (
-        <div
-          className="w-9 h-9 rounded-lg sg-chip-neutral flex items-center justify-center font-bold text-xs shrink-0"
-          style={{ color: 'var(--sg-nav-active)' }}
-          aria-hidden="true"
-        >
-          {code}
-        </div>
-      )}
+      <TeamBadge name={name} shortCode={shortCode} logoUrl={logoUrl} themeColor={themeColor} size="md" />
       <div className="min-w-0">
         <div className={`text-[16px] text-[var(--ink)] truncate flex items-center gap-1.5 ${isLeader ? 'font-bold' : 'font-semibold'}`}>
           {isLeader && <span className="sg-live-dot" style={{ background: 'var(--primary-strong)', width: 6, height: 6 }} aria-label="Leading" />}

@@ -833,6 +833,34 @@ export class TournamentsService {
     return { registration: updated, alreadyPaid: false };
   }
 
+  async getEntryFeeReceipt(registrationId: string) {
+    const reg = await prisma.tournamentRegistration.findUnique({
+      where: { id: registrationId },
+      include: { tournament: { select: { id: true, title: true, sport: true, entryFeeInr: true, venue: true } } },
+    });
+    if (!reg) fail('Registration not found', 404, 'NOT_FOUND');
+
+    const amountInr = Number(reg.tournament?.entryFeeInr || 0);
+    const shortId = reg.id.slice(0, 8).toUpperCase();
+    return {
+      receiptNo: `SG-FEE-${shortId}`,
+      registrationId: reg.id,
+      tournamentId: reg.tournamentId,
+      tournamentTitle: reg.tournament?.title || 'Tournament',
+      sport: reg.tournament?.sport || 'Sports',
+      venue: reg.tournament?.venue || '',
+      participantName: reg.teamOrParticipantName,
+      captainName: reg.teamOrParticipantName,
+      amountInr,
+      currency: 'INR',
+      paymentMethod: 'UPI / Online',
+      paymentStatus: reg.paymentStatus,
+      orderId: reg.razorpayOrderId || null,
+      paymentId: reg.razorpayPaymentId || null,
+      issuedAt: reg.createdAt.toISOString(),
+    };
+  }
+
   // ---------- QR check-in ----------
 
   private assertCanManageTournament(tournament: { organizerId: string | null }, actorUserId: string, actorRole: string) {

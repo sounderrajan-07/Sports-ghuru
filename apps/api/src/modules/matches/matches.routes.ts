@@ -50,6 +50,7 @@ router.post('/:id/toss', requireAuth, controller.recordToss.bind(controller));
 router.patch('/:id/status', requireAuth, controller.updateMatchStatus.bind(controller));
 router.patch('/:id/officials', requireAuth, controller.assignOfficials.bind(controller));
 router.patch('/:id/scorers', requireAuth, controller.setScorerAccess.bind(controller));
+router.post('/:id/handover', requireAuth, controller.handoverScorer.bind(controller));
 router.post('/:id/reports', requireAuth, controller.submitReport.bind(controller));
 router.patch(
   '/reports/:reportId/resolve',

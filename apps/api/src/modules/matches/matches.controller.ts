@@ -288,6 +288,20 @@ export class MatchesController {
     }
   }
 
+  async handoverScorer(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.handoverMatchScorer(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async submitReport(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const data = await matchesService.submitMatchReport(

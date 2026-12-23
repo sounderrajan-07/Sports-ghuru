@@ -19,9 +19,10 @@ router.patch('/:id/status', requireAuth, controller.updateMyTournamentStatus);
 router.patch('/:id/sponsors', requireAuth, controller.setSponsors);
 router.post('/register', publicWriteLimiter, controller.registerParticipant);
 router.patch('/registrations/:regId', requireAuth, controller.updateRegistrationStatus);
-// Phase 2: entry-fee payment + QR check-in
+// Phase 2: entry-fee payment + receipt + QR check-in
 router.post('/registrations/:regId/entry-fee/order', publicWriteLimiter, controller.createEntryFeeOrder);
 router.post('/registrations/:regId/entry-fee/verify', publicWriteLimiter, controller.verifyEntryFeePayment);
+router.get('/registrations/:regId/entry-fee/receipt', controller.getEntryFeeReceipt);
 router.post('/registrations/:regId/check-in', requireAuth, controller.checkInById);
 router.post('/:tournamentId/check-in', requireAuth, controller.checkInByToken);
 

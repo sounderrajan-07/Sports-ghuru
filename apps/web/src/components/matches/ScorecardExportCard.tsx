@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { Download, MessageCircle, Share2, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, FileText, Languages, LayoutGrid, MessageCircle, Share2, Sparkles, X } from 'lucide-react';
+import {
+  renderScorecardCanvas,
+  type PosterFormatSize,
+  type PosterTemplateType,
+} from '../../lib/scorecardEngine.js';
 
 interface ScorecardExportProps {
   match: any;
@@ -91,95 +96,77 @@ export const CricketWagonWheel: React.FC<{ shotZones?: Record<string, number> }>
 
 export const ScorecardExportBar: React.FC<ScorecardExportProps> = ({ match }) => {
   const [downloading, setDownloading] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [template, setTemplate] = useState<PosterTemplateType>(() =>
+    String(match?.status || '').toUpperCase() === 'LIVE' ? 'LIVE' : 'RESULT'
+  );
+  const [size, setSize] = useState<PosterFormatSize>('1080x1350');
+  const [language, setLanguage] = useState<'en' | 'ta'>('en');
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [autoPosterNotice, setAutoPosterNotice] = useState<string | null>(null);
 
-  const downloadScorecardPng = (mode: 'story' | 'card') => {
+  // Auto-generate notice on half-time / full-time / result
+  useEffect(() => {
+    const st = String(match?.status || '').toUpperCase();
+    if (st === 'COMPLETED' || st === 'VERIFIED' || st === 'PAUSED' || st === 'INNINGS_BREAK') {
+      setAutoPosterNotice(st === 'PAUSED' || st === 'INNINGS_BREAK' ? 'Half-time poster ready' : 'Full-time / Result poster ready');
+    } else {
+      setAutoPosterNotice(null);
+    }
+  }, [match?.status]);
+
+  useEffect(() => {
+    if (!studioOpen) return;
+    let active = true;
+    renderScorecardCanvas(match, {
+      size,
+      template,
+      language,
+      matchUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+    }).then((canvas) => {
+      if (active) setPreviewUrl(canvas.toDataURL('image/png'));
+    });
+    return () => { active = false; };
+  }, [studioOpen, size, template, language, match]);
+
+  const downloadScorecardPng = async (
+    targetSize: PosterFormatSize,
+    suffix: string,
+    targetTemplate: PosterTemplateType = template,
+    targetLang: 'en' | 'ta' = language
+  ) => {
     setDownloading(true);
     try {
-      const width = 1080;
-      const height = mode === 'story' ? 1920 : 1080;
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      // Stadium gradient background
-      const grad = ctx.createLinearGradient(0, 0, width, height);
-      grad.addColorStop(0, '#022c22');
-      grad.addColorStop(0.45, '#0f172a');
-      grad.addColorStop(1, '#020617');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Subtle stadium ring
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.22)';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(width / 2, height / 2, 420, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Header Pill
-      ctx.fillStyle = '#10b981';
-      ctx.font = '900 30px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`SPORTS GHURU • ${String(match.sport || 'MATCH').toUpperCase()} LIVE SCORECARD`, width / 2, mode === 'story' ? 180 : 110);
-
-      // Title
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 48px sans-serif';
-      ctx.fillText(match.title || `${match.team1Name} vs ${match.team2Name}`, width / 2, mode === 'story' ? 270 : 185);
-
-      // Venue
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 28px sans-serif';
-      ctx.fillText(`${match.format || ''} • ${match.venue || ''}, ${match.city || ''}`, width / 2, mode === 'story' ? 325 : 235);
-
-      // Team 1 Box
-      const cardY = mode === 'story' ? 460 : 310;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)';
-      ctx.lineWidth = 3;
-      ctx.fillRect(90, cardY, width - 180, 210);
-      ctx.strokeRect(90, cardY, width - 180, 210);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#34d399';
-      ctx.font = '800 32px sans-serif';
-      ctx.fillText(match.team1Name || 'Team 1', 140, cardY + 78);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 58px sans-serif';
-      ctx.fillText(match.team1ScoreDisplay || '-', 140, cardY + 158);
-
-      // Team 2 Box
-      const card2Y = cardY + 250;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
-      ctx.fillRect(90, card2Y, width - 180, 210);
-      ctx.strokeRect(90, card2Y, width - 180, 210);
-
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = '800 32px sans-serif';
-      ctx.fillText(match.team2Name || 'Team 2', 140, card2Y + 78);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 58px sans-serif';
-      ctx.fillText(match.team2ScoreDisplay || '-', 140, card2Y + 158);
-
-      // Result / Summary
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = '800 34px sans-serif';
-      const summary = match.resultSummary || `${match.status} • Official Match Center`;
-      ctx.fillText(summary.slice(0, 58), width / 2, card2Y + 300);
-
-      // Footer
-      ctx.fillStyle = '#64748b';
-      ctx.font = '700 24px sans-serif';
-      ctx.fillText('Verified on SportsGhuru • Share to WhatsApp Status', width / 2, height - 80);
-
+      const canvas = await renderScorecardCanvas(match, {
+        size: targetSize,
+        template: targetTemplate,
+        language: targetLang,
+        matchUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+      });
       const link = document.createElement('a');
-      link.download = `sportsghuru-${(match.team1Name || 'match').replace(/\s+/g, '-').toLowerCase()}-${mode}.png`;
+      link.download = `sportsghuru-${(match.team1Name || 'match').replace(/\s+/g, '-').toLowerCase()}-${suffix}-${targetLang}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const downloadScorecardPdf = async () => {
+    setDownloading(true);
+    try {
+      const canvas = await renderScorecardCanvas(match, {
+        size: '1080x1350',
+        template,
+        language,
+        matchUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+      });
+      const dataUrl = canvas.toDataURL('image/png');
+      const win = window.open('', '_blank', 'width=900,height=1100');
+      if (win) {
+        win.document.write(`<!doctype html><html><head><title>${match.team1Name} vs ${match.team2Name} Scorecard</title><style>body{margin:0;background:#060b19;display:flex;justify-content:center;align-items:center;min-height:100vh}img{max-width:100%;height:auto}@media print{body{background:#fff}}</style></head><body><img src="${dataUrl}" onload="window.print()" /></body></html>`);
+        win.document.close();
+      }
     } finally {
       setDownloading(false);
     }
@@ -197,31 +184,167 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps> = ({ match }) =>
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
+  const shareNativeOrInstagram = async () => {
+    const url = window.location.href;
+    try {
+      const canvas = await renderScorecardCanvas(match, { size: '1080x1080', template, language, matchUrl: url });
+      const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      if (blob && navigator.share) {
+        const file = new File([blob], 'sportsghuru-poster.png', { type: 'image/png' });
+        await navigator.share({ title: match.title, text: `${match.team1Name} vs ${match.team2Name}`, files: [file] });
+        return;
+      }
+    } catch {
+      // fallback to download 1080x1080 for Instagram
+    }
+    await downloadScorecardPng('1080x1080', 'instagram');
+  };
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        disabled={downloading}
-        onClick={() => downloadScorecardPng('story')}
-        className="sg-band-action px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5"
-      >
-        <Download className="w-3.5 h-3.5" /> WhatsApp Status PNG
-      </button>
-      <button
-        type="button"
-        disabled={downloading}
-        onClick={() => downloadScorecardPng('card')}
-        className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
-      >
-        <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Download Scorecard
-      </button>
-      <button
-        type="button"
-        onClick={shareToWhatsApp}
-        className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black flex items-center gap-1.5"
-      >
-        <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-      </button>
-    </div>
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {autoPosterNotice && (
+          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
+            ✓ {autoPosterNotice}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => setStudioOpen(true)}
+          className="sg-band-action px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 text-xs font-black flex items-center gap-1.5"
+        >
+          <LayoutGrid className="w-3.5 h-3.5" /> Poster Studio
+        </button>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={() => downloadScorecardPng('1080x1920', 'story')}
+          className="sg-band-action px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5"
+        >
+          <Download className="w-3.5 h-3.5" /> WhatsApp Status PNG
+        </button>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={() => downloadScorecardPng('1080x1350', 'poster')}
+          className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Download Scorecard
+        </button>
+        <button
+          type="button"
+          disabled={downloading}
+          onClick={downloadScorecardPdf}
+          className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+        >
+          <FileText className="w-3.5 h-3.5 text-amber-400" /> PDF
+        </button>
+        <button
+          type="button"
+          onClick={shareToWhatsApp}
+          className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black flex items-center gap-1.5"
+        >
+          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+        </button>
+        <button
+          type="button"
+          onClick={shareNativeOrInstagram}
+          className="px-3 py-2 rounded-xl bg-pink-600/25 hover:bg-pink-600/35 border border-pink-500/40 text-pink-200 text-xs font-black flex items-center gap-1.5"
+        >
+          <Share2 className="w-3.5 h-3.5" /> Instagram / Share
+        </button>
+      </div>
+
+      {studioOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-5">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-white">Match Poster &amp; Scorecard Studio</h3>
+              <button type="button" onClick={() => setStudioOpen(false)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-5 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Template</label>
+                  <select
+                    value={template}
+                    onChange={(e) => setTemplate(e.target.value as PosterTemplateType)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white"
+                  >
+                    <option value="LIVE">Live Match</option>
+                    <option value="RESULT">Match Result</option>
+                    <option value="MVP">MVP / Player of the Match</option>
+                    <option value="TOP_PERFORMERS">Top Performers</option>
+                    <option value="FIXTURE">Fixture Announcement</option>
+                    <option value="CHAMPION">Tournament Champion</option>
+                    <option value="POINTS_TABLE">Points Table</option>
+                    <option value="CAP_LEADERS">Cap Leaders</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Format Size</label>
+                  <select
+                    value={size}
+                    onChange={(e) => setSize(e.target.value as PosterFormatSize)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white"
+                  >
+                    <option value="1080x1350">Portrait Poster (1080×1350)</option>
+                    <option value="1080x1920">WhatsApp Status / Story (1080×1920)</option>
+                    <option value="1080x1080">Instagram Square (1080×1080)</option>
+                    <option value="1200x630">Landscape Share (1200×630)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1 flex items-center gap-1">
+                    <Languages className="w-3.5 h-3.5" /> Language
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['en', 'ta'] as const).map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        onClick={() => setLanguage(l)}
+                        className={`min-h-[40px] rounded-xl text-xs font-bold border ${
+                          language === l ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {l === 'en' ? 'English' : 'தமிழ் (Tamil)'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="pt-2 space-y-2">
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={() => downloadScorecardPng(size, template.toLowerCase(), template, language)}
+                    className="w-full min-h-[44px] rounded-xl bg-[#10B981] hover:bg-emerald-500 text-slate-950 text-xs font-black flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4" /> Download {size} PNG
+                  </button>
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={downloadScorecardPdf}
+                    className="w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    <FileText className="w-4 h-4" /> Print / Save PDF Scorecard
+                  </button>
+                </div>
+              </div>
+              <div className="lg:col-span-7 bg-slate-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-center min-h-[320px]">
+                {previewUrl ? (
+                  <img src={previewUrl} alt="Poster Preview" className="max-h-[65vh] w-auto rounded-xl object-contain" />
+                ) : (
+                  <span className="text-xs text-slate-400">Rendering preview...</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

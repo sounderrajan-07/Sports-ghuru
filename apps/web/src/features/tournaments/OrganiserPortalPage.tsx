@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.js';
 import { PROFILE_THEMES, draftTamilText, getTournamentFormatsForSport } from '@sports-ghuru/shared';
 import { TournamentPosterStudio } from '../../components/tournaments/TournamentPosterStudio.js';
 import { TournamentCelebrationAndMemories } from '../../components/tournaments/TournamentCelebrationAndMemories.js';
+import { OrganiserPowerPackPanel } from '../../components/tournaments/OrganiserPowerPackPanel.js';
 import { getProfileTheme } from '../../components/athletes/AthleteTradingCard.js';
 import { VerificationPassModal } from '../../components/common/VerificationPassModal.js';
 import { CheckInQr } from '../../components/common/CheckInQr.js';
@@ -20,6 +21,7 @@ import {
 } from '../../components/tournaments/TournamentFormatBuilderStep.js';
 import { TournamentTeamsPanel } from '../../components/tournaments/TournamentTeamsPanel.js';
 import { TournamentScorersPanel } from '../../components/tournaments/TournamentScorersPanel.js';
+import { AiLogoStudioModal } from '../../components/common/AiLogoStudioModal.js';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -65,7 +67,7 @@ export const OrganiserPortalPage: React.FC = () => {
   const [scanInputs, setScanInputs] = useState<Record<string, string>>({});
   const [checkInMsg, setCheckInMsg] = useState<string>('');
   const [openQrFor, setOpenQrFor] = useState<Record<string, boolean>>({});
-  const [activeTab, setActiveTab] = useState<'events' | 'teams_scorers' | 'venues' | 'fixtures' | 'standings' | 'verification' | 'completion'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'teams_scorers' | 'venues' | 'fixtures' | 'standings' | 'verification' | 'completion' | 'power_pack'>('events');
   const [mobileSection, setMobileSection] = useState<'home' | 'work'>('home');
   const [mobileFocusSub, setMobileFocusSub] = useState<'teams' | 'scorers' | null>(null);
   const [scorersCount, setScorersCount] = useState<number>(0);
@@ -89,6 +91,7 @@ export const OrganiserPortalPage: React.FC = () => {
   const [completionMedia, setCompletionMedia] = useState<any[]>([]);
   const [completingTournament, setCompletingTournament] = useState(false);
   const [portalPosterOpen, setPortalPosterOpen] = useState(false);
+  const [aiLogoOpen, setAiLogoOpen] = useState(false);
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
   const [venuesList, setVenuesList] = useState<any[]>([]);
   const [officialsList, setOfficialsList] = useState<any[]>([]);
@@ -334,6 +337,13 @@ export const OrganiserPortalPage: React.FC = () => {
                       <p className="sg-helper truncate">
                         {selectedTournament.startDate} · {selectedTournament.venue}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => setAiLogoOpen(true)}
+                        className="mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[11px] font-black inline-flex items-center gap-1"
+                      >
+                        <Sparkles className="w-3 h-3" /> AI Logo Studio
+                      </button>
                     </div>
                   </div>
 
@@ -655,6 +665,7 @@ export const OrganiserPortalPage: React.FC = () => {
               { id: 'standings', label: `Points Table (${standingsList.length})` },
               { id: 'verification', label: 'Match Result Verification' },
               { id: 'completion', label: 'Completion & Ceremony' },
+              { id: 'power_pack', label: 'Power Pack & Broadcasts' },
             ].map((tb) => (
               <button
                 key={tb.id}
@@ -1585,6 +1596,18 @@ export const OrganiserPortalPage: React.FC = () => {
           </div>
         )}
 
+        {/* TAB: PHASE 7 ORGANISER POWER PACK (SCHEDULE, UPI RECEIPTS, WHATSAPP BROADCASTS) */}
+        {activeTab === 'power_pack' && selectedTournamentId && (() => {
+          const selectedTournament = tournaments.find((t) => t.id === selectedTournamentId);
+          return selectedTournament ? (
+            <OrganiserPowerPackPanel
+              tournament={selectedTournament}
+              venues={venuesList}
+              onRefresh={() => loadTournamentOsData(selectedTournamentId)}
+            />
+          ) : null;
+        })()}
+
         {/* TAB: PHASE 7 COMPLETION CEREMONY, POSTERS & GALLERY */}
         {activeTab === 'completion' && selectedTournamentId && (() => {
           const selectedTournament = tournaments.find((t) => t.id === selectedTournamentId);
@@ -1929,17 +1952,33 @@ export const OrganiserPortalPage: React.FC = () => {
         </div>
 
         {selectedTournament && (
-          <TournamentPosterStudio
-            isOpen={portalPosterOpen}
-            onClose={() => setPortalPosterOpen(false)}
-            tournament={{
-              ...selectedTournament,
-              fixtures: fixturesList,
-              media: completionMedia,
-              celebration:
-                completionResult?.celebration || selectedTournament.celebration || null,
-            }}
-          />
+          <>
+            <TournamentPosterStudio
+              isOpen={portalPosterOpen}
+              onClose={() => setPortalPosterOpen(false)}
+              tournament={{
+                ...selectedTournament,
+                fixtures: fixturesList,
+                media: completionMedia,
+                celebration:
+                  completionResult?.celebration || selectedTournament.celebration || null,
+              }}
+            />
+            <AiLogoStudioModal
+              isOpen={aiLogoOpen}
+              onClose={() => setAiLogoOpen(false)}
+              targetType="TOURNAMENT"
+              targetId={selectedTournament.id}
+              initialName={selectedTournament.title}
+              initialSport={selectedTournament.sport}
+              initialLocality={selectedTournament.city || 'Chennai'}
+              onApplied={(svgDataUrl) => {
+                setTournaments((prev) =>
+                  prev.map((t) => (t.id === selectedTournament.id ? { ...t, logoUrl: svgDataUrl } : t))
+                );
+              }}
+            />
+          </>
         )}
       </div>
     </div>

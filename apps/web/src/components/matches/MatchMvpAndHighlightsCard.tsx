@@ -19,18 +19,22 @@ export const MatchMvpAndHighlightsCard: React.FC<Props> = ({
 }) => {
   const [mvpData, setMvpData] = useState<any | null>(null);
   const [highlightsData, setHighlightsData] = useState<any | null>(null);
+  const [narrative, setNarrative] = useState<any | null>(null);
+  const [submittingStory, setSubmittingStory] = useState(false);
   const [overridePlayer, setOverridePlayer] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [showOverride, setShowOverride] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
   const loadData = async () => {
-    const [mRes, hRes] = await Promise.all([
+    const [mRes, hRes, nRes] = await Promise.all([
       api.get(`/matches/${matchId}/mvp`).catch(() => null),
       api.get(`/matches/${matchId}/highlights`).catch(() => null),
+      api.get(`/ai-studio/matches/${matchId}/narrative`).catch(() => null),
     ]);
     if (mRes?.data?.success) setMvpData(mRes.data.data);
     if (hRes?.data?.success) setHighlightsData(hRes.data.data);
+    if (nRes?.data?.success) setNarrative(nRes.data.data);
   };
 
   useEffect(() => {
@@ -171,6 +175,43 @@ export const MatchMvpAndHighlightsCard: React.FC<Props> = ({
               )}
               {statusMsg && <p className="text-[11px] font-bold text-emerald-300">{statusMsg}</p>}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Auto-Drafted EN/TA Match Story & Editorial Gate */}
+      {narrative?.story && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4" /> Match Story ({language === 'ta' ? 'தமிழ்' : 'EN'})
+            </span>
+            {narrative.mvp?.formulaText && (
+              <span className="text-[10px] text-slate-400">Formula: {narrative.mvp.formulaText}</span>
+            )}
+          </div>
+          <p className="text-slate-200 leading-relaxed">
+            {language === 'ta' ? narrative.story.ta : narrative.story.en}
+          </p>
+          {canManageMvp && (
+            <button
+              type="button"
+              disabled={submittingStory}
+              onClick={async () => {
+                setSubmittingStory(true);
+                try {
+                  await api.post(`/ai-studio/matches/${matchId}/story-draft`, {});
+                  setStatusMsg('Match report draft sent to Editorial Queue (IN_REVIEW) for human approval.');
+                } catch (err: any) {
+                  setStatusMsg(err?.response?.data?.error?.message || 'Could not submit draft');
+                } finally {
+                  setSubmittingStory(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold"
+            >
+              {submittingStory ? 'Submitting...' : 'Send Match Story to Editorial Review'}
+            </button>
           )}
         </div>
       )}

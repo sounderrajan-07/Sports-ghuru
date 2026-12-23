@@ -39,6 +39,7 @@ import {
   PROFILE_THEMES,
 } from '@sports-ghuru/shared';
 import { AthleteTradingCard } from '../../components/athletes/AthleteTradingCard.js';
+import { AthleteMilestoneAndBioPanel } from '../../components/athletes/AthleteMilestoneAndBioPanel.js';
 import { PathwayReportCard } from '../../components/athletes/PathwayReportCard.js';
 import { TrustBadge } from '../../components/common/TrustBadge.js';
 import {
@@ -969,6 +970,14 @@ export const AthleteDashboardPage: React.FC = () => {
                   isVerified={Boolean(profile?.isVerified)}
                   completenessScore={completeness?.score}
                 />
+
+                {profile?.id && (
+                  <AthleteMilestoneAndBioPanel
+                    athleteId={profile.id}
+                    athleteCode={profile.athleteCode}
+                    onBioApproved={(bioEn) => setProfileForm((prev) => ({ ...prev, bio: bioEn }))}
+                  />
+                )}
 
                 {/* Official Admin Verification Request */}
                 {profile && !profile.identityVerified && (

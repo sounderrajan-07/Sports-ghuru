@@ -6,6 +6,7 @@ import { DEFAULT_SPORTS, PLAYER_REGIONS, PROFILE_THEMES } from '@sports-ghuru/sh
 import { getProfileTheme } from '../../components/athletes/AthleteTradingCard.js';
 import { VerificationPassModal } from '../../components/common/VerificationPassModal.js';
 import { CourseManagerPanel } from '../../components/courses/CourseManagerPanel.js';
+import { CoachToolsProPanel } from '../../components/coaches/CoachToolsProPanel.js';
 import {
   Award,
   CheckCircle2,
@@ -40,7 +41,7 @@ export const CoachPortalPage: React.FC = () => {
   const [coachTheme, setCoachTheme] = useState<string>('BLUE_TIGERS');
   const [coachCrest, setCoachCrest] = useState<string>('tactical');
   const [showQrPass, setShowQrPass] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'profile' | 'athletes' | 'plans' | 'courses' | 'assessments' | 'bookings'>(
+  const [activeTab, setActiveTab] = useState<'profile' | 'athletes' | 'plans' | 'courses' | 'assessments' | 'bookings' | 'pro-tools'>(
     searchParams.get('tab') === 'courses' ? 'courses' : 'profile'
   );
 
@@ -228,6 +229,7 @@ export const CoachPortalPage: React.FC = () => {
             { id: 'athletes', label: `Athletes & Invites (${athleteLinks.length})` },
             { id: 'plans', label: `Training Plans (${trainingPlans.length})` },
             { id: 'courses', label: 'Published Courses' },
+            { id: 'pro-tools', label: 'Squad, Scouting & CRM' },
             { id: 'assessments', label: `Assessments (${assessments.length})` },
             { id: 'bookings', label: `Sessions & Earnings (${bookings.length})` },
           ].map((t) => (
@@ -804,6 +806,11 @@ export const CoachPortalPage: React.FC = () => {
             defaultSport={coachData?.sport || 'Cricket'}
             portalLabel={coachData?.fullName || 'Coach Course Builder'}
           />
+        )}
+
+        {/* TAB: SQUAD SUGGESTION, SCOUTING, PARENT REPORT & TRIAL CRM */}
+        {activeTab === 'pro-tools' && (
+          <CoachToolsProPanel athleteLinks={athleteLinks} />
         )}
       </div>
     </div>

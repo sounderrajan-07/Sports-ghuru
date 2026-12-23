@@ -13,6 +13,7 @@ router.patch('/listings/:id', requireAuth, controller.setAvailability);
 router.post('/listings/:listingId/bookings', requireAuth, controller.createBooking);
 router.post('/listings/:listingId/ratings', requireAuth, controller.rateListing);
 router.get('/my-bookings', requireAuth, controller.getMyBookings);
+router.get('/my-earnings', requireAuth, controller.getMyEarnings);
 router.patch('/bookings/:bookingId/status', requireAuth, controller.updateBookingStatus);
 
 export const scorerRoutes = router;

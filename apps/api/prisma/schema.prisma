@@ -525,6 +525,11 @@ model AthleteProfile {
   fitnessLevel     String   @default("Club Level")
   playingMotto     String?
   bio              String?
+  bioTa            String?
+  pendingBioEn     String?
+  pendingBioTa     String?
+  schoolName       String?
+  guardianUserId   String?
   careerStatus     String   @default("ACTIVE") // ACTIVE, DEVELOPING, INACTIVE, RETIRED
   isMinor          Boolean  @default(false)
   isPublic         Boolean  @default(true)
@@ -1620,6 +1625,43 @@ model BroadcastLog {
   createdAt      DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model AiLogoAsset {
+  id               String   @id @default(uuid())
+  ownerUserId      String?
+  targetType       String   // TOURNAMENT, TEAM, ATHLETE, ACADEMY
+  targetId         String?
+  nameEn           String
+  nameTa           String?
+  sport            String   @default("Cricket")
+  locality         String   @default("Chennai")
+  style            String   @default("SHIELD")
+  primaryColor     String   @default("#064E3B")
+  secondaryColor   String   @default("#A3E635")
+  svgDataUrl       String
+  providerMode     String   @default("DETERMINISTIC_SVG_FALLBACK")
+  moderationStatus String   @default("APPROVED") // APPROVED, PENDING, FLAGGED, REJECTED
+  createdAt        DateTime @default(now())
+
+  @@index([ownerUserId, createdAt])
+  @@index([targetType, targetId])
+}
+
+model BrandKit {
+  id             String   @id @default(uuid())
+  ownerUserId    String
+  scopeType      String   @default("ORGANISER") // ORGANISER, ACADEMY
+  scopeId        String?
+  brandName      String
+  logoUrl        String?
+  primaryColor   String   @default("#10B981")
+  secondaryColor String   @default("#A3E635")
+  sponsorName    String?
+  sponsorLogoUrl String?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([ownerUserId, scopeType])
 }
 
 

@@ -9,6 +9,7 @@ import { PlayerAvatar } from '../../components/ui/PlayerAvatar.js';
 import { PlayerRoleChip } from '../../components/ui/PlayerRoleChip.js';
 import { SportTacticalBoard } from '../../components/matches/SportTacticalBoard.js';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States.js';
+import { AiLogoStudioModal } from '../../components/common/AiLogoStudioModal.js';
 import { sanitizeMobileDigits, validateIndianMobile } from '@sports-ghuru/shared';
 import {
   Crown,
@@ -19,6 +20,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Trophy,
   UserPlus,
@@ -38,6 +40,7 @@ export const TeamDashboardPage: React.FC = () => {
   const [sportDetails, setSportDetails] = useState<Record<string, any>>({});
   const [activeTab, setActiveTab] = useState<'roster' | 'tactics' | 'matches'>('roster');
   const [loading, setLoading] = useState(true);
+  const [aiLogoOpen, setAiLogoOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -216,14 +219,23 @@ export const TeamDashboardPage: React.FC = () => {
         backLabel="All Teams"
         actions={
           canManage ? (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={saveRosterChanges}
-              className="touch-target px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
-            >
-              <Save className="w-4 h-4" /> {saving ? 'Saving...' : 'Save Roster Updates'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setAiLogoOpen(true)}
+                className="touch-target px-3.5 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 font-black text-xs inline-flex items-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" /> AI Logo
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={saveRosterChanges}
+                className="touch-target px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs inline-flex items-center gap-1.5"
+              >
+                <Save className="w-4 h-4" /> {saving ? 'Saving...' : 'Save Roster Updates'}
+              </button>
+            </div>
           ) : null
         }
       />
@@ -455,6 +467,19 @@ export const TeamDashboardPage: React.FC = () => {
           )
         )}
       </div>
+      <AiLogoStudioModal
+        isOpen={aiLogoOpen}
+        onClose={() => setAiLogoOpen(false)}
+        targetType="TEAM"
+        targetId={team.id}
+        initialName={team.name}
+        initialSport={team.sport}
+        initialLocality={team.city}
+        onApplied={() => {
+          toast.success('AI Team Logo applied across site & scorecards!');
+          fetchTeam();
+        }}
+      />
     </div>
   );
 };

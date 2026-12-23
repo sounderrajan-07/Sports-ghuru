@@ -97,4 +97,9 @@ router.patch('/:tournamentId/media/:mediaId/moderate', controller.moderateMedia)
 router.delete('/:tournamentId/media/:mediaId', controller.deleteMedia);
 router.post('/:tournamentId/complete', controller.completeTournament);
 
+// Phase 7: WhatsApp broadcast to captains (templates, opt-in, send log)
+router.get('/:tournamentId/broadcasts', controller.getBroadcasts);
+router.post('/:tournamentId/broadcasts', controller.sendBroadcast);
+router.patch('/:tournamentId/broadcasts/opt-in', controller.setBroadcastOptIn);
+
 export const tournamentOsRoutes = router;

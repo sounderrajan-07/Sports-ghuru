@@ -17,6 +17,7 @@ const requireModerator = requireRoles('SUPER_ADMIN', 'SPORTS_ADMIN', 'MODERATOR'
 
 router.get('/stats', requireFullAdmin, controller.getDashboardStats);
 router.get('/command-center', requireModerator, controller.getCommandCenter);
+router.get('/growth-trust', requireModerator, controller.getGrowthAndTrustCentre);
 router.get('/search', requireFullAdmin, controller.globalSearch);
 
 // Unified Verification, Moderation & Dispute Queues (Phase 4)
@@ -121,6 +122,11 @@ router.post('/notifications/templates', requireFullAdmin, controller.upsertNotif
 router.post('/notifications/broadcast', requireFullAdmin, controller.sendAdminBroadcast);
 router.get('/audit-logs', requireFullAdmin, controller.getAuditLogs);
 router.get('/exports/:dataset', requireFullAdmin, controller.exportPlatformDataset);
+
+// AI Logo Studio Admin Controls (Phase 3)
+router.get('/ai-logos', requireFullAdmin, controller.getAdminAiLogos);
+router.patch('/ai-logos/:id/moderate', requireFullAdmin, controller.moderateAiLogo);
+router.put('/ai-logos/config', requireFullAdmin, controller.saveAiLogoConfig);
 
 export const adminRoutes = router;
 

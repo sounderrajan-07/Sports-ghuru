@@ -7,6 +7,7 @@ import {
 } from '../ui/MatchStatus.js';
 import { QuietActionButton, RescueCard } from '../ui/RescuePrimitives.js';
 import { EmptyState } from '../ui/States.js';
+import { TeamBadge } from '../ui/TeamBadge.js';
 
 interface Props {
   tournament: any;
@@ -140,22 +141,13 @@ export const RoadToFinaleBracket: React.FC<Props> = ({
         } ${!canSelect ? 'opacity-65 cursor-default' : ''}`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          {tm?.logoUrl ? (
-            <img
-              src={tm.logoUrl}
-              alt={name}
-              className="w-7 h-7 rounded-lg object-cover shrink-0"
-            />
-          ) : (
-            <span
-              className="w-7 h-7 rounded-lg text-[11px] font-black text-white flex items-center justify-center shrink-0"
-              style={{
-                backgroundColor: tm?.jerseyColor || (isWinner ? '#047857' : '#475569'),
-              }}
-            >
-              {initials || '•'}
-            </span>
-          )}
+          <TeamBadge
+            name={name}
+            shortCode={initials}
+            logoUrl={tm?.logoUrl}
+            themeColor={tm?.jerseyColor || (isWinner ? '#047857' : '#475569')}
+            size="sm"
+          />
           <span
             className={`text-[15px] truncate ${
               isWinner ? 'font-extrabold text-[#047857] dark:text-emerald-400' : 'font-semibold'

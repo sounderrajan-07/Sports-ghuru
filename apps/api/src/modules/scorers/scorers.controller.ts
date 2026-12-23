@@ -109,4 +109,13 @@ export class ScorersController {
       next(err);
     }
   }
+
+  async getMyEarnings(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await scorersService.getMyEarnings(actorOf(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

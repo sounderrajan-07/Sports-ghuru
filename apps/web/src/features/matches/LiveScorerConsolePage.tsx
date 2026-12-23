@@ -10,6 +10,7 @@ import { MatchAnalyticsPanel } from '../../components/matches/MatchAnalyticsPane
 import { PlayerQuickProfileModal } from '../../components/matches/PlayerQuickProfileModal.js';
 import { CricketWagonSelectorModal } from '../../components/matches/CricketWagonSelectorModal.js';
 import { ScorerStickyHeader } from '../../components/scoring/shared/ScorerStickyHeader.js';
+import { ScorerProControlsBar } from '../../components/matches/ScorerProControlsBar.js';
 import { CricketScorerConsole } from '../../components/scoring/cricket/CricketScorerConsole.js';
 import { FootballScorerConsole } from '../../components/scoring/football/FootballScorerConsole.js';
 import { BasketballScorerConsole } from '../../components/scoring/basketball/BasketballScorerConsole.js';
@@ -537,6 +538,14 @@ export const LiveScorerConsolePage: React.FC = () => {
       />
 
       <div className="max-w-5xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+        {id && match && (
+          <ScorerProControlsBar
+            matchId={id}
+            sport={match.sport}
+            onVoiceTrigger={(cmd) => void sendEvent(cmd.payload)}
+            onHandoverComplete={() => void loadMatch()}
+          />
+        )}
         {offlineSyncMsg && (
           <div
             role="status"

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Crown, MapPin, Users } from 'lucide-react';
+import { TeamBadge } from './TeamBadge.js';
 
 interface TeamCardProps {
   team: {
@@ -27,16 +28,7 @@ export const TeamCard: React.FC<TeamCardProps> = ({ team }) => {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          {team.logoUrl ? (
-            <img
-              src={team.logoUrl}
-              alt={team.name}
-              className="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0" loading="lazy" decoding="async" />
-          ) : (
-            <div className="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-sm font-black text-blue-300 shrink-0">
-              {(team.shortCode || team.name.slice(0, 3)).toUpperCase()}
-            </div>
-          )}
+          <TeamBadge name={team.name} shortCode={team.shortCode} logoUrl={team.logoUrl} size="lg" />
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-black text-white group-hover:text-blue-300 transition-colors truncate">
               {team.name}

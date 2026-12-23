@@ -939,7 +939,8 @@ export class MatchesService {
     }
 
     const teamIds = [match.team1Id, match.team2Id].filter(Boolean) as string[];
-    const [profiles, linkedTeams] = await Promise.all([
+    const teamNames = [match.team1Name, match.team2Name].filter(Boolean);
+    const [profiles, linkedTeams, tournamentRecord, tournamentTeams] = await Promise.all([
       allIds.size > 0 || allNames.size > 0
         ? prisma.athleteProfile.findMany({
             where: {
@@ -971,10 +972,25 @@ export class MatchesService {
             },
           })
         : Promise.resolve([]),
-      teamIds.length > 0
-        ? prisma.team.findMany({
-            where: { id: { in: teamIds } },
-            select: { id: true, name: true, shortCode: true, logoUrl: true, motto: true, themeColor: true },
+      prisma.team.findMany({
+        where: {
+          OR: [
+            ...(teamIds.length > 0 ? [{ id: { in: teamIds } }] : []),
+            ...(teamNames.length > 0 ? [{ name: { in: teamNames }, sport: match.sport }] : []),
+          ],
+        },
+        select: { id: true, name: true, shortCode: true, logoUrl: true, motto: true, themeColor: true },
+      }),
+      match.tournamentId
+        ? prisma.tournament.findUnique({
+            where: { id: match.tournamentId },
+            select: { id: true, title: true, slug: true, logoUrl: true, logoConfigJson: true },
+          })
+        : Promise.resolve(null),
+      match.tournamentId
+        ? prisma.tournamentTeam.findMany({
+            where: { tournamentId: match.tournamentId },
+            select: { id: true, nameEn: true, logoUrl: true, jerseyColor: true },
           })
         : Promise.resolve([]),
     ]);
@@ -1018,8 +1034,23 @@ export class MatchesService {
     rulesConfig.team1Roster = roster1.map(enrichPlayer);
     rulesConfig.team2Roster = roster2.map(enrichPlayer);
 
-    const team1Meta = linkedTeams.find((t) => t.id === match.team1Id) || null;
-    const team2Meta = linkedTeams.find((t) => t.id === match.team2Id) || null;
+    const findTeamMeta = (teamId?: string | null, teamName?: string | null) => {
+      if (teamId) {
+        const byIdHit = linkedTeams.find((t) => t.id === teamId);
+        if (byIdHit) return byIdHit;
+      }
+      const norm = String(teamName || '').trim().toLowerCase();
+      return linkedTeams.find((t) => t.name.trim().toLowerCase() === norm) || null;
+    };
+    const findTTeam = (teamName?: string | null) => {
+      const norm = String(teamName || '').trim().toLowerCase();
+      return tournamentTeams.find((t) => t.nameEn.trim().toLowerCase() === norm) || null;
+    };
+
+    const team1Meta = findTeamMeta(match.team1Id, match.team1Name);
+    const team2Meta = findTeamMeta(match.team2Id, match.team2Name);
+    const tTeam1 = findTTeam(match.team1Name);
+    const tTeam2 = findTTeam(match.team2Name);
 
     const reports = await prisma.matchReport.findMany({
       where: { matchId: id },
@@ -1031,6 +1062,13 @@ export class MatchesService {
       lineups: enrichedLineups,
       team1Meta,
       team2Meta,
+      team1Logo: team1Meta?.logoUrl || tTeam1?.logoUrl || null,
+      team2Logo: team2Meta?.logoUrl || tTeam2?.logoUrl || null,
+      team1Short: team1Meta?.shortCode || null,
+      team2Short: team2Meta?.shortCode || null,
+      team1Color: team1Meta?.themeColor || tTeam1?.jerseyColor || null,
+      team2Color: team2Meta?.themeColor || tTeam2?.jerseyColor || null,
+      tournament: tournamentRecord,
       reports,
       rulesConfig,
       ruleSnapshot,
@@ -1735,16 +1773,103 @@ export class MatchesService {
 
     const newlyGranted = additional.filter((id) => !previousAdditional.has(id));
     for (const uid of newlyGranted) {
-      await createNotification({
-        userId: uid,
-        type: 'TOURNAMENT',
-        title: `Scorer access granted: ${match.title}`,
-        message: `You can now score ${match.team1Name} vs ${match.team2Name} live.`,
-        linkUrl: `/matches/${matchId}/score`,
+      await prisma.notification.create({
+        data: {
+          userId: uid,
+          type: 'MATCH_REMINDER',
+          title: 'Scorer access granted',
+          message: `You were added as a scorer for ${match.title}.`,
+          linkUrl: `/matches/${match.id}/score`,
+        },
+      }).catch(() => undefined);
+    }
+    return updated;
+  }
+
+  /**
+   * Phase 8: Mid-match scorer handover — transfers primary scorer ownership
+   * to another registered user while preserving every existing MatchEvent and
+   * recording an immutable AuditLog entry + notification.
+   */
+  async handoverMatchScorer(
+    matchId: string,
+    actorId: string,
+    actorRole: string,
+    payload: { toUserId?: string; toEmailOrPhone?: string; reason?: string }
+  ) {
+    const match = await prisma.scoringMatch.findUnique({ where: { id: matchId } });
+    if (!match) throw Object.assign(new Error('Match not found'), { statusCode: 404 });
+
+    const isAdmin = ['SUPER_ADMIN', 'SPORTS_ADMIN'].includes(actorRole || '');
+    const isCreator = match.createdByUserId === actorId;
+    const isCurrentScorer = match.scorerUserId === actorId || this.getAdditionalScorerIds(match).has(actorId);
+    if (!isAdmin && !isCreator && !isCurrentScorer) {
+      throw Object.assign(new Error('Only the active scorer, match creator, or admin can hand over scoring.'), {
+        statusCode: 403,
+        code: 'HANDOVER_FORBIDDEN',
       });
     }
-    void updated;
-    return this.getMatchById(matchId);
+
+    let targetUser: { id: string; fullName: string; email: string | null } | null = null;
+    if (payload.toUserId) {
+      targetUser = await prisma.user.findUnique({
+        where: { id: String(payload.toUserId).trim() },
+        select: { id: true, fullName: true, email: true },
+      });
+    } else if (payload.toEmailOrPhone) {
+      const q = String(payload.toEmailOrPhone).trim();
+      targetUser = await prisma.user.findFirst({
+        where: { OR: [{ email: q }, { phone: q }] },
+        select: { id: true, fullName: true, email: true },
+      });
+    }
+    if (!targetUser) {
+      throw Object.assign(new Error('Incoming scorer account not found.'), { statusCode: 404, code: 'TARGET_USER_NOT_FOUND' });
+    }
+
+    const eventsCountAtHandover = await prisma.matchEvent.count({ where: { matchId } });
+    const previousScorerId = match.scorerUserId || match.createdByUserId || actorId;
+
+    const updated = await prisma.scoringMatch.update({
+      where: { id: matchId },
+      data: { scorerUserId: targetUser.id },
+      select: { id: true, title: true, scorerUserId: true },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'MATCH_SCORER_HANDOVER',
+        resourceType: 'ScoringMatch',
+        resourceId: matchId,
+        detailsJson: JSON.stringify({
+          fromUserId: previousScorerId,
+          toUserId: targetUser.id,
+          toUserName: targetUser.fullName,
+          reason: payload.reason ? String(payload.reason).slice(0, 300) : 'Mid-match handover',
+          eventsCountAtHandover,
+        }),
+      },
+    });
+
+    await prisma.notification.create({
+      data: {
+        userId: targetUser.id,
+        type: 'MATCH_REMINDER',
+        title: 'Mid-match scoring handed over to you',
+        message: `You are now the active scorer for ${match.title} (${eventsCountAtHandover} event(s) preserved).`,
+        linkUrl: `/matches/${match.id}/score`,
+      },
+    }).catch(() => undefined);
+
+    return {
+      matchId: updated.id,
+      fromUserId: previousScorerId,
+      toUserId: targetUser.id,
+      toUserName: targetUser.fullName,
+      eventsCountAtHandover,
+      handoverAt: new Date().toISOString(),
+    };
   }
 
   async updateMatchStatus(id: string, status: string, userId?: string, userRole?: string, notes?: string) {

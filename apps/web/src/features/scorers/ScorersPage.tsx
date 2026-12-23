@@ -24,6 +24,12 @@ export const ScorersPage: React.FC = () => {
   const [myListings, setMyListings] = useState<any[]>([]);
   const [assignedFixtures, setAssignedFixtures] = useState<any[]>([]);
   const [myBookings, setMyBookings] = useState<{ asScorer: any[]; asRequester: any[] }>({ asScorer: [], asRequester: [] });
+  const [myEarnings, setMyEarnings] = useState<{
+    totalEarnedInr: number;
+    pendingPayoutInr: number;
+    completedBookingsCount: number;
+    matchesScoredCount: number;
+  } | null>(null);
   const [listingForm, setListingForm] = useState({ sport: 'Cricket', city: 'Chennai', rateInrPerMatch: 500, experienceYears: 1, bio: '', isAvailable: true });
   const [bookingForms, setBookingForms] = useState<Record<string, { eventDate: string; venue: string; requesterPhone: string; notes: string }>>({});
   const [ratingForms, setRatingForms] = useState<Record<string, { stars: string; comment: string }>>({});
@@ -40,13 +46,15 @@ export const ScorersPage: React.FC = () => {
 
   const loadMine = useCallback(async () => {
     if (!isAuthenticated) return;
-    const [mineRes, bookingsRes, assignedRes] = await Promise.all([
+    const [mineRes, bookingsRes, assignedRes, earningsRes] = await Promise.all([
       api.get('/scorers/my-listings').catch(() => null),
       api.get('/scorers/my-bookings').catch(() => null),
       api.get('/tournament-os/my/assigned-matches').catch(() => null),
+      api.get('/scorers/my-earnings').catch(() => null),
     ]);
     if (mineRes?.data?.success) setMyListings(mineRes.data.data || []);
     if (assignedRes?.data?.success) setAssignedFixtures(assignedRes.data.data || []);
+    if (earningsRes?.data?.success) setMyEarnings(earningsRes.data.data || null);
     if (bookingsRes?.data?.success) {
       setMyBookings({
         asScorer: bookingsRes.data.data?.asScorer || [],
@@ -364,6 +372,27 @@ export const ScorersPage: React.FC = () => {
                 ))}
               </div>
             </form>
+
+            {myEarnings && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-slate-400">Earned (Paid)</p>
+                  <p className="text-xl font-black text-emerald-400 mt-1">₹{myEarnings.totalEarnedInr}</p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-slate-400">Pending Payout</p>
+                  <p className="text-xl font-black text-amber-300 mt-1">₹{myEarnings.pendingPayoutInr}</p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-slate-400">Completed Bookings</p>
+                  <p className="text-xl font-black text-white mt-1">{myEarnings.completedBookingsCount}</p>
+                </div>
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-slate-400">Matches Scored</p>
+                  <p className="text-xl font-black text-cyan-300 mt-1">{myEarnings.matchesScoredCount}</p>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2.5">

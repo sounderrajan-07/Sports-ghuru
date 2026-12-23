@@ -192,4 +192,31 @@ export class ScorersService {
       take: 50,
     });
   }
+
+  async getMyEarnings(actor: Actor) {
+    const [bookings, matchesScoredCount] = await Promise.all([
+      prisma.scorerBooking.findMany({
+        where: { listing: { userId: actor.userId } },
+        include: { listing: { select: { rateInrPerMatch: true, sport: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.scoringMatch.count({
+        where: { scorerUserId: actor.userId, status: 'COMPLETED' },
+      }),
+    ]);
+
+    const completedBookings = bookings.filter((b) => b.status === 'COMPLETED');
+    const confirmedBookings = bookings.filter((b) => b.status === 'CONFIRMED');
+    const totalEarnedInr = completedBookings.reduce((sum, b) => sum + Number(b.listing?.rateInrPerMatch || 0), 0);
+    const pendingPayoutInr = confirmedBookings.reduce((sum, b) => sum + Number(b.listing?.rateInrPerMatch || 0), 0);
+
+    return {
+      totalEarnedInr,
+      pendingPayoutInr,
+      completedBookingsCount: completedBookings.length,
+      confirmedBookingsCount: confirmedBookings.length,
+      matchesScoredCount,
+      bookings,
+    };
+  }
 }

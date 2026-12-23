@@ -20,6 +20,7 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Trophy,
   UserCheck,
@@ -32,6 +33,7 @@ import { ConceptCSpeedBallLogo } from './ConceptCSpeedBallLogo.js';
 
 export type AdminSectionId =
   | 'overview'
+  | 'growth-trust'
   | 'news'
   | 'media'
   | 'banners'
@@ -116,7 +118,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const allNavGroups: AdminNavGroup[] = [
     {
       title: 'Overview',
-      items: [{ id: 'overview', label: 'Command Centre', icon: LayoutDashboard }],
+      items: [
+        { id: 'overview', label: 'Command Centre', icon: LayoutDashboard },
+        { id: 'growth-trust', label: 'Growth & Trust', icon: ShieldAlert },
+      ],
     },
     {
       title: 'Content',

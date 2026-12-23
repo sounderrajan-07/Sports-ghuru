@@ -1028,4 +1028,204 @@ export class TournamentOsController {
       next(err);
     }
   }
+
+  // --- PHASE 7: WHATSAPP BROADCAST TO CAPTAINS (TEMPLATES, OPT-IN, SEND LOG) ---
+  async getBroadcasts(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const [tournament, teams, regs, logs] = await Promise.all([
+        prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, title: true, sport: true, venue: true } }),
+        prisma.tournamentTeam.findMany({ where: { tournamentId }, orderBy: { createdAt: 'asc' } }),
+        prisma.tournamentRegistration.findMany({ where: { tournamentId }, orderBy: { createdAt: 'asc' } }),
+        prisma.auditLog.findMany({
+          where: { resourceType: 'Tournament', resourceId: tournamentId, action: { in: ['TOURNAMENT_WHATSAPP_BROADCAST', 'TOURNAMENT_CAPTAIN_OPT_IN'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        }),
+      ]);
+      if (!tournament) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Tournament not found' } });
+
+      const optInOverrides = new Map<string, boolean>();
+      for (const l of [...logs].reverse()) {
+        if (l.action === 'TOURNAMENT_CAPTAIN_OPT_IN' && l.detailsJson) {
+          try {
+            const d = JSON.parse(l.detailsJson);
+            if (d.targetKey) optInOverrides.set(String(d.targetKey), Boolean(d.optedIn));
+          } catch { /* ignore */ }
+        }
+      }
+
+      const captains = [
+        ...teams.map((t) => {
+          const key = `team:${t.id}`;
+          return {
+            key,
+            teamId: t.id,
+            teamName: t.nameEn,
+            captainName: t.captainName || t.nameEn,
+            phone: t.captainPhone || '',
+            optedIn: optInOverrides.has(key) ? optInOverrides.get(key)! : Boolean(t.captainPhone),
+          };
+        }),
+        ...regs.map((r) => {
+          const key = `reg:${r.id}`;
+          return {
+            key,
+            registrationId: r.id,
+            teamName: r.teamOrParticipantName,
+            captainName: r.teamOrParticipantName,
+            phone: r.contactPhone || '',
+            optedIn: optInOverrides.has(key) ? optInOverrides.get(key)! : Boolean(r.contactPhone),
+          };
+        }),
+      ];
+
+      const templates = [
+        {
+          id: 'SCHEDULE_UPDATE',
+          label: 'Schedule & Ground Call',
+          body: `[${tournament.title}] Fixtures & ground timings are updated. Please report 30 mins before your match at ${tournament.venue || 'the venue'}.`,
+        },
+        {
+          id: 'RULE_REMINDER',
+          label: 'Rules & Check-in Reminder',
+          body: `[${tournament.title}] Captains: please acknowledge tournament rules and keep your QR check-in pass ready at the desk.`,
+        },
+        {
+          id: 'ENTRY_FEE_DUE',
+          label: 'Entry Fee Reminder',
+          body: `[${tournament.title}] Reminder to complete your UPI entry-fee payment to confirm your slot in the draw.`,
+        },
+        {
+          id: 'CHAMPION_ALERT',
+          label: 'Memories & Certificates Ready',
+          body: `[${tournament.title}] Tournament photos, certificates & verified scorecards are now live on Sports Ghuru!`,
+        },
+      ];
+
+      const sendLog = logs
+        .filter((l) => l.action === 'TOURNAMENT_WHATSAPP_BROADCAST')
+        .map((l) => {
+          let details: any = {};
+          try { details = l.detailsJson ? JSON.parse(l.detailsJson) : {}; } catch { /* ignore */ }
+          return {
+            id: l.id,
+            sentAt: l.createdAt,
+            templateId: details.templateId || 'CUSTOM',
+            message: details.message || '',
+            recipientCount: Number(details.recipientCount || 0),
+            recipients: Array.isArray(details.recipients) ? details.recipients : [],
+          };
+        });
+
+      res.json({ success: true, data: { tournament, templates, captains, sendLog } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async setBroadcastOptIn(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const { targetKey, optedIn } = req.body || {};
+      if (!targetKey || typeof optedIn !== 'boolean') {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'targetKey and boolean optedIn are required' } });
+      }
+      await prisma.auditLog.create({
+        data: {
+          userId: req.user!.userId,
+          action: 'TOURNAMENT_CAPTAIN_OPT_IN',
+          resourceType: 'Tournament',
+          resourceId: tournamentId,
+          detailsJson: JSON.stringify({ targetKey: String(targetKey), optedIn }),
+        },
+      });
+      res.json({ success: true, data: { targetKey: String(targetKey), optedIn } });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async sendBroadcast(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { tournamentId } = req.params;
+      const { templateId, message, targetKeys } = req.body || {};
+      const cleanMessage = String(message || '').trim();
+      if (!cleanMessage) {
+        return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Broadcast message is required' } });
+      }
+
+      const [teams, regs, optLogs] = await Promise.all([
+        prisma.tournamentTeam.findMany({ where: { tournamentId } }),
+        prisma.tournamentRegistration.findMany({ where: { tournamentId } }),
+        prisma.auditLog.findMany({
+          where: { resourceType: 'Tournament', resourceId: tournamentId, action: 'TOURNAMENT_CAPTAIN_OPT_IN' },
+          orderBy: { createdAt: 'asc' },
+        }),
+      ]);
+
+      const optMap = new Map<string, boolean>();
+      for (const l of optLogs) {
+        try {
+          const d = JSON.parse(l.detailsJson || '{}');
+          if (d.targetKey) optMap.set(String(d.targetKey), Boolean(d.optedIn));
+        } catch { /* ignore */ }
+      }
+
+      const allCaptains = [
+        ...teams.map((t) => ({ key: `team:${t.id}`, teamName: t.nameEn, captainName: t.captainName || t.nameEn, phone: t.captainPhone || '' })),
+        ...regs.map((r) => ({ key: `reg:${r.id}`, teamName: r.teamOrParticipantName, captainName: r.teamOrParticipantName, phone: r.contactPhone || '' })),
+      ];
+
+      const allowedTargets = allCaptains.filter((c) => {
+        const opted = optMap.has(c.key) ? optMap.get(c.key)! : Boolean(c.phone);
+        if (!opted) return false;
+        if (Array.isArray(targetKeys) && targetKeys.length > 0) return targetKeys.includes(c.key);
+        return true;
+      });
+
+      const recipients = allowedTargets.map((c) => {
+        const digits = c.phone.replace(/\D/g, '');
+        const waNumber = digits.length === 10 ? `91${digits}` : digits;
+        const whatsappUrl = waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(cleanMessage)}` : `https://wa.me/?text=${encodeURIComponent(cleanMessage)}`;
+        return {
+          key: c.key,
+          teamName: c.teamName,
+          captainName: c.captainName,
+          phoneMasked: c.phone ? `${c.phone.slice(0, 2)}****${c.phone.slice(-2)}` : 'No phone',
+          whatsappUrl,
+          status: 'LOGGED',
+        };
+      });
+
+      const log = await prisma.auditLog.create({
+        data: {
+          userId: req.user!.userId,
+          action: 'TOURNAMENT_WHATSAPP_BROADCAST',
+          resourceType: 'Tournament',
+          resourceId: tournamentId,
+          detailsJson: JSON.stringify({
+            templateId: templateId || 'CUSTOM',
+            message: cleanMessage,
+            recipientCount: recipients.length,
+            recipients,
+          }),
+        },
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          logId: log.id,
+          sentAt: log.createdAt,
+          templateId: templateId || 'CUSTOM',
+          message: cleanMessage,
+          recipientCount: recipients.length,
+          recipients,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
 }
