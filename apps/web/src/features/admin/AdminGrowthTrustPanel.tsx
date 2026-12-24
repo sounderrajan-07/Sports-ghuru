@@ -11,6 +11,24 @@ export const AdminGrowthTrustPanel: React.FC<Props> = ({ onDrillDown }) => {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState('');
+  const [aiQuestion, setAiQuestion] = useState('');
+  const [aiAnswer, setAiAnswer] = useState<any>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+
+  const askAi = async (q?: string) => {
+    const query = (q ?? aiQuestion).trim();
+    if (!query) return;
+    setAiQuestion(query);
+    setAiBusy(true);
+    try {
+      const res = await api.post('/ai-studio/admin-intelligence/ask', { question: query, lang: 'en' });
+      if (res.data?.success) setAiAnswer(res.data.data);
+    } catch {
+      /* ignore */
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -89,6 +107,68 @@ export const AdminGrowthTrustPanel: React.FC<Props> = ({ onDrillDown }) => {
           <CheckCircle2 className="w-4 h-4 shrink-0" /> {statusMsg}
         </div>
       )}
+
+      {/* ADMIN INTELLIGENCE Q&A */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-black text-white">Admin Intelligence Q&A (Live DB Queries Only)</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              'Which tournaments have incomplete results?',
+              'What verifications are pending?',
+              'Any open disputes?',
+              'How is the trial funnel?',
+            ].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => void askAi(chip)}
+                className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-cyan-400/50 text-[10px] font-bold text-cyan-300"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void askAi();
+          }}
+          className="flex flex-col sm:flex-row gap-2"
+        >
+          <input
+            value={aiQuestion}
+            onChange={(e) => setAiQuestion(e.target.value)}
+            placeholder="Ask in plain language (e.g. Which tournaments have incomplete results?)"
+            className="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+          />
+          <button
+            type="submit"
+            disabled={aiBusy}
+            className="min-h-[40px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-black"
+          >
+            {aiBusy ? 'Querying...' : 'Ask'}
+          </button>
+        </form>
+        {aiAnswer?.data && (
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold text-white">{aiAnswer.data.answer}</p>
+              <span className="text-[10px] text-amber-300 font-bold uppercase">{aiAnswer.label}</span>
+            </div>
+            {aiAnswer.data.drillDownSection && (
+              <button
+                type="button"
+                onClick={() => onDrillDown(aiAnswer.data.drillDownSection)}
+                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-[11px] flex items-center gap-1"
+              >
+                {aiAnswer.data.drillDownLabel || 'Open list'} <ExternalLink className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* FUNNEL CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

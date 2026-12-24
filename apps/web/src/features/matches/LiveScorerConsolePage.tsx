@@ -11,6 +11,7 @@ import { PlayerQuickProfileModal } from '../../components/matches/PlayerQuickPro
 import { CricketWagonSelectorModal } from '../../components/matches/CricketWagonSelectorModal.js';
 import { ScorerStickyHeader } from '../../components/scoring/shared/ScorerStickyHeader.js';
 import { ScorerProControlsBar } from '../../components/matches/ScorerProControlsBar.js';
+import { MatchAssistantExplainCard } from '../../components/matches/MatchAssistantExplainCard.js';
 import { CricketScorerConsole } from '../../components/scoring/cricket/CricketScorerConsole.js';
 import { FootballScorerConsole } from '../../components/scoring/football/FootballScorerConsole.js';
 import { BasketballScorerConsole } from '../../components/scoring/basketball/BasketballScorerConsole.js';
@@ -568,6 +569,14 @@ export const LiveScorerConsolePage: React.FC = () => {
                   Rule Validation Blocked {ruleError.code ? `(${ruleError.code})` : ''}
                 </div>
                 <div className="text-rose-100 font-semibold mt-0.5 leading-relaxed">{ruleError.message}</div>
+                {match && (
+                  <MatchAssistantExplainCard
+                    matchId={id}
+                    sport={match.sport}
+                    ruleCode={ruleError.code}
+                    message={ruleError.message}
+                  />
+                )}
               </div>
             </div>
             <button

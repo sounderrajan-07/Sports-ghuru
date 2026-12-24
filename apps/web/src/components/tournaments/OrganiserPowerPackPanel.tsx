@@ -21,8 +21,19 @@ interface Props {
 }
 
 export const OrganiserPowerPackPanel: React.FC<Props> = ({ tournament, venues, onRefresh }) => {
-  const [subTab, setSubTab] = useState<'schedule' | 'fees' | 'broadcast'>('broadcast');
+  const [subTab, setSubTab] = useState<'schedule' | 'fees' | 'broadcast' | 'reporter' | 'genius'>('broadcast');
   const [statusMsg, setStatusMsg] = useState('');
+  const [reportLang, setReportLang] = useState<'en' | 'ta' | 'tanglish'>('en');
+  const [reportEnvelope, setReportEnvelope] = useState<any>(null);
+  const [reportBusy, setReportBusy] = useState(false);
+
+  // Tournament Genius state
+  const [geniusTeams, setGeniusTeams] = useState(16);
+  const [geniusDays, setGeniusDays] = useState(2);
+  const [geniusVenues, setGeniusVenues] = useState(venues?.[0]?.name || tournament?.venue || 'Main Ground');
+  const [geniusFormat, setGeniusFormat] = useState<'AUTO' | 'KNOCKOUT' | 'LEAGUE' | 'GROUP_PLUS_KNOCKOUT'>('AUTO');
+  const [geniusPlan, setGeniusPlan] = useState<any>(null);
+  const [geniusBusy, setGeniusBusy] = useState(false);
 
   // Schedule Optimiser state
   const [venueName, setVenueName] = useState(venues?.[0]?.name || tournament?.venue || 'Main Ground');
@@ -170,6 +181,8 @@ export const OrganiserPowerPackPanel: React.FC<Props> = ({ tournament, venues, o
           { id: 'broadcast', label: 'WhatsApp Broadcasts', icon: MessageSquare },
           { id: 'fees', label: `UPI Fees & Receipts (${registrations.length})`, icon: Receipt },
           { id: 'schedule', label: 'AI Schedule Optimiser', icon: CalendarClock },
+          { id: 'genius', label: 'Tournament Genius', icon: Sparkles },
+          { id: 'reporter', label: 'AI Tournament Reporter', icon: Sparkles },
         ].map((t) => {
           const Icon = t.icon;
           return (
@@ -428,6 +441,227 @@ export const OrganiserPowerPackPanel: React.FC<Props> = ({ tournament, venues, o
             </p>
           )}
         </form>
+      )}
+
+      {/* TAB 5: TOURNAMENT GENIUS PLANNER (PROPOSE → APPROVE → FIXTURES) */}
+      {subTab === 'genius' && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <h4 className="text-sm font-black text-white flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-cyan-400" /> Tournament Genius Planner
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Proposes optimal format, groups, timings & conflict check. Fixtures only publish after your approval.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Teams</label>
+              <input
+                type="number"
+                min={2}
+                max={64}
+                value={geniusTeams}
+                onChange={(e) => setGeniusTeams(Number(e.target.value))}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Days</label>
+              <input
+                type="number"
+                min={1}
+                max={14}
+                value={geniusDays}
+                onChange={(e) => setGeniusDays(Number(e.target.value))}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Venues (comma-sep)</label>
+              <input
+                value={geniusVenues}
+                onChange={(e) => setGeniusVenues(e.target.value)}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Format</label>
+              <select
+                value={geniusFormat}
+                onChange={(e) => setGeniusFormat(e.target.value as any)}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-bold"
+              >
+                <option value="AUTO">Auto Recommend</option>
+                <option value="KNOCKOUT">Knockout</option>
+                <option value="GROUP_PLUS_KNOCKOUT">Group + Knockout</option>
+                <option value="LEAGUE">League</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={geniusBusy}
+              onClick={async () => {
+                setGeniusBusy(true);
+                setStatusMsg('');
+                try {
+                  const res: any = await api.post('/ai-studio/tournament-genius/propose', {
+                    tournamentId: tournament.id,
+                    sport: tournament.sport || 'Cricket',
+                    teamCount: Number(geniusTeams) || 16,
+                    days: Number(geniusDays) || 2,
+                    venues: geniusVenues.split(',').map((v: string) => v.trim()).filter(Boolean),
+                    startDate: tournament.startDate || new Date().toISOString().slice(0, 10),
+                    format: geniusFormat,
+                  });
+                  setGeniusPlan(res?.data?.data || res?.data || null);
+                } catch (err: any) {
+                  setStatusMsg(err?.response?.data?.error?.message || 'Could not propose plan.');
+                } finally {
+                  setGeniusBusy(false);
+                }
+              }}
+              className="min-h-[40px] px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-xs"
+            >
+              {geniusBusy ? 'Planning...' : 'Propose Plan'}
+            </button>
+
+            {geniusPlan?.data && (
+              <button
+                type="button"
+                disabled={geniusBusy}
+                onClick={async () => {
+                  setGeniusBusy(true);
+                  try {
+                    const res: any = await api.post(`/ai-studio/tournament-genius/${tournament.id}/approve`, {
+                      recommendedFormat: geniusPlan.data.recommendedFormat,
+                      fixtures: geniusPlan.data.fixtures,
+                    });
+                    const count = res?.data?.data?.fixturesCreated ?? geniusPlan.data.fixtures.length;
+                    setStatusMsg(`Approved & published ${count} fixture(s)!`);
+                    onRefresh?.();
+                  } catch (err: any) {
+                    setStatusMsg(err?.response?.data?.error?.message || 'Could not approve fixtures.');
+                  } finally {
+                    setGeniusBusy(false);
+                  }
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
+              >
+                Approve & Publish Fixtures ({geniusPlan.data.totalMatches})
+              </button>
+            )}
+          </div>
+
+          {geniusPlan?.data && (
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span className="font-black text-cyan-300">
+                  Recommended: {geniusPlan.data.recommendedFormat} · {geniusPlan.data.totalMatches} matches
+                </span>
+                <span className="text-[10px] text-amber-300 font-bold uppercase">{geniusPlan.label}</span>
+              </div>
+              <p className="text-slate-300">{geniusPlan.data.formatReason}</p>
+              <p className={geniusPlan.data.conflicts?.length ? 'text-amber-300 font-bold' : 'text-emerald-400 font-bold'}>
+                {geniusPlan.data.feasibilitySummary}
+              </p>
+              <div className="max-h-48 overflow-y-auto space-y-1 pt-1">
+                {geniusPlan.data.fixtures.slice(0, 16).map((f: any) => (
+                  <div key={f.matchNumber} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900 text-[11px]">
+                    <span className="text-white font-bold">M{f.matchNumber} ({f.roundName}): {f.team1Name} vs {f.team2Name}</span>
+                    <span className="text-slate-400">{f.scheduledDate} {f.scheduledTime} · {f.venueName}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: AI TOURNAMENT REPORTER (EN / TA / TANGLISH + EDITOR APPROVAL GATE) */}
+      {subTab === 'reporter' && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-black text-white flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-amber-400" /> AI Tournament Reporter
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Drafts grounded reports from verified fixtures & standings. Editor approval required before publishing.
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              {(['en', 'ta', 'tanglish'] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setReportLang(l)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase ${
+                    reportLang === l ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {l === 'ta' ? 'தமிழ்' : l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={reportBusy}
+              onClick={async () => {
+                setReportBusy(true);
+                setStatusMsg('');
+                try {
+                  const res: any = await api.post(`/ai-studio/tournament-reporter/${tournament.id}/draft`, { lang: reportLang });
+                  setReportEnvelope(res?.data?.data || res?.data || null);
+                } catch (err: any) {
+                  setStatusMsg(err?.response?.data?.error?.message || err?.message || 'Could not draft report.');
+                } finally {
+                  setReportBusy(false);
+                }
+              }}
+              className="min-h-[40px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs"
+            >
+              {reportBusy ? 'Drafting...' : 'Generate Grounded Draft'}
+            </button>
+            {reportEnvelope?.data && (
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={async () => {
+                  setReportBusy(true);
+                  try {
+                    await api.post(`/ai-studio/tournament-reporter/${tournament.id}/submit`, { lang: reportLang });
+                    setStatusMsg('Draft submitted to Editorial Desk (status: IN_REVIEW). Human editor must approve before publishing.');
+                  } catch (err: any) {
+                    setStatusMsg(err?.response?.data?.error?.message || err?.message || 'Submit failed.');
+                  } finally {
+                    setReportBusy(false);
+                  }
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
+              >
+                Submit for Editor Review
+              </button>
+            )}
+          </div>
+
+          {reportEnvelope?.data && (
+            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold">
+                <span className="text-amber-300 uppercase">{reportEnvelope.label}</span>
+                <span className="text-slate-400">Sources: {reportEnvelope.sources?.length || 0} real record(s)</span>
+              </div>
+              <h5 className="text-sm font-black text-white">{reportEnvelope.data.headline}</h5>
+              <pre className="whitespace-pre-wrap font-sans text-slate-300 leading-relaxed">{reportEnvelope.data.body}</pre>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

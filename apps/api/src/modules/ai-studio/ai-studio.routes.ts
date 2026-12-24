@@ -5,6 +5,16 @@ import { prisma } from '../../utils/prisma.js';
 import { generateLogoOptions, applyGeneratedLogo } from './ai-studio.service.js';
 import { getMatchNarrative, submitMatchStoryToEditorial } from './match-narrative.service.js';
 import { generateAthleteBioDraft, approveAthleteBio, getAthleteMilestones, getPublicSafeAthlete } from './athlete-passport.service.js';
+import { getAiUsageSummary, normalizeAiLang } from './ai-gateway.service.js';
+import { explainRuleViolation, inspectMatchAssistant, getMatchCommentaryWithTanglish } from './match-assistant.service.js';
+import { draftTournamentReport, submitTournamentReportToEditorial } from './tournament-reporter.service.js';
+import { proposeTournamentPlan, approveTournamentPlan } from './tournament-genius.service.js';
+import { askAdminIntelligence } from './admin-intelligence.service.js';
+import { askAthleteIntelligence } from './athlete-intelligence.service.js';
+import { proposeTeamSelection, proposeTrainingPlan, approveTrainingPlan } from './coach-genius.service.js';
+import { updateDiscoveryOptIn, searchOptedInTalent, sendTalentContactRequest } from './talent-discovery.service.js';
+import { getCareerPathways } from './career-advisor.service.js';
+import { predictMatchOutcome } from './match-predictor.service.js';
 
 const router = Router();
 
@@ -208,6 +218,321 @@ router.patch('/athletes/:id/guardian-privacy', async (req: AuthenticatedRequest,
       select: { id: true, isMinor: true, isPublic: true, guardianUserId: true },
     });
     res.json({ success: true, data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- AI FEATURES ADDENDUM — PHASE A ---
+router.get('/usage', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!['SUPER_ADMIN', 'SPORTS_ADMIN', 'MODERATOR'].includes(req.user!.role)) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Admin access required' } });
+    }
+    const days = Number(req.query.days) || 7;
+    const data = await getAiUsageSummary(days);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/match-assistant/explain', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      sport: z.string().trim().min(1),
+      ruleCode: z.string().trim().optional(),
+      message: z.string().trim().optional(),
+      matchId: z.string().trim().optional().nullable(),
+      lang: z.string().trim().optional(),
+    }).parse(req.body || {});
+    const data = await explainRuleViolation({
+      userId: req.user!.userId,
+      userRole: req.user!.role,
+      sport: body.sport,
+      ruleCode: body.ruleCode,
+      message: body.message,
+      matchId: body.matchId || null,
+      lang: normalizeAiLang(body.lang),
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/match-assistant/:matchId/inspect', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const data = await inspectMatchAssistant(req.params.matchId, normalizeAiLang(req.query.lang), {
+      userId: req.user!.userId,
+      role: req.user!.role,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/match-assistant/:matchId/commentary', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const data = await getMatchCommentaryWithTanglish(req.params.matchId, normalizeAiLang(req.query.lang));
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tournament-reporter/:tournamentId/draft', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const lang = normalizeAiLang(req.body?.lang);
+    const data = await draftTournamentReport(req.params.tournamentId, lang, {
+      userId: req.user!.userId,
+      role: req.user!.role,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tournament-reporter/:tournamentId/submit', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      lang: z.string().optional(),
+      customHeadline: z.string().trim().max(180).optional(),
+      customBody: z.string().trim().max(8000).optional(),
+    }).parse(req.body || {});
+    const data = await submitTournamentReportToEditorial(req.user!.userId, req.params.tournamentId, {
+      lang: normalizeAiLang(body.lang),
+      customHeadline: body.customHeadline,
+      customBody: body.customBody,
+    });
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- AI FEATURES ADDENDUM — PHASE B ---
+router.post('/tournament-genius/propose', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      tournamentId: z.string().optional().nullable(),
+      sport: z.string().trim().min(1),
+      teamNames: z.array(z.string()).optional(),
+      teamCount: z.number().int().min(2).max(64).optional(),
+      format: z.enum(['AUTO', 'KNOCKOUT', 'LEAGUE', 'GROUP_PLUS_KNOCKOUT']).optional(),
+      days: z.number().int().min(1).max(14),
+      startDate: z.string().trim().min(8),
+      startTime: z.string().optional(),
+      dailyEndTime: z.string().optional(),
+      matchDurationMinutes: z.number().int().min(15).max(300).optional(),
+      restGapMinutes: z.number().int().min(0).max(180).optional(),
+      venues: z.array(z.string()).optional(),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await proposeTournamentPlan(
+      { ...body, lang: normalizeAiLang(body.lang) },
+      { userId: req.user!.userId, role: req.user!.role }
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tournament-genius/:tournamentId/approve', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      recommendedFormat: z.string().optional(),
+      fixtures: z.array(z.object({
+        roundName: z.string(),
+        matchNumber: z.number(),
+        team1Name: z.string(),
+        team2Name: z.string(),
+        venueName: z.string(),
+        scheduledDate: z.string(),
+        scheduledTime: z.string(),
+      })).min(1),
+    }).parse(req.body || {});
+    const data = await approveTournamentPlan(
+      req.params.tournamentId,
+      { userId: req.user!.userId, role: req.user!.role },
+      body.fixtures,
+      body.recommendedFormat
+    );
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin-intelligence/ask', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    if (!['SUPER_ADMIN', 'SPORTS_ADMIN', 'MODERATOR'].includes(req.user!.role)) {
+      return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'Admin access required' } });
+    }
+    const body = z.object({
+      question: z.string().trim().min(2).max(300),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await askAdminIntelligence(body.question, normalizeAiLang(body.lang), {
+      userId: req.user!.userId,
+      role: req.user!.role,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- AI FEATURES ADDENDUM — PHASE C ---
+router.post('/athlete-intelligence/:athleteId/ask', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      question: z.string().trim().min(2).max(300).default('Why did my performance improve or decline?'),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await askAthleteIntelligence(req.params.athleteId, body.question, normalizeAiLang(body.lang), {
+      userId: req.user!.userId,
+      role: req.user!.role,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/coach-genius/team-selector', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      teamId: z.string().trim().min(1),
+      sport: z.string().trim().min(1),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await proposeTeamSelection(
+      { ...body, lang: normalizeAiLang(body.lang) },
+      { userId: req.user!.userId, role: req.user!.role }
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/coach-genius/training-plan/propose', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      sport: z.string().trim().min(1),
+      focusArea: z.string().trim().min(2),
+      level: z.string().optional(),
+      weeks: z.number().int().min(1).max(12).optional(),
+      coachFeedback: z.string().optional(),
+      athleteProfileId: z.string().optional().nullable(),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await proposeTrainingPlan(
+      { ...body, lang: normalizeAiLang(body.lang) },
+      { userId: req.user!.userId, role: req.user!.role }
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/coach-genius/training-plan/approve', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      title: z.string().trim().min(2),
+      sport: z.string().trim().min(1),
+      objective: z.string().trim().min(2),
+      level: z.string().optional(),
+      durationWeeks: z.number().int().min(1).max(12).optional(),
+      drills: z.array(z.any()),
+    }).parse(req.body || {});
+    const data = await approveTrainingPlan(req.user!.userId, body);
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- AI FEATURES ADDENDUM — PHASE D ---
+router.patch('/talent-discovery/:athleteId/opt-in', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      optedIn: z.boolean(),
+      guardianConsent: z.boolean().optional(),
+    }).parse(req.body || {});
+    const data = await updateDiscoveryOptIn(
+      { userId: req.user!.userId, role: req.user!.role },
+      req.params.athleteId,
+      body
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/talent-discovery/search', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      sport: z.string().optional(),
+      ageCategory: z.string().optional(),
+      city: z.string().optional(),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await searchOptedInTalent(
+      { ...body, lang: normalizeAiLang(body.lang) },
+      { userId: req.user!.userId, role: req.user!.role }
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/talent-discovery/:athleteId/contact-request', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({ message: z.string().trim().max(400).default('') }).parse(req.body || {});
+    const data = await sendTalentContactRequest(
+      { userId: req.user!.userId, role: req.user!.role },
+      req.params.athleteId,
+      body.message
+    );
+    res.status(201).json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/career-advisor/pathways', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const body = z.object({
+      sport: z.string().trim().min(1),
+      isMinor: z.boolean().optional(),
+      lang: z.string().optional(),
+    }).parse(req.body || {});
+    const data = await getCareerPathways(
+      { sport: body.sport, isMinor: body.isMinor, lang: normalizeAiLang(body.lang) },
+      { userId: req.user!.userId, role: req.user!.role }
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- AI FEATURES ADDENDUM — PHASE E (THRESHOLD-GATED MATCH PREDICTOR) ---
+router.get('/match-predictor/:matchId', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const data = await predictMatchOutcome(req.params.matchId, normalizeAiLang(req.query.lang), {
+      userId: req.user!.userId,
+      role: req.user!.role,
+    });
+    res.json({ success: true, data });
   } catch (err) {
     next(err);
   }
