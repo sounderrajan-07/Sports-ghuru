@@ -164,6 +164,60 @@ export function generateBilingualEventCommentary(
   }
 
   if (sport === 'kabaddi') {
+    if (type === 'TOSS') {
+      const choice = String(payload.choice || 'court/raid');
+      return {
+        commentaryEn: custom || `TOSS: ${team} won the toss and elected ${choice}.`,
+        commentaryTa: `டாஸ்: ${team} அணி டாஸ் வென்று ${choice} தேர்வு செய்தது.`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'HALF_TIME' || type === 'SECOND_HALF' || type === 'FULL_TIME') {
+      const lblEn = type === 'HALF_TIME' ? 'Half-Time whistle! Teams change sides.' : type === 'SECOND_HALF' ? '2nd Half underway!' : 'Full-Time whistle! Match complete.';
+      const lblTa = type === 'HALF_TIME' ? 'இடைவேளை விசில்! அணிகள் பக்கங்களை மாற்றுகின்றன.' : type === 'SECOND_HALF' ? 'இரண்டாம் பாதி ஆட்டம் தொடங்கியது!' : 'முழுநேர விசில்! ஆட்டம் நிறைவடைந்தது.';
+      return { commentaryEn: custom || lblEn, commentaryTa: lblTa, isHighlightWorthy: type === 'FULL_TIME' };
+    }
+    if (type === 'RAID_EMPTY') {
+      return {
+        commentaryEn: custom || `Empty raid by ${actor} (${team}). Both teams remain intact.`,
+        commentaryTa: `${actor} (${team}) செய்த வெற்று ரெய்டு — புள்ளி இல்லை.`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'RAID_RESULT') {
+      const touch = Number(payload.touchPoints || 0);
+      const bonus = payload.bonusTaken ? 1 : 0;
+      const tot = touch + bonus + Number(payload.technicalPoints || 0);
+      const out = Boolean(payload.raiderOut);
+      if (tot >= 3) {
+        return {
+          commentaryEn: custom || `SUPER RAID (${tot} pts)! ${actor} scores ${touch} touch${bonus ? ' + bonus' : ''} for ${team}${out ? ' (raider tackled after bonus)' : ''}!`,
+          commentaryTa: `சூப்பர் ரெய்டு (${tot} புள்ளிகள்)! ${actor} (${team}) ${touch} டச்${bonus ? ' + போனஸ்' : ''} எடுத்தார்!`,
+          isHighlightWorthy: true,
+          highlightLabel: `Super Raid (${tot} pts)`,
+        };
+      }
+      if (out) {
+        return {
+          commentaryEn: custom || `TACKLED! ${actor} (${team}) stopped short of midline${bonus ? ' — bonus point still counts!' : '.'}`,
+          commentaryTa: `டேக்கிள்! ${actor} (${team}) மடக்கப்பட்டார்${bonus ? ' — போனஸ் புள்ளி சேர்க்கப்பட்டது!' : '.'}`,
+          isHighlightWorthy: bonus > 0,
+        };
+      }
+      if (tot > 0) {
+        return {
+          commentaryEn: custom || `SAFE RAID! ${actor} (${team}) returns with ${touch} touch${bonus ? ' + bonus' : ''}.`,
+          commentaryTa: `பாதுகாப்பான ரெய்டு! ${actor} (${team}) ${touch} டச்${bonus ? ' + போனஸ்' : ''} புள்ளி(கள்) பெற்றார்.`,
+          isHighlightWorthy: touch > 0 && bonus > 0,
+          highlightLabel: touch > 0 && bonus > 0 ? 'Perfect Raid' : undefined,
+        };
+      }
+      return {
+        commentaryEn: custom || `Empty raid by ${actor} (${team}).`,
+        commentaryTa: `${actor} (${team}) வெற்று ரெய்டு.`,
+        isHighlightWorthy: false,
+      };
+    }
     if (type.includes('SUPER_RAID') || val >= 3) {
       return {
         commentaryEn: custom || `SUPER RAID! ${actor} sweeps ${val} defenders off the mat in a sensational raid for ${team}!`,
@@ -188,12 +242,102 @@ export function generateBilingualEventCommentary(
         highlightLabel: 'All Out (+2)',
       };
     }
+    if (type === 'BONUS_POINT') {
+      return {
+        commentaryEn: custom || `BONUS POINT (+1)! ${actor} (${team}) crosses the bonus line cleanly (no revival).`,
+        commentaryTa: `போனஸ் புள்ளி (+1)! ${actor} (${team}) போனஸ் கோட்டைத் தாண்டி புள்ளி பெற்றார் (Revival இல்லை).`,
+        isHighlightWorthy: false,
+      };
+    }
     if (type.includes('DO_OR_DIE')) {
       return {
         commentaryEn: custom || `DO-OR-DIE RAID! ${actor} steps across under immense pressure for ${val || 1} point(s).`,
         commentaryTa: `செய் அல்லது செத்துமடி ரெய்டு! ${actor} அழுத்தத்தில் ${val || 1} புள்ளி பெற்றார்.`,
         isHighlightWorthy: val >= 2,
         highlightLabel: 'Do-or-Die Raid',
+      };
+    }
+    if (type === 'PURSUIT') {
+      return {
+        commentaryEn: custom || `PURSUIT POINT! ${actor} (${team}) chases down the defender out of bounds (+${val || 1}).`,
+        commentaryTa: `பர்ஸ்யூட் புள்ளி! ${actor} (${team}) எதிரணி வீரரை துரத்திப் பிடித்து புள்ளி பெற்றார் (+${val || 1}).`,
+        isHighlightWorthy: true,
+      };
+    }
+    if (type === 'CANT_LOSS' || type === 'SELF_OUT' || type === 'RAIDER_OOB' || type === 'LOBBY_FOUL') {
+      const labels: Record<string, { en: string; ta: string }> = {
+        CANT_LOSS: { en: 'Cant lost', ta: 'கபடிக் குரல் முறிவு (Cant Loss)' },
+        SELF_OUT: { en: 'Self out', ta: 'தானாக வெளியேறுதல் (Self Out)' },
+        RAIDER_OOB: { en: 'Raider out of bounds', ta: 'ரெய்டர் எல்லைக் கோடு வெளியே (OOB)' },
+        LOBBY_FOUL: { en: 'Lobby violation', ta: 'லாபி விதிமீறல்' },
+      };
+      const lbl = labels[type] || { en: type.replace(/_/g, ' '), ta: type.replace(/_/g, ' ') };
+      return {
+        commentaryEn: custom || `${lbl.en}: ${actor} (${team}) OUT — 1 defence point awarded.`,
+        commentaryTa: `${lbl.ta}: ${actor} (${team}) அவுட் — எதிரணிக்கு 1 புள்ளி.`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'DEFENDER_OOB') {
+      return {
+        commentaryEn: custom || `DEFENDER OUT OF BOUNDS! ${team} gains +${val || 1} point(s).`,
+        commentaryTa: `டிஃபென்டர் எல்லை வெளியே! ${team} அணிக்கு +${val || 1} புள்ளி(கள்).`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'TECHNICAL_POINT') {
+      return {
+        commentaryEn: custom || `TECHNICAL POINT (+${val || 1}) awarded to ${team}.`,
+        commentaryTa: `${team} அணிக்கு டெக்னிக்கல் புள்ளி (+${val || 1}) வழங்கப்பட்டது.`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'SUBSTITUTION') {
+      return {
+        commentaryEn: custom || `SUBSTITUTION (${team}): ${sec} comes on for ${actor}.`,
+        commentaryTa: `வீரர் மாற்றம் (${team}): ${actor} பதிலாக ${sec} களம் இறங்குகிறார்.`,
+        isHighlightWorthy: false,
+      };
+    }
+    if (type === 'TIMEOUT' || type === 'OFFICIAL_TIMEOUT' || type === 'TIMEOUT_END') {
+      if (type === 'TIMEOUT_END') {
+        return { commentaryEn: custom || 'Time-out ended. Match resumes.', commentaryTa: 'நேர இடைவேளை முடிந்தது. ஆட்டம் தொடர்கிறது.', isHighlightWorthy: false };
+      }
+      if (type === 'OFFICIAL_TIMEOUT') {
+        return { commentaryEn: custom || 'Official time-out called by referee.', commentaryTa: 'நடுவரால் அதிகாரப்பூர்வ நேர இடைவேளை அறிவிக்கப்பட்டது.', isHighlightWorthy: false };
+      }
+      return { commentaryEn: custom || `90s Team Time-out called by ${team}.`, commentaryTa: `${team} அணி 90 வினாடி நேர இடைவேளை எடுத்தது.`, isHighlightWorthy: false };
+    }
+    if (type === 'CARD' || type === 'CARD_RELEASE') {
+      if (type === 'CARD_RELEASE') {
+        return { commentaryEn: custom || `${actor} (${team}) suspension completed and cleared to return.`, commentaryTa: `${actor} (${team}) இடைநீக்கம் முடிந்து திரும்ப அனுமதிக்கப்பட்டார்.`, isHighlightWorthy: false };
+      }
+      const c = String(payload.cardColor || 'GREEN').toUpperCase();
+      const cTa = c === 'RED' ? 'சிவப்பு அட்டை (வெளியேற்றம்)' : c === 'YELLOW' ? 'மஞ்சள் அட்டை (2 நிமிட இடைநீக்கம்)' : 'பச்சை அட்டை (எச்சரிக்கை)';
+      return {
+        commentaryEn: custom || `${c} CARD issued to ${actor} (${team}).`,
+        commentaryTa: `${actor} (${team}) க்கு ${cTa}.`,
+        isHighlightWorthy: c !== 'GREEN',
+        highlightLabel: c !== 'GREEN' ? `${c} Card` : undefined,
+      };
+    }
+    if (type === 'REVIEW') {
+      const outcome = String(payload.outcome || 'RETAINED').toUpperCase();
+      return {
+        commentaryEn: custom || `CAPTAIN REVIEW (${team}): ${outcome}.`,
+        commentaryTa: `கேப்டன் ரிவியூ (${team}): ${outcome === 'UNSUCCESSFUL' ? 'தோல்வி — ரிவியூ இழப்பு' : 'வெற்றி / ரிவியூ தக்கவைப்பு'}.`,
+        isHighlightWorthy: true,
+        highlightLabel: 'Captain Review',
+      };
+    }
+    if (type === 'SHOOTOUT_RAID' || type === 'GOLDEN_RAID') {
+      const labelEn = type === 'GOLDEN_RAID' ? 'GOLDEN RAID' : '5-RAID SHOOTOUT';
+      const labelTa = type === 'GOLDEN_RAID' ? 'கோல்டன் ரெய்டு' : '5-ரெய்டு ஷூட்அவுட்';
+      return {
+        commentaryEn: custom || `${labelEn}! ${actor} (${team}) scores ${val} pt(s).`,
+        commentaryTa: `${labelTa}! ${actor} (${team}) ${val} புள்ளி(கள்) பெற்றார்.`,
+        isHighlightWorthy: true,
+        highlightLabel: type === 'GOLDEN_RAID' ? 'Golden Raid' : 'Shootout Raid',
       };
     }
     if (type.includes('TACKLE')) {

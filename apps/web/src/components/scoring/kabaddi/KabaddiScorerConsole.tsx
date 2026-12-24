@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { BottomSheet } from '../../ui/BottomSheet.js';
-import { ArrowLeftRight, Play, RotateCcw, Square, Timer } from 'lucide-react';
+import { ServerClockBanner } from '../shared/ServerClockBanner.js';
+import { KabaddiOfficialsPanel } from './KabaddiOfficialsPanel.js';
+import { ArrowLeftRight, HelpCircle, LifeBuoy, Play, RotateCcw, Square, Timer } from 'lucide-react';
+import { api } from '../../../lib/api.js';
 
 interface KabaddiScorerConsoleProps {
   match: any;
@@ -25,6 +28,16 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
   const [subSheetOpen, setSubSheetOpen] = useState(false);
   const [subOff, setSubOff] = useState('');
   const [subOn, setSubOn] = useState('');
+  const [injuryException, setInjuryException] = useState(false);
+  const [officialApproval, setOfficialApproval] = useState(false);
+  const [touchedDefenders, setTouchedDefenders] = useState<string[]>([]);
+  const [bonusTaken, setBonusTaken] = useState(false);
+  const [raidActive, setRaidActive] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpLang, setHelpLang] = useState<'en' | 'ta'>('en');
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [issueText, setIssueText] = useState('');
+  const [issueStatus, setIssueStatus] = useState('');
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -42,11 +55,80 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
   const activeNames: string[] =
     (selectedSide === 'team1' ? state.team1?.activePlayers : state.team2?.activePlayers) ||
     sideEntries.filter((p) => p.lineupStatus !== 'SUBSTITUTE').map((p) => p.playerName);
-  const outNames: string[] = (selectedSide === 'team1' ? state.team1?.outPlayers : state.team2?.outPlayers) || [];
-  const benchPool = sideEntries.filter((p) => p.lineupStatus === 'SUBSTITUTE');
+  const outNames: string[] =
+    (selectedSide === 'team1' ? state.team1?.outPlayers || state.team1?.outQueue : state.team2?.outPlayers || state.team2?.outQueue) || [];
+  const oppEntries = selectedSide === 'team1' ? rosterPlayers.t2Entries : rosterPlayers.t1Entries;
+  const oppActiveNames: string[] =
+    (selectedSide === 'team1' ? state.team2?.activePlayers : state.team1?.activePlayers) ||
+    oppEntries.filter((p) => p.lineupStatus !== 'SUBSTITUTE').map((p) => p.playerName);
+  const oppOnMatCount = selectedSide === 'team1' ? state.team2?.onMat ?? 7 : state.team1?.onMat ?? 7;
+  const canRaidBonus = oppOnMatCount >= 6;
+  const sideState = selectedSide === 'team1' ? state.team1 || {} : state.team2 || {};
+  const maxSubs = Number(match?.ruleSnapshot?.maxSubstitutions ?? sideState.maxSubstitutions ?? 5);
+  const subsUsed = Number(sideState.subsUsed ?? 0);
+  const subsLimitReached = subsUsed >= maxSubs;
+  const suspendedNames: string[] = sideState.suspendedPlayers || [];
+  const disqualifiedNames: string[] = sideState.disqualifiedPlayers || [];
+  const benchNames: string[] =
+    sideState.benchPlayers ||
+    sideEntries.filter((p) => p.lineupStatus === 'SUBSTITUTE').map((p) => p.playerName);
+  const benchPool = benchNames.filter((nm) => !suspendedNames.includes(nm) && !disqualifiedNames.includes(nm));
+
+  const toggleDefender = (nm: string) => {
+    setTouchedDefenders((prev) => (prev.includes(nm) ? prev.filter((x) => x !== nm) : [...prev, nm]));
+  };
+
+  const resolveRaid = (outcome: 'SAFE' | 'TACKLED' | 'EMPTY') => {
+    setTimerRunning(false);
+    setRaidClock(raidDuration);
+    setRaidActive(false);
+    if (match?.id) {
+      void api.post(`/matches/${match.id}/clocks`, { action: 'STOP_RAID_CLOCK' }).catch(() => {});
+    }
+    const raiderName = actor || selectedTeamName;
+    if (outcome === 'EMPTY') {
+      onSendEvent({
+        eventType: 'RAID_EMPTY',
+        teamName: selectedTeamName,
+        actorName: raiderName,
+        value: 0,
+        commentary: `Empty raid by ${raiderName}.`,
+      });
+    } else {
+      onSendEvent({
+        eventType: 'RAID_RESULT',
+        teamName: selectedTeamName,
+        actorName: raiderName,
+        value: touchedDefenders.length + (bonusTaken && canRaidBonus ? 1 : 0),
+        payload: {
+          touchPoints: touchedDefenders.length,
+          touchedDefenders,
+          bonusTaken: Boolean(bonusTaken && canRaidBonus),
+          raiderOut: outcome === 'TACKLED',
+        },
+        commentary:
+          outcome === 'TACKLED'
+            ? `Raid tackled! ${raiderName} OUT${bonusTaken && canRaidBonus ? ' (bonus counted)' : ''}.`
+            : `Raid safe by ${raiderName}: ${touchedDefenders.length} touch${bonusTaken && canRaidBonus ? ' + bonus' : ''}.`,
+      });
+    }
+    setTouchedDefenders([]);
+    setBonusTaken(false);
+  };
 
   return (
     <div className="space-y-4">
+      {match?.id && (
+        <ServerClockBanner
+          matchId={match.id}
+          sport="Kabaddi"
+          badges={{
+            doOrDie: Boolean(state.team1?.doOrDieActive || state.team2?.doOrDieActive),
+            bonusActive: Boolean(selectedSide === 'team1' ? state.team1?.bonusActive : state.team2?.bonusActive),
+            superTackleActive: Boolean(selectedSide === 'team1' ? state.team2?.superTackleActive : state.team1?.superTackleActive),
+          }}
+        />
+      )}
       {/* 30s Live Raid Timer & Half Phases */}
       <div className="bg-brand-card border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
@@ -129,7 +211,7 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
             onClick={() => setSubSheetOpen(true)}
             className="touch-target px-3.5 py-2 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-300 font-black inline-flex items-center gap-1.5 disabled:opacity-40"
           >
-            <ArrowLeftRight className="w-4 h-4" /> Sub Player
+            <ArrowLeftRight className="w-4 h-4" /> Sub ({subsUsed}/{maxSubs})
           </button>
         </div>
 
@@ -168,6 +250,144 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
             </div>
           </div>
         )}
+
+        {/* Phase 3: One-Thumb Raid State Machine + ? Rule Help + Support Issue */}
+        <div className="pt-3 border-t border-slate-800 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase text-amber-300">
+              Raid Flow: {selectedTeamName} ({actor || 'Tap Raider'})
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setHelpOpen((v) => !v)}
+                className="min-h-[34px] px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-cyan-300 font-bold inline-flex items-center gap-1"
+              >
+                <HelpCircle className="w-3.5 h-3.5" /> Rules ?
+              </button>
+              <button
+                type="button"
+                onClick={() => setIssueOpen((v) => !v)}
+                className="min-h-[34px] px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-rose-300 font-bold inline-flex items-center gap-1"
+              >
+                <LifeBuoy className="w-3.5 h-3.5" /> Report Issue
+              </button>
+            </div>
+          </div>
+
+          {helpOpen && (
+            <div className="p-3 rounded-xl bg-slate-950 border border-cyan-500/30 space-y-1.5 text-[11px]">
+              <div className="flex justify-between items-center">
+                <span className="font-black text-cyan-300">PKL Quick Rules</span>
+                <div className="flex gap-1">
+                  {(['en', 'ta'] as const).map((l) => (
+                    <button key={l} type="button" onClick={() => setHelpLang(l)} className={`px-2 py-0.5 rounded font-bold ${helpLang === l ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                      {l === 'ta' ? 'தமிழ்' : 'EN'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {helpLang === 'en' ? (
+                <ul className="list-disc pl-4 text-slate-300 space-y-0.5">
+                  <li><strong>Bonus:</strong> Active only with 6–7 defenders. Counts even if tackled; does NOT revive a teammate.</li>
+                  <li><strong>Super Tackle:</strong> 3 or fewer defenders = 2 points + 1 revival.</li>
+                  <li><strong>Do-or-Die:</strong> 2 empty raids → 3rd must score or raider is out.</li>
+                  <li><strong>All-Out:</strong> +2 points, team resets full 7 (no separate revival).</li>
+                </ul>
+              ) : (
+                <ul className="list-disc pl-4 text-slate-300 space-y-0.5">
+                  <li><strong>Bonus:</strong> 6–7 டிஃபென்டர்கள் இருந்தால் மட்டுமே; Revival இல்லை.</li>
+                  <li><strong>Super Tackle:</strong> 3 அல்லது குறைவான டிஃபென்டர்கள் = 2 புள்ளிகள் + 1 Revival.</li>
+                  <li><strong>Do-or-Die:</strong> 2 Empty raid-க்குப் பின் 3-வது raid-ல் புள்ளி அவசியம்.</li>
+                  <li><strong>All-Out:</strong> +2 புள்ளிகள், அணி முழுவதும் 7 பேர் திரும்ப வருவார்கள்.</li>
+                </ul>
+              )}
+            </div>
+          )}
+
+          {issueOpen && (
+            <div className="p-3 rounded-xl bg-slate-950 border border-rose-500/30 space-y-2">
+              <textarea
+                rows={2}
+                value={issueText}
+                onChange={(e) => setIssueText(e.target.value)}
+                placeholder="Describe the scoring/clock issue (match state attaches automatically)..."
+                className="w-full p-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api.post(`/matches/${match.id}/support-issue`, { summary: issueText || 'Console issue', category: 'KABADDI_CONSOLE' });
+                    setIssueStatus('Issue reported with live match state attached.');
+                    setIssueText('');
+                  } catch {
+                    setIssueStatus('Could not submit issue while offline.');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-rose-500 text-white font-black text-[11px]"
+              >
+                Send to Support Queue
+              </button>
+              {issueStatus && <p className="text-[11px] text-emerald-300 font-bold">{issueStatus}</p>}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busy || isFinalized}
+              onClick={() => {
+                setRaidActive(true);
+                setTimerRunning(true);
+                setRaidClock(raidDuration);
+                if (match?.id) void api.post(`/matches/${match.id}/clocks`, { action: 'START_RAID_CLOCK' }).catch(() => {});
+              }}
+              className={`min-h-[40px] px-3 rounded-xl font-black ${raidActive ? 'bg-amber-400 text-slate-950' : 'bg-emerald-500 text-slate-950'}`}
+            >
+              {raidActive ? 'Raid Live...' : '1. Start Raid'}
+            </button>
+            <button
+              type="button"
+              disabled={busy || isFinalized || !canRaidBonus}
+              onClick={() => setBonusTaken((b) => !b)}
+              className={`min-h-[40px] px-3 rounded-xl font-bold border ${
+                bonusTaken ? 'bg-amber-400 text-slate-950 border-amber-300' : canRaidBonus ? 'bg-slate-950 text-emerald-300 border-emerald-500/40' : 'bg-slate-900 text-slate-500 border-slate-800 cursor-not-allowed'
+              }`}
+            >
+              {bonusTaken ? '✓ Bonus Taken' : 'Bonus Point'}
+            </button>
+          </div>
+
+          {oppActiveNames.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {oppActiveNames.map((dn) => (
+                <button
+                  key={dn}
+                  type="button"
+                  onClick={() => toggleDefender(dn)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                    touchedDefenders.includes(dn) ? 'bg-rose-500 text-white border-rose-400' : 'bg-slate-950 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {touchedDefenders.includes(dn) ? `✓ ${dn}` : `Touch: ${dn}`}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" disabled={busy || isFinalized} onClick={() => resolveRaid('SAFE')} className="min-h-[44px] rounded-xl bg-emerald-600 text-white font-black text-xs">
+              Raid Safe ({touchedDefenders.length + (bonusTaken && canRaidBonus ? 1 : 0)})
+            </button>
+            <button type="button" disabled={busy || isFinalized} onClick={() => resolveRaid('TACKLED')} className="min-h-[44px] rounded-xl bg-rose-600 text-white font-black text-xs">
+              Tackled Out
+            </button>
+            <button type="button" disabled={busy || isFinalized} onClick={() => resolveRaid('EMPTY')} className="min-h-[44px] rounded-xl bg-slate-800 text-slate-200 font-bold text-xs">
+              Empty Raid
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Per-Team Rule-Locked Scoring Cards */}
@@ -264,26 +484,50 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
         })}
       </div>
 
+      {/* Phase 4: Time-outs, Cards, Review & PKL12 Tie-Breaker */}
+      <KabaddiOfficialsPanel
+        match={match}
+        busy={busy}
+        isFinalized={isFinalized}
+        rosterPlayers={rosterPlayers}
+        onSendEvent={onSendEvent}
+      />
+
       <BottomSheet
         isOpen={subSheetOpen}
         onClose={() => setSubSheetOpen(false)}
-        title={`Kabaddi Substitution (${selectedTeamName})`}
+        title={`Kabaddi Substitution (${selectedTeamName}) • ${subsUsed}/${maxSubs}`}
         footer={
           <button
             type="button"
-            disabled={!subOff || !subOn || busy}
+            disabled={
+              !subOff ||
+              !subOn ||
+              busy ||
+              (subsLimitReached && !(injuryException && officialApproval))
+            }
             onClick={() => {
               onSendEvent({
                 eventType: 'SUBSTITUTION',
                 teamName: selectedTeamName,
                 actorName: subOff,
                 secondaryActorName: subOn,
-                payload: { playerOff: subOff, playerOn: subOn },
-                commentary: `${selectedTeamName} Kabaddi sub: ${subOn} replaces ${subOff}.`,
+                payload: {
+                  playerOff: subOff,
+                  playerOn: subOn,
+                  duringRaid: raidActive,
+                  ...(injuryException ? { injuryException: true, officialApproval } : {}),
+                },
+                commentary: `${selectedTeamName} Kabaddi sub: ${subOn} replaces ${subOff}${injuryException && officialApproval ? ' (injury exception approved)' : ''}.`,
               });
               setSubOff('');
               setSubOn('');
+              setInjuryException(false);
+              setOfficialApproval(false);
               setSubSheetOpen(false);
+              if (match?.id) {
+                void api.post(`/matches/${match.id}/clocks`, { action: 'STOP_SUB_WINDOW' }).catch(() => {});
+              }
             }}
             className="touch-target w-full rounded-xl bg-emerald-500 text-slate-950 font-black text-xs disabled:opacity-40"
           >
@@ -292,20 +536,65 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
         }
       >
         <div className="space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <span className="text-[11px] text-slate-300">
+              Subs used: <strong className={subsLimitReached ? 'text-rose-400' : 'text-emerald-400'}>{subsUsed}/{maxSubs}</strong> • Stoppage only. Re-sub consumes another sub.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (match?.id) {
+                  void api.post(`/matches/${match.id}/clocks`, { action: 'START_SUB_WINDOW' }).catch(() => {});
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 font-bold text-[11px]"
+            >
+              Start 10s Window
+            </button>
+          </div>
+          {raidActive && (
+            <p className="text-[11px] text-rose-300 font-bold">
+              Active raid in progress — complete the raid before confirming a substitution.
+            </p>
+          )}
           <div>
             <label className="block font-bold text-slate-300 mb-1">Active Player Leaving (OFF)</label>
             <select value={subOff} onChange={(e) => setSubOff(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white">
-              <option value="">-- Select outgoing player --</option>
-              {activeNames.map((nm) => <option key={nm} value={nm}>{nm}</option>)}
+              <option value="">-- Select outgoing active player --</option>
+              {activeNames.map((nm) => (
+                <option key={nm} value={nm} disabled={suspendedNames.includes(nm) || disqualifiedNames.includes(nm)}>
+                  {nm}{suspendedNames.includes(nm) ? ' (Suspended)' : disqualifiedNames.includes(nm) ? ' (DQ)' : ''}
+                </option>
+              ))}
+              {outNames.map((nm) => (
+                <option key={`out-${nm}`} value={nm} disabled>
+                  {nm} (OUT — revive first)
+                </option>
+              ))}
             </select>
           </div>
           <div>
             <label className="block font-bold text-slate-300 mb-1">Reserve Player Entering (ON)</label>
             <select value={subOn} onChange={(e) => setSubOn(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white">
-              <option value="">-- Select bench player --</option>
-              {benchPool.map((p) => <option key={p.playerName} value={p.playerName}>{p.playerName}</option>)}
+              <option value="">-- Select eligible bench player --</option>
+              {benchPool.map((nm) => <option key={nm} value={nm}>{nm}</option>)}
             </select>
           </div>
+          {subsLimitReached && (
+            <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/40 space-y-2">
+              <p className="text-[11px] text-amber-200 font-bold">
+                All {maxSubs} substitutions used. Only an officially approved injury exception is allowed.
+              </p>
+              <label className="flex items-center gap-2 text-slate-200 font-bold">
+                <input type="checkbox" checked={injuryException} onChange={(e) => setInjuryException(e.target.checked)} />
+                Injury exception
+              </label>
+              <label className="flex items-center gap-2 text-slate-200 font-bold">
+                <input type="checkbox" checked={officialApproval} onChange={(e) => setOfficialApproval(e.target.checked)} />
+                Official / referee approval granted
+              </label>
+            </div>
+          )}
         </div>
       </BottomSheet>
     </div>

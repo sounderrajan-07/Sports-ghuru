@@ -386,11 +386,17 @@ export class TournamentsService {
         rules: input.rules,
         status: input.status || 'UPCOMING',
         competitionFormat: input.competitionFormat || 'KNOCKOUT',
-        matchFormat: input.matchFormat || null,
+        matchFormat:
+          input.matchFormat ||
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 'Pro Kabaddi 7v7' : null),
         prizePool: input.prizePool || null,
         bannerColor: input.bannerColor || null,
-        pointsForWin: input.pointsForWin ?? 3,
-        pointsForDraw: input.pointsForDraw ?? 1,
+        pointsForWin:
+          input.pointsForWin ??
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 2 : 3),
+        pointsForDraw:
+          input.pointsForDraw ??
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 1 : 1),
         pointsForLoss: input.pointsForLoss ?? 0,
         registrationOpen: input.registrationOpen ?? true,
         committeeDirectEntryStage: input.committeeDirectEntryStage || null,
@@ -464,11 +470,17 @@ export class TournamentsService {
         rules: input.rules || null,
         status: 'DRAFT',
         competitionFormat: input.competitionFormat || 'KNOCKOUT',
-        matchFormat: input.matchFormat || null,
+        matchFormat:
+          input.matchFormat ||
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 'Pro Kabaddi 7v7' : null),
         prizePool: input.prizePool || null,
         bannerColor: input.bannerColor || 'EMERALD',
-        pointsForWin: input.pointsForWin ?? 3,
-        pointsForDraw: input.pointsForDraw ?? 1,
+        pointsForWin:
+          input.pointsForWin ??
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 2 : 3),
+        pointsForDraw:
+          input.pointsForDraw ??
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 1 : 1),
         pointsForLoss: input.pointsForLoss ?? 0,
         registrationOpen: input.registrationOpen ?? true,
         committeeDirectEntryStage: input.committeeDirectEntryStage || null,
@@ -502,6 +514,34 @@ export class TournamentsService {
     const isAdmin = isMainAdmin(actorRole);
     if (!isAdmin && existing.organizerId !== actorUserId) {
       fail('Only the tournament creator or platform admin can update this tournament', 403, 'FORBIDDEN');
+    }
+
+    // Lock core rule/points settings after any match in this tournament has started (unless admin override)
+    const attemptingRuleChange =
+      (input.sport !== undefined && input.sport !== existing.sport) ||
+      (input.competitionFormat !== undefined && input.competitionFormat !== existing.competitionFormat) ||
+      (input.matchFormat !== undefined && input.matchFormat !== existing.matchFormat) ||
+      (input.pointsForWin !== undefined && input.pointsForWin !== existing.pointsForWin) ||
+      (input.pointsForDraw !== undefined && input.pointsForDraw !== existing.pointsForDraw) ||
+      (input.pointsForLoss !== undefined && input.pointsForLoss !== existing.pointsForLoss);
+    if (attemptingRuleChange && !isAdmin) {
+      const [startedFixture, startedMatch] = await Promise.all([
+        prisma.tournamentFixture.findFirst({
+          where: { tournamentId, status: { in: ['LIVE', 'COMPLETED', 'WALKOVER'] } },
+          select: { id: true },
+        }),
+        prisma.scoringMatch.findFirst({
+          where: { tournamentId, status: { in: ['LIVE', 'RESULT_PENDING_APPROVAL', 'COMPLETED', 'VERIFIED'] } },
+          select: { id: true },
+        }),
+      ]);
+      if (startedFixture || startedMatch) {
+        fail(
+          'Tournament rule and points-table settings are locked after matches have started. Contact a platform admin for an audited override.',
+          409,
+          'TOURNAMENT_SETTINGS_LOCKED'
+        );
+      }
     }
 
     const nextStatus = input.status ?? existing.status;

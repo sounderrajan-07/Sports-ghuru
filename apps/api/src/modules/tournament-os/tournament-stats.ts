@@ -179,11 +179,43 @@ export function extractSingleMatchStats(
       }
     } else if (sportLower === 'kabaddi') {
       const p = ensurePlayer(actor, ev.teamName);
-      if (type.includes('RAID')) {
+      const oppTeam = ev.teamName === match.team1Name ? match.team2Name : match.team1Name;
+      if (type === 'RAID_RESULT') {
+        const touchPts = Math.max(0, Number(payload.touchPoints || 0));
+        const bonusPts = payload.bonusTaken ? 1 : 0;
+        const totalAward = touchPts + bonusPts;
+        inc(p, 'raids', 1);
+        if (totalAward > 0) {
+          inc(p, 'successfulRaids', 1);
+          inc(p, 'raidPoints', totalAward);
+          inc(p, 'totalPoints', totalAward);
+          if (touchPts > 0) inc(p, 'touchPoints', touchPts);
+          if (bonusPts > 0) inc(p, 'bonusPoints', bonusPts);
+        } else {
+          inc(p, 'emptyRaids', 1);
+        }
+        if (totalAward >= 3) inc(p, 'superRaids', 1);
+        if (touchPts > 0 && bonusPts > 0) inc(p, 'perfectRaids', 1);
+        if (payload.raiderOut) {
+          const defName = payload.tackledBy || secActor;
+          if (defName) {
+            const defP = ensurePlayer(defName, oppTeam);
+            const defPts = Math.max(1, Number(payload.tacklePoints || 1));
+            inc(defP, 'tackles', 1);
+            inc(defP, 'tacklePoints', defPts);
+            inc(defP, 'totalPoints', defPts);
+            if (defPts >= 2) inc(defP, 'superTackles', 1);
+          }
+        }
+      } else if (type === 'RAID_EMPTY') {
+        inc(p, 'raids', 1);
+        inc(p, 'emptyRaids', 1);
+      } else if (type.includes('RAID') && type !== 'SHOOTOUT_RAID' && type !== 'GOLDEN_RAID') {
         inc(p, 'raids', 1);
         if (val > 0) {
           inc(p, 'successfulRaids', 1);
           inc(p, 'raidPoints', val);
+          inc(p, 'touchPoints', val);
           inc(p, 'totalPoints', val);
         }
         if (type.includes('SUPER_RAID') || val >= 3) inc(p, 'superRaids', 1);
@@ -195,8 +227,10 @@ export function extractSingleMatchStats(
         inc(p, 'totalPoints', pts);
         if (type.includes('SUPER_TACKLE')) inc(p, 'superTackles', 1);
       } else if (type.includes('BONUS')) {
-        inc(p, 'raidPoints', Math.max(1, val));
-        inc(p, 'totalPoints', Math.max(1, val));
+        const bPts = Math.max(1, val);
+        inc(p, 'bonusPoints', bPts);
+        inc(p, 'raidPoints', bPts);
+        inc(p, 'totalPoints', bPts);
       } else if (type.includes('ALL_OUT')) {
         inc(p, 'allOutsInflicted', 1);
       }
@@ -320,6 +354,12 @@ export function extractSingleMatchStats(
         m.bestRuns = m.runsConceded || 0;
       }
     }
+  } else if (sportLower === 'kabaddi') {
+    for (const p of players.values()) {
+      const m = p.metrics;
+      if ((m.raidPoints || 0) >= 10) m.super10s = 1;
+      if ((m.tacklePoints || 0) >= 5) m.high5s = 1;
+    }
   } else if (sportLower === 'football') {
     for (const p of players.values()) {
       if ((footballGoalsInMatch.get(p.playerName) || 0) >= 3) inc(p, 'hatTricks', 1);
@@ -353,6 +393,38 @@ export function extractSingleMatchStats(
   }
 
   return Array.from(players.values());
+}
+
+/**
+ * Pure Kabaddi tournament awards calculator (MVP, Top Raider, Top Defender, Super 10s, High 5s).
+ */
+export function computeKabaddiTournamentAwards(
+  playerRows: Array<{
+    playerName: string;
+    teamName: string;
+    metrics: Record<string, number>;
+  }>
+) {
+  const bestBy = (key: string) => {
+    const eligible = playerRows.filter((r) => (Number(r.metrics?.[key]) || 0) > 0);
+    if (eligible.length === 0) return null;
+    eligible.sort((a, b) => (Number(b.metrics?.[key]) || 0) - (Number(a.metrics?.[key]) || 0));
+    const top = eligible[0];
+    return {
+      playerName: top.playerName,
+      teamName: top.teamName,
+      value: Number(top.metrics?.[key]) || 0,
+    };
+  };
+  return {
+    mvp: bestBy('mvpPoints'),
+    topRaider: bestBy('raidPoints'),
+    topDefender: bestBy('tacklePoints'),
+    mostSuper10s: bestBy('super10s'),
+    mostHigh5s: bestBy('high5s'),
+    mostSuperRaids: bestBy('superRaids'),
+    mostSuperTackles: bestBy('superTackles'),
+  };
 }
 
 /**

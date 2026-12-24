@@ -3,6 +3,7 @@ import { MatchesService, matchStreamEmitter } from './matches.service.js';
 import { suggestMatchMvp } from '../tournament-os/tournament-stats.js';
 import { AuthenticatedRequest } from '../../middleware/auth.js';
 import { confirmLineupSchema, eventCorrectionSchema, matchCreateSchema, teamCreateSchema, teamRosterUpdateSchema, updateEventCommentarySchema } from '@sports-ghuru/shared';
+import { getMatchClocks, applyClockAction } from '../scoring/clock.service.js';
 import { teamLeaderboardQuerySchema } from '../../utils/querySchemas.js';
 
 const matchesService = new MatchesService();
@@ -365,6 +366,70 @@ export class MatchesController {
         parsed
       );
       res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async getClocks(req: Request, res: Response, next: NextFunction) {
+    try {
+      const clientNowMs = req.query.clientNowMs ? Number(req.query.clientNowMs) : undefined;
+      const data = await getMatchClocks(req.params.id, clientNowMs);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async controlClock(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await applyClockAction(
+        req.params.id,
+        { userId: req.user!.userId, role: req.user!.role },
+        req.body || {}
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  async reportScorerIssue(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { prisma } = await import('../../utils/prisma.js');
+      const { recordAuditLog } = await import('../../utils/audit.js');
+      const match = await prisma.scoringMatch.findUnique({ where: { id: req.params.id } });
+      if (!match) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Match not found' } });
+
+      const user = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { fullName: true } });
+      const summary = String(req.body?.summary || 'Scorer reported a console issue').trim().slice(0, 400);
+      const attachedState = (() => { try { return JSON.parse(match.stateJson || '{}'); } catch { return {}; } })();
+      const report = await prisma.matchReport.create({
+        data: {
+          matchId: match.id,
+          reporterUserId: req.user!.userId,
+          reporterName: user?.fullName || 'Scorer',
+          reporterRole: req.user!.role || 'SCORER',
+          reportType: 'SCORER_ISSUE',
+          summary: `${summary} [v${match.stateVersion} ${match.team1ScoreDisplay}-${match.team2ScoreDisplay}]`,
+          status: 'OPEN',
+        },
+      });
+      await recordAuditLog({
+        userId: req.user!.userId,
+        action: 'SCORER_SUPPORT_ISSUE_REPORTED',
+        resourceType: 'MatchReport',
+        resourceId: report.id,
+        details: {
+          matchId: match.id,
+          category: req.body?.category || 'CONSOLE',
+          stateVersion: match.stateVersion,
+          attachedState,
+        },
+      });
+      res.status(201).json({ success: true, data: report });
     } catch (err) {
       next(err);
     }

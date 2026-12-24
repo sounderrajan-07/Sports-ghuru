@@ -1301,10 +1301,16 @@ export class AthletesService {
       ],
       Kabaddi: [
         { id: 'raid', label: 'Raiding', primary: 'raidPoints', columns: [
-          { key: 'raidPoints', label: 'Raid Points' }, { key: 'super10s', label: 'Super 10s' }, { key: 'superRaids', label: 'Super Raids' }, { key: 'bonusPoints', label: 'Bonus Pts' },
+          { key: 'raidPoints', label: 'Raid Points' }, { key: 'super10s', label: 'Super 10s' }, { key: 'superRaids', label: 'Super Raids' }, { key: 'bonusPoints', label: 'Bonus Pts' }, { key: 'raidSuccessPct', label: 'Raid %' },
         ]},
         { id: 'defence', label: 'Defence', primary: 'tacklePoints', columns: [
           { key: 'tacklePoints', label: 'Tackle Points' }, { key: 'high5s', label: 'High 5s' }, { key: 'superTackles', label: 'Super Tackles' },
+        ]},
+        { id: 'do_or_die', label: 'Do-or-Die Kings', primary: 'doOrDieSuccess', columns: [
+          { key: 'doOrDieSuccess', label: 'Do-or-Die Wins' }, { key: 'doOrDieRaids', label: 'Attempts' }, { key: 'raidPoints', label: 'Raid Pts' },
+        ]},
+        { id: 'mvp_milestones', label: 'MVP & Milestones', primary: 'mvpScore', columns: [
+          { key: 'mvpScore', label: 'MVP Score' }, { key: 'super10s', label: 'Super 10s' }, { key: 'high5s', label: 'High 5s' }, { key: 'superRaids', label: 'Super Raids' }, { key: 'superTackles', label: 'Super Tackles' },
         ]},
         { id: 'allround', label: 'All-Round', primary: 'totalPoints', columns: [
           { key: 'totalPoints', label: 'Total Points' }, { key: 'raidPoints', label: 'Raid Pts' }, { key: 'tacklePoints', label: 'Tackle Pts' },
@@ -1509,7 +1515,16 @@ export class AthletesService {
       }
       if (sport === 'Kabaddi') {
         m.defencePoints = m.tacklePoints || 0;
-        m.totalPoints = (m.raidPoints || 0) + (m.tacklePoints || 0) + (m.bonusPoints || 0);
+        // raidPoints already includes bonusPoints in PKL rules (do not double-count!)
+        m.totalPoints = (m.raidPoints || 0) + (m.tacklePoints || 0);
+        m.raidSuccessPct = m.raids ? round2(((m.successfulRaids || 0) / m.raids) * 100) : 0;
+        m.mvpScore = round2(
+          (m.raidPoints || 0) * 1 +
+            (m.tacklePoints || 0) * 1.5 +
+            (m.superRaids || 0) * 2 +
+            (m.superTackles || 0) * 2 +
+            (m.bonusPoints || 0) * 0.5
+        );
       }
       if (sport === 'Football') m.goalContributions = (m.goals || 0) + (m.assists || 0);
       if (sport === 'Basketball') m.defensiveStocks = (m.stl || 0) + (m.blk || 0);

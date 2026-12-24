@@ -22,6 +22,22 @@ function getNextRoundName(currentRound: string, numCompletedWinners: number): st
   return matchR ? `Round ${Number(matchR[1]) + 1}` : `${currentRound} Next Round`;
 }
 
+export function sortKabaddiStandings<
+  T extends { points: number; nrrOrDiff?: string | null; won: number; teamName: string }
+>(rows: T[]): T[] {
+  const diffNum = (v?: string | null) => {
+    const n = Number(String(v || '0').replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+  return [...rows].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    const dDiff = diffNum(b.nrrOrDiff) - diffNum(a.nrrOrDiff);
+    if (Math.abs(dDiff) > 0.0001) return dDiff;
+    if (b.won !== a.won) return b.won - a.won;
+    return a.teamName.localeCompare(b.teamName);
+  });
+}
+
 export async function recalculateTournamentStandingsTx(tx: any, tournamentId: string) {
   const [allCompleted, standings, tournament] = await Promise.all([
     tx.tournamentFixture.findMany({
@@ -30,13 +46,18 @@ export async function recalculateTournamentStandingsTx(tx: any, tournamentId: st
     tx.tournamentStanding.findMany({ where: { tournamentId } }),
     tx.tournament.findUnique({
       where: { id: tournamentId },
-      select: { pointsForWin: true, pointsForDraw: true, pointsForLoss: true },
+      select: { sport: true, matchFormat: true, pointsForWin: true, pointsForDraw: true, pointsForLoss: true },
     }),
   ]);
-  // Per-tournament points system (configured at creation; defaults 3/1/0).
-  const POINTS_FOR_WIN = tournament?.pointsForWin ?? 3;
-  const POINTS_FOR_DRAW = tournament?.pointsForDraw ?? 1;
-  const POINTS_FOR_LOSS = tournament?.pointsForLoss ?? 0;
+  const isKabaddi = String(tournament?.sport || '').toLowerCase() === 'kabaddi';
+  const isKabaddiClassic =
+    isKabaddi &&
+    ((tournament?.pointsForWin === 5 && tournament?.pointsForDraw === 3 && tournament?.pointsForLoss === 1) ||
+      String(tournament?.matchFormat || '').toUpperCase().includes('CLASSIC'));
+  // Per-tournament points system (Kabaddi defaults to PKL12 2/1/0; Classic 5/3/1/0 grants 1 pt for close loss <=7).
+  const POINTS_FOR_WIN = isKabaddiClassic ? 5 : tournament?.pointsForWin ?? (isKabaddi ? 2 : 3);
+  const POINTS_FOR_DRAW = isKabaddiClassic ? 3 : tournament?.pointsForDraw ?? 1;
+  const POINTS_FOR_LOSS = isKabaddiClassic ? 0 : tournament?.pointsForLoss ?? 0;
 
   const table: Record<
     string,
@@ -64,12 +85,14 @@ export async function recalculateTournamentStandingsTx(tx: any, tournamentId: st
       table[m.team1Name].won += 1;
       table[m.team1Name].points += POINTS_FOR_WIN;
       table[m.team2Name].lost += 1;
-      table[m.team2Name].points += POINTS_FOR_LOSS;
+      const closeLossBonus = isKabaddiClassic && Math.abs(margin) <= 7 ? 1 : POINTS_FOR_LOSS;
+      table[m.team2Name].points += closeLossBonus;
     } else if (m.winnerName === m.team2Name) {
       table[m.team2Name].won += 1;
       table[m.team2Name].points += POINTS_FOR_WIN;
       table[m.team1Name].lost += 1;
-      table[m.team1Name].points += POINTS_FOR_LOSS;
+      const closeLossBonus = isKabaddiClassic && Math.abs(margin) <= 7 ? 1 : POINTS_FOR_LOSS;
+      table[m.team1Name].points += closeLossBonus;
     } else {
       table[m.team1Name].tied += 1;
       table[m.team2Name].tied += 1;
@@ -240,13 +263,22 @@ export async function syncScoringMatchToTournamentFixture(matchId: string) {
   if (!fixture) return null;
 
   const isCompletedOrVerified = match.status === 'COMPLETED' || match.status === 'VERIFIED';
-  const nextFixtureStatus = isCompletedOrVerified
-    ? 'COMPLETED'
-    : match.status === 'ABANDONED'
-      ? 'ABANDONED'
-      : match.status === 'LIVE' || match.status === 'RESULT_PENDING_APPROVAL'
-        ? 'LIVE'
-        : fixture.status;
+  const isKnockoutRound = /final|eliminator|knockout|playoff|qualifier/i.test(String(fixture.roundName || ''));
+  const isKabaddiTiedWithoutWinner =
+    String(match.sport || '').toLowerCase() === 'kabaddi' &&
+    isKnockoutRound &&
+    isCompletedOrVerified &&
+    !match.winnerName &&
+    extractNumericScore(match.team1ScoreDisplay) === extractNumericScore(match.team2ScoreDisplay);
+  const nextFixtureStatus = isKabaddiTiedWithoutWinner
+    ? 'LIVE' // Awaiting PKL12 5-Raid Shootout / Golden Raid winner!
+    : isCompletedOrVerified
+      ? 'COMPLETED'
+      : match.status === 'ABANDONED'
+        ? 'ABANDONED'
+        : match.status === 'LIVE' || match.status === 'RESULT_PENDING_APPROVAL'
+          ? 'LIVE'
+          : fixture.status;
 
   const result = await prisma.$transaction(async (tx) => {
     const updatedFx = await tx.tournamentFixture.update({
