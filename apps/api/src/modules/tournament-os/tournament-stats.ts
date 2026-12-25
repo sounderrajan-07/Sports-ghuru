@@ -428,6 +428,98 @@ export function computeKabaddiTournamentAwards(
 }
 
 /**
+ * Pure Football tournament awards calculator (Golden Boot, Golden Glove, Playmaker, POTM, Hat-tricks).
+ */
+export function computeFootballTournamentAwards(
+  playerRows: Array<{
+    playerName: string;
+    teamName: string;
+    metrics: Record<string, number>;
+  }>
+) {
+  const bestBy = (key: string) => {
+    const eligible = playerRows.filter((r) => (Number(r.metrics?.[key]) || 0) > 0);
+    if (eligible.length === 0) return null;
+    eligible.sort((a, b) => (Number(b.metrics?.[key]) || 0) - (Number(a.metrics?.[key]) || 0));
+    const top = eligible[0];
+    return {
+      playerName: top.playerName,
+      teamName: top.teamName,
+      value: Number(top.metrics?.[key]) || 0,
+    };
+  };
+  return {
+    goldenBoot: bestBy('goals'),
+    goldenGlove: bestBy('cleanSheets'),
+    playmaker: bestBy('assists'),
+    potm: bestBy('mvpPoints'),
+    mostHatTricks: bestBy('hatTricks'),
+  };
+}
+
+/**
+ * Pure Basketball tournament awards calculator (Scoring, Rebounds, Assists, Double/Triple-Doubles, MVP).
+ */
+export function computeBasketballTournamentAwards(
+  playerRows: Array<{
+    playerName: string;
+    teamName: string;
+    metrics: Record<string, number>;
+  }>
+) {
+  const bestBy = (key: string) => {
+    const eligible = playerRows.filter((r) => (Number(r.metrics?.[key]) || 0) > 0);
+    if (eligible.length === 0) return null;
+    eligible.sort((a, b) => (Number(b.metrics?.[key]) || 0) - (Number(a.metrics?.[key]) || 0));
+    const top = eligible[0];
+    return {
+      playerName: top.playerName,
+      teamName: top.teamName,
+      value: Number(top.metrics?.[key]) || 0,
+    };
+  };
+  return {
+    scoringChampion: bestBy('pts'),
+    reboundLeader: bestBy('reb'),
+    assistLeader: bestBy('ast'),
+    mostDoubleDoubles: bestBy('doubleDoubles'),
+    mostTripleDoubles: bestBy('tripleDoubles'),
+    mvp: bestBy('mvpPoints'),
+  };
+}
+
+/**
+ * Pure Volleyball tournament awards calculator (Best Scorer, Blocker, Server, Setter, MVP).
+ */
+export function computeVolleyballTournamentAwards(
+  playerRows: Array<{
+    playerName: string;
+    teamName: string;
+    metrics: Record<string, number>;
+  }>
+) {
+  const bestBy = (key: string) => {
+    const eligible = playerRows.filter((r) => (Number(r.metrics?.[key]) || 0) > 0);
+    if (eligible.length === 0) return null;
+    eligible.sort((a, b) => (Number(b.metrics?.[key]) || 0) - (Number(a.metrics?.[key]) || 0));
+    const top = eligible[0];
+    return {
+      playerName: top.playerName,
+      teamName: top.teamName,
+      value: Number(top.metrics?.[key]) || 0,
+    };
+  };
+  return {
+    bestScorer: bestBy('points'),
+    bestBlocker: bestBy('blocks'),
+    bestServer: bestBy('aces'),
+    bestSetter: bestBy('assists'),
+    bestLibero: bestBy('digs'),
+    mvp: bestBy('mvpPoints'),
+  };
+}
+
+/**
  * Computes derived rate/percentage fields from accumulated totals cleanly.
  */
 function finalizeDerivedStats(sport: string, metrics: Record<string, number>, matchesPlayed: number) {

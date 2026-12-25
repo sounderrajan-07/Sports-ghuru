@@ -15,6 +15,11 @@ import { BasketballScorecardView } from '../../components/scoring/basketball/Bas
 import { VolleyballScorecardView } from '../../components/scoring/volleyball/VolleyballScorecardView.js';
 import { KabaddiScorecardView } from '../../components/scoring/kabaddi/KabaddiScorecardView.js';
 import { RacketScorecardView } from '../../components/scoring/racket/RacketScorecardView.js';
+import { TableTennisScorecardView } from '../../components/scoring/tabletennis/TableTennisScorecardView.js';
+import { HockeyScorecardView } from '../../components/scoring/hockey/HockeyScorecardView.js';
+import { AthleticsScorecardView } from '../../components/scoring/athletics/AthleticsScorecardView.js';
+import { SwimmingScorecardView } from '../../components/scoring/swimming/SwimmingScorecardView.js';
+import { ChessScorecardView } from '../../components/scoring/chess/ChessScorecardView.js';
 import { PlayerAvatar } from '../../components/ui/PlayerAvatar.js';
 import { PlayerQuickProfileModal } from '../../components/matches/PlayerQuickProfileModal.js';
 import { MatchHighlightsStrip } from '../../components/matches/MatchHighlightsStrip.js';
@@ -741,6 +746,21 @@ export const MatchScoreboardPage: React.FC = () => {
 
             {(match.sport === 'Badminton' || match.sport === 'Tennis') && (
               <RacketScorecardView match={match} />
+            )}
+            {match.sport === 'Table Tennis' && (
+              <TableTennisScorecardView match={match} />
+            )}
+            {match.sport === 'Hockey' && (
+              <HockeyScorecardView match={match} />
+            )}
+            {match.sport === 'Athletics' && (
+              <AthleticsScorecardView match={match} />
+            )}
+            {match.sport === 'Swimming' && (
+              <SwimmingScorecardView match={match} />
+            )}
+            {match.sport === 'Chess' && (
+              <ChessScorecardView match={match} />
             )}
           </div>
         )}

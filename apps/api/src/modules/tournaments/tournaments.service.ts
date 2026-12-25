@@ -388,16 +388,46 @@ export class TournamentsService {
         competitionFormat: input.competitionFormat || 'KNOCKOUT',
         matchFormat:
           input.matchFormat ||
-          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 'Pro Kabaddi 7v7' : null),
+          (String(input.sport || '').toLowerCase() === 'kabaddi'
+            ? 'Pro Kabaddi 7v7'
+            : String(input.sport || '').toLowerCase() === 'football'
+            ? 'Pro 11v11'
+            : String(input.sport || '').toLowerCase() === 'basketball'
+            ? 'FIBA 5v5'
+            : String(input.sport || '').toLowerCase() === 'volleyball'
+            ? 'FIVB Indoor 6v6'
+            : String(input.sport || '').toLowerCase() === 'badminton'
+            ? (new Date(input.startDate || Date.now()).toISOString().slice(0, 10) >= '2027-01-04' ? 'BWF 3x15' : 'BWF 3x21')
+            : String(input.sport || '').toLowerCase() === 'tennis'
+            ? 'ITF Best of 3'
+            : String(input.sport || '').toLowerCase() === 'table tennis'
+            ? 'ITTF Best of 5'
+            : String(input.sport || '').toLowerCase() === 'hockey'
+            ? 'FIH 4x15'
+            : String(input.sport || '').toLowerCase() === 'athletics'
+            ? 'World Athletics Senior'
+            : String(input.sport || '').toLowerCase() === 'swimming'
+            ? 'World Aquatics Senior (LC)'
+            : String(input.sport || '').toLowerCase() === 'chess'
+            ? 'FIDE Classical Swiss'
+            : null),
         prizePool: input.prizePool || null,
         bannerColor: input.bannerColor || null,
         pointsForWin:
           input.pointsForWin ??
-          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 2 : 3),
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ||
+          String(input.sport || '').toLowerCase() === 'basketball' ||
+          String(input.sport || '').toLowerCase() === 'badminton' ||
+          String(input.sport || '').toLowerCase() === 'tennis' ||
+          String(input.sport || '').toLowerCase() === 'table tennis'
+            ? 2
+            : 3),
         pointsForDraw:
           input.pointsForDraw ??
           (String(input.sport || '').toLowerCase() === 'kabaddi' ? 1 : 1),
-        pointsForLoss: input.pointsForLoss ?? 0,
+        pointsForLoss:
+          input.pointsForLoss ??
+          (String(input.sport || '').toLowerCase() === 'basketball' ? 1 : 0),
         registrationOpen: input.registrationOpen ?? true,
         committeeDirectEntryStage: input.committeeDirectEntryStage || null,
         reEntryEnabled: Boolean(input.reEntryEnabled),
@@ -472,16 +502,46 @@ export class TournamentsService {
         competitionFormat: input.competitionFormat || 'KNOCKOUT',
         matchFormat:
           input.matchFormat ||
-          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 'Pro Kabaddi 7v7' : null),
+          (String(input.sport || '').toLowerCase() === 'kabaddi'
+            ? 'Pro Kabaddi 7v7'
+            : String(input.sport || '').toLowerCase() === 'football'
+            ? 'Pro 11v11'
+            : String(input.sport || '').toLowerCase() === 'basketball'
+            ? 'FIBA 5v5'
+            : String(input.sport || '').toLowerCase() === 'volleyball'
+            ? 'FIVB Indoor 6v6'
+            : String(input.sport || '').toLowerCase() === 'badminton'
+            ? (new Date(input.startDate || Date.now()).toISOString().slice(0, 10) >= '2027-01-04' ? 'BWF 3x15' : 'BWF 3x21')
+            : String(input.sport || '').toLowerCase() === 'tennis'
+            ? 'ITF Best of 3'
+            : String(input.sport || '').toLowerCase() === 'table tennis'
+            ? 'ITTF Best of 5'
+            : String(input.sport || '').toLowerCase() === 'hockey'
+            ? 'FIH 4x15'
+            : String(input.sport || '').toLowerCase() === 'athletics'
+            ? 'World Athletics Senior'
+            : String(input.sport || '').toLowerCase() === 'swimming'
+            ? 'World Aquatics Senior (LC)'
+            : String(input.sport || '').toLowerCase() === 'chess'
+            ? 'FIDE Classical Swiss'
+            : null),
         prizePool: input.prizePool || null,
         bannerColor: input.bannerColor || 'EMERALD',
         pointsForWin:
           input.pointsForWin ??
-          (String(input.sport || '').toLowerCase() === 'kabaddi' ? 2 : 3),
+          (String(input.sport || '').toLowerCase() === 'kabaddi' ||
+          String(input.sport || '').toLowerCase() === 'basketball' ||
+          String(input.sport || '').toLowerCase() === 'badminton' ||
+          String(input.sport || '').toLowerCase() === 'tennis' ||
+          String(input.sport || '').toLowerCase() === 'table tennis'
+            ? 2
+            : 3),
         pointsForDraw:
           input.pointsForDraw ??
           (String(input.sport || '').toLowerCase() === 'kabaddi' ? 1 : 1),
-        pointsForLoss: input.pointsForLoss ?? 0,
+        pointsForLoss:
+          input.pointsForLoss ??
+          (String(input.sport || '').toLowerCase() === 'basketball' ? 1 : 0),
         registrationOpen: input.registrationOpen ?? true,
         committeeDirectEntryStage: input.committeeDirectEntryStage || null,
         reEntryEnabled: Boolean(input.reEntryEnabled),

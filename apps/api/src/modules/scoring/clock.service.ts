@@ -21,6 +21,11 @@ export interface ServerClockBundle {
   driftMs: number;
   driftWarning: boolean;
   lastRaidInProgress: boolean;
+  stoppageMinutes: number;
+  periodStartMinute: number;
+  regulationEndMinute: number;
+  displayMinute: string;
+  breakLabel: string | null;
   clocks: Record<ClockKey, ClockEntry>;
 }
 
@@ -38,6 +43,13 @@ export type ClockActionType =
   | 'STOP_HALFTIME_CLOCK'
   | 'START_SUB_WINDOW'
   | 'STOP_SUB_WINDOW'
+  | 'SET_STOPPAGE_TIME'
+  | 'SET_FOOTBALL_PERIOD'
+  | 'START_BREAK_CLOCK'
+  | 'STOP_BREAK_CLOCK'
+  | 'RESET_SHOT_CLOCK'
+  | 'START_SHOT_CLOCK'
+  | 'STOP_SHOT_CLOCK'
   | 'OFFICIAL_CORRECTION';
 
 function makeDefaultClocks(rulesConfig: Record<string, any>): Record<ClockKey, ClockEntry> {
@@ -99,17 +111,48 @@ function loadClockMap(rulesConfig: Record<string, any>): Record<ClockKey, ClockE
   };
 }
 
-function buildBundle(clocks: Record<ClockKey, ClockEntry>, nowMs: number, clientNowMs?: number): ServerClockBundle {
+function formatFootballDisplayMinute(
+  elapsedMs: number,
+  periodStartMin: number,
+  regulationEndMin: number
+): string {
+  const totalElapsedMin = Math.floor(Math.max(0, elapsedMs) / 60_000);
+  const absMin = periodStartMin + totalElapsedMin + 1;
+  if (absMin > regulationEndMin) {
+    return `${regulationEndMin}+${absMin - regulationEndMin}'`;
+  }
+  return `${absMin}'`;
+}
+
+function buildBundle(
+  clocks: Record<ClockKey, ClockEntry>,
+  nowMs: number,
+  clientNowMs?: number,
+  meta?: Record<string, any>
+): ServerClockBundle {
   const m = hydrateClock(clocks.match, nowMs);
   const r = hydrateClock(clocks.raid, nowMs);
   const driftMs = typeof clientNowMs === 'number' && Number.isFinite(clientNowMs) ? clientNowMs - nowMs : 0;
   const lastRaidInProgress = Boolean(r.running && m.mode === 'COUNTDOWN' && m.currentRemainingMs <= 0);
+  const stoppageMinutes = Math.max(0, Number(meta?.stoppageMinutes ?? 0));
+  const periodStartMinute = Math.max(0, Number(meta?.periodStartMinute ?? 0));
+  const regulationEndMinute = Math.max(1, Number(meta?.regulationEndMinute ?? Math.round(m.durationMs / 60_000)));
+  const breakLabel = meta?.breakLabel || null;
+  const displayMinute =
+    m.mode === 'COUNTUP'
+      ? formatFootballDisplayMinute(m.currentElapsedMs, periodStartMinute, regulationEndMinute)
+      : `${Math.ceil(m.currentRemainingMs / 60_000)}'`;
 
   return {
     serverNowMs: nowMs,
     driftMs,
     driftWarning: Math.abs(driftMs) > 2500,
     lastRaidInProgress,
+    stoppageMinutes,
+    periodStartMinute,
+    regulationEndMinute,
+    displayMinute,
+    breakLabel,
     clocks: {
       match: m,
       raid: r,
@@ -129,11 +172,51 @@ export async function getMatchClocks(matchId: string, clientNowMs?: number): Pro
 
   let rulesConfig: Record<string, any> = {};
   try { rulesConfig = JSON.parse(match.rulesConfigJson || '{}'); } catch { rulesConfig = {}; }
-  if (match.sport.toLowerCase() === 'football' && !rulesConfig.clockMode) {
-    rulesConfig.clockMode = 'COUNTUP';
+  if (match.sport.toLowerCase() === 'football') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 45;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 15;
+  } else if (match.sport.toLowerCase() === 'basketball') {
+    const is3x3 = String(rulesConfig.presetKey || '').includes('3X3') || Boolean(rulesConfig.is3x3);
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = Number(rulesConfig.periodMinutes ?? 10);
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.shotClockSeconds ?? (is3x3 ? 12 : 24));
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = is3x3 ? 30 : 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = is3x3 ? 1 : 15;
+  } else if (match.sport.toLowerCase() === 'badminton') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 2;
+  } else if (match.sport.toLowerCase() === 'tennis') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 120;
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = 25;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 2;
+  } else if (match.sport.toLowerCase() === 'table tennis') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 10; // expedite game clock
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 1;
+  } else if (match.sport.toLowerCase() === 'hockey') {
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = Number(rulesConfig.periodMinutes ?? 15);
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.shootoutSeconds ?? 8);
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = Number(rulesConfig.halfTimeMinutes ?? 10);
+  } else if (match.sport.toLowerCase() === 'athletics') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.attemptClockSeconds ?? 60);
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 5;
+  } else if (match.sport.toLowerCase() === 'swimming') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 5;
   }
   const clocks = loadClockMap(rulesConfig);
-  return buildBundle(clocks, Date.now(), clientNowMs);
+  return buildBundle(clocks, Date.now(), clientNowMs, rulesConfig.clockMeta);
 }
 
 export async function applyClockAction(
@@ -143,7 +226,12 @@ export async function applyClockAction(
     action: ClockActionType;
     targetClock?: ClockKey;
     newRemainingSeconds?: number;
+    newElapsedSeconds?: number;
     durationSeconds?: number;
+    stoppageMinutes?: number;
+    periodStartMinute?: number;
+    regulationEndMinute?: number;
+    breakType?: 'DRINKS' | 'COOLING';
     reason?: string;
     clientNowMs?: number;
   }
@@ -163,8 +251,48 @@ export async function applyClockAction(
 
   let rulesConfig: Record<string, any> = {};
   try { rulesConfig = JSON.parse(match.rulesConfigJson || '{}'); } catch { rulesConfig = {}; }
-  if (match.sport.toLowerCase() === 'football' && !rulesConfig.clockMode) {
-    rulesConfig.clockMode = 'COUNTUP';
+  if (match.sport.toLowerCase() === 'football') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 45;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 15;
+  } else if (match.sport.toLowerCase() === 'basketball') {
+    const is3x3 = String(rulesConfig.presetKey || '').includes('3X3') || Boolean(rulesConfig.is3x3);
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = Number(rulesConfig.periodMinutes ?? 10);
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.shotClockSeconds ?? (is3x3 ? 12 : 24));
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = is3x3 ? 30 : 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = is3x3 ? 1 : 15;
+  } else if (match.sport.toLowerCase() === 'badminton') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 2;
+  } else if (match.sport.toLowerCase() === 'tennis') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 120;
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = 25;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 2;
+  } else if (match.sport.toLowerCase() === 'table tennis') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 10;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 1;
+  } else if (match.sport.toLowerCase() === 'hockey') {
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = Number(rulesConfig.periodMinutes ?? 15);
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.shootoutSeconds ?? 8);
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 120;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = Number(rulesConfig.halfTimeMinutes ?? 10);
+  } else if (match.sport.toLowerCase() === 'athletics') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.raidSeconds) rulesConfig.raidSeconds = Number(rulesConfig.attemptClockSeconds ?? 60);
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 5;
+  } else if (match.sport.toLowerCase() === 'swimming') {
+    if (!rulesConfig.clockMode) rulesConfig.clockMode = 'COUNTUP';
+    if (!rulesConfig.halfMinutes) rulesConfig.halfMinutes = 60;
+    if (!rulesConfig.timeoutSeconds) rulesConfig.timeoutSeconds = 60;
+    if (!rulesConfig.halfTimeMinutes) rulesConfig.halfTimeMinutes = 5;
   }
 
   const nowMs = Date.now();
@@ -312,6 +440,69 @@ export async function applyClockAction(
       pauseEntry(clocks.subWindow);
       break;
     }
+    case 'SET_STOPPAGE_TIME': {
+      const mins = Math.max(0, Math.min(30, Math.floor(Number(input.stoppageMinutes ?? 0))));
+      rulesConfig.clockMeta = { ...(rulesConfig.clockMeta || {}), stoppageMinutes: mins };
+      break;
+    }
+    case 'SET_FOOTBALL_PERIOD': {
+      const halfMin = Math.max(1, Number(rulesConfig.halfMinutes ?? 45));
+      const pStart = Math.max(0, Math.floor(Number(input.periodStartMinute ?? 0)));
+      const regEnd = Math.max(pStart + 1, Math.floor(Number(input.regulationEndMinute ?? pStart + halfMin)));
+      clocks.match.running = false;
+      clocks.match.startedAtMs = null;
+      clocks.match.endsAtMs = null;
+      clocks.match.elapsedMsAtPause = 0;
+      clocks.match.durationMs = (regEnd - pStart) * 60_000;
+      clocks.match.remainingMsAtPause = clocks.match.durationMs;
+      rulesConfig.clockMeta = {
+        ...(rulesConfig.clockMeta || {}),
+        periodStartMinute: pStart,
+        regulationEndMinute: regEnd,
+        stoppageMinutes: 0,
+      };
+      break;
+    }
+    case 'START_BREAK_CLOCK': {
+      const isCooling = String(input.breakType || 'DRINKS').toUpperCase() === 'COOLING';
+      const durSec = input.durationSeconds ? Math.max(15, Number(input.durationSeconds)) : isCooling ? 180 : 60;
+      clocks.timeout.durationMs = durSec * 1_000;
+      clocks.timeout.remainingMsAtPause = durSec * 1_000;
+      clocks.timeout.elapsedMsAtPause = 0;
+      startEntry(clocks.timeout, durSec * 1_000);
+      rulesConfig.clockMeta = {
+        ...(rulesConfig.clockMeta || {}),
+        breakLabel: isCooling ? 'Cooling Break (3m)' : 'Drinks Break (1m)',
+      };
+      break;
+    }
+    case 'STOP_BREAK_CLOCK': {
+      pauseEntry(clocks.timeout);
+      rulesConfig.clockMeta = { ...(rulesConfig.clockMeta || {}), breakLabel: null };
+      break;
+    }
+    case 'RESET_SHOT_CLOCK': {
+      const maxShotSec = Math.max(5, Number(rulesConfig.shotClockSeconds ?? rulesConfig.raidSeconds ?? 24));
+      const reqSec = input.durationSeconds ? Math.min(maxShotSec, Math.max(1, Number(input.durationSeconds))) : maxShotSec;
+      const gameRemSec = Math.ceil(hydrateClock(clocks.match, nowMs).currentRemainingMs / 1000);
+      const effectiveSec = gameRemSec > 0 ? Math.min(reqSec, gameRemSec) : reqSec;
+      clocks.raid.durationMs = effectiveSec * 1_000;
+      clocks.raid.remainingMsAtPause = effectiveSec * 1_000;
+      clocks.raid.elapsedMsAtPause = 0;
+      clocks.raid.running = clocks.match.running;
+      clocks.raid.startedAtMs = clocks.match.running ? nowMs : null;
+      clocks.raid.endsAtMs = clocks.match.running ? nowMs + effectiveSec * 1_000 : null;
+      clocks.raid.lastUpdatedBy = actor.userId;
+      break;
+    }
+    case 'START_SHOT_CLOCK': {
+      startEntry(clocks.raid);
+      break;
+    }
+    case 'STOP_SHOT_CLOCK': {
+      pauseEntry(clocks.raid);
+      break;
+    }
     case 'OFFICIAL_CORRECTION': {
       const reason = String(input.reason || '').trim();
       if (!reason) {
@@ -321,13 +512,19 @@ export async function applyClockAction(
         });
       }
       const targetKey = input.targetClock || 'match';
-      const sec = Math.max(0, Number(input.newRemainingSeconds ?? 0));
       const c = clocks[targetKey];
       c.running = false;
       c.startedAtMs = null;
       c.endsAtMs = null;
-      c.remainingMsAtPause = sec * 1_000;
-      c.elapsedMsAtPause = Math.max(0, c.durationMs - sec * 1_000);
+      if (c.mode === 'COUNTUP' && typeof input.newElapsedSeconds === 'number') {
+        const elMs = Math.max(0, input.newElapsedSeconds * 1_000);
+        c.elapsedMsAtPause = elMs;
+        c.remainingMsAtPause = Math.max(0, c.durationMs - elMs);
+      } else {
+        const sec = Math.max(0, Number(input.newRemainingSeconds ?? 0));
+        c.remainingMsAtPause = sec * 1_000;
+        c.elapsedMsAtPause = Math.max(0, c.durationMs - sec * 1_000);
+      }
       c.lastUpdatedBy = actor.userId;
       c.lastReason = reason;
       break;
@@ -350,10 +547,11 @@ export async function applyClockAction(
     details: {
       clockAction: input.action,
       targetClock: input.targetClock || null,
+      stoppageMinutes: input.stoppageMinutes ?? null,
       reason: input.reason || null,
       serverNowMs: nowMs,
     },
   }).catch(() => undefined);
 
-  return buildBundle(clocks, nowMs, input.clientNowMs);
+  return buildBundle(clocks, nowMs, input.clientNowMs, rulesConfig.clockMeta);
 }

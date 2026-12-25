@@ -3,6 +3,7 @@ import { BottomSheet } from '../../ui/BottomSheet.js';
 import { PlayerAvatar } from '../../ui/PlayerAvatar.js';
 import { CRICKET_FIELD_ZONES } from '../../matches/CricketWagonSelectorModal.js';
 import { ArrowLeftRight, Eye, Target, Users } from 'lucide-react';
+import { CricketOfficialsPanel } from './CricketOfficialsPanel.js';
 
 interface CricketScorerConsoleProps {
   match: any;
@@ -706,6 +707,13 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
           </select>
         </div>
       </BottomSheet>
+
+      <CricketOfficialsPanel
+        match={match}
+        busy={busy}
+        isFinalized={isFinalized}
+        onSendEvent={onSendEvent}
+      />
     </div>
   );
 };

@@ -50,14 +50,15 @@ export async function recalculateTournamentStandingsTx(tx: any, tournamentId: st
     }),
   ]);
   const isKabaddi = String(tournament?.sport || '').toLowerCase() === 'kabaddi';
+  const isBasketball = String(tournament?.sport || '').toLowerCase() === 'basketball';
   const isKabaddiClassic =
     isKabaddi &&
     ((tournament?.pointsForWin === 5 && tournament?.pointsForDraw === 3 && tournament?.pointsForLoss === 1) ||
       String(tournament?.matchFormat || '').toUpperCase().includes('CLASSIC'));
-  // Per-tournament points system (Kabaddi defaults to PKL12 2/1/0; Classic 5/3/1/0 grants 1 pt for close loss <=7).
-  const POINTS_FOR_WIN = isKabaddiClassic ? 5 : tournament?.pointsForWin ?? (isKabaddi ? 2 : 3);
+  // Per-tournament points system (Kabaddi: PKL12 2/1/0 or Classic 5/3/1/0; Basketball: FIBA 2/1/0).
+  const POINTS_FOR_WIN = isKabaddiClassic ? 5 : tournament?.pointsForWin ?? (isKabaddi || isBasketball ? 2 : 3);
   const POINTS_FOR_DRAW = isKabaddiClassic ? 3 : tournament?.pointsForDraw ?? 1;
-  const POINTS_FOR_LOSS = isKabaddiClassic ? 0 : tournament?.pointsForLoss ?? 0;
+  const POINTS_FOR_LOSS = isKabaddiClassic ? 0 : tournament?.pointsForLoss ?? (isBasketball ? 1 : 0);
 
   const table: Record<
     string,
@@ -248,6 +249,81 @@ export async function advanceKnockoutRoundTx(tx: any, tournamentId: string, roun
   return created;
 }
 
+/**
+ * Pure Football tournament disciplinary suspension carry-over calculator.
+ * Flags players banned from next match due to red card or accumulated yellows (default 2 = 1-match ban).
+ */
+export function computeFootballSuspensionCarryOver(
+  cards: Array<{ playerName: string; teamName?: string | null; cardType: string }>,
+  yellowBanThreshold = 2
+): Array<{ playerName: string; teamName: string | null; reason: string; matchesBanned: number }> {
+  const threshold = Math.max(1, Number(yellowBanThreshold) || 2);
+  const yellows = new Map<string, { teamName: string | null; count: number }>();
+  const suspended = new Map<string, { playerName: string; teamName: string | null; reason: string; matchesBanned: number }>();
+
+  for (const c of cards || []) {
+    const nm = String(c.playerName || '').trim();
+    if (!nm) continue;
+    const t = String(c.cardType || '').toUpperCase();
+    const key = `${(c.teamName || '').toLowerCase()}::${nm.toLowerCase()}`;
+    if (t === 'RED_CARD' || t === 'SECOND_YELLOW') {
+      const prev = suspended.get(key);
+      suspended.set(key, {
+        playerName: nm,
+        teamName: c.teamName || null,
+        reason: t === 'SECOND_YELLOW' ? 'Second yellow send-off' : 'Straight red card',
+        matchesBanned: (prev?.matchesBanned || 0) + 1,
+      });
+    } else if (t === 'YELLOW_CARD') {
+      const cur = yellows.get(key) || { teamName: c.teamName || null, count: 0 };
+      cur.count += 1;
+      yellows.set(key, cur);
+      if (cur.count >= threshold && cur.count % threshold === 0) {
+        const prev = suspended.get(key);
+        suspended.set(key, {
+          playerName: nm,
+          teamName: cur.teamName,
+          reason: `Accumulated ${cur.count} yellow cards`,
+          matchesBanned: (prev?.matchesBanned || 0) + 1,
+        });
+      }
+    }
+  }
+  return Array.from(suspended.values());
+}
+
+/**
+ * Pure fixture congestion warning detector: flags teams playing >=2 fixtures within `minRestHours` (default 24h).
+ */
+export function detectFixtureCongestionWarnings(
+  fixtures: Array<{ id: string; team1Name: string; team2Name: string; scheduledAt?: string | Date | null }>,
+  minRestHours = 24
+): Array<{ teamName: string; fixtureA: string; fixtureB: string; gapHours: number }> {
+  const byTeam = new Map<string, Array<{ id: string; ts: number }>>();
+  for (const fx of fixtures || []) {
+    if (!fx.scheduledAt) continue;
+    const ts = new Date(fx.scheduledAt).getTime();
+    if (!Number.isFinite(ts)) continue;
+    for (const tm of [fx.team1Name, fx.team2Name]) {
+      if (!tm || tm === 'BYE') continue;
+      const list = byTeam.get(tm) || [];
+      list.push({ id: fx.id, ts });
+      byTeam.set(tm, list);
+    }
+  }
+  const warnings: Array<{ teamName: string; fixtureA: string; fixtureB: string; gapHours: number }> = [];
+  for (const [teamName, list] of byTeam.entries()) {
+    list.sort((a, b) => a.ts - b.ts);
+    for (let i = 1; i < list.length; i++) {
+      const gapHours = Math.round(((list[i].ts - list[i - 1].ts) / 3_600_000) * 10) / 10;
+      if (gapHours < minRestHours) {
+        warnings.push({ teamName, fixtureA: list[i - 1].id, fixtureB: list[i].id, gapHours });
+      }
+    }
+  }
+  return warnings;
+}
+
 export async function syncScoringMatchToTournamentFixture(matchId: string) {
   const match = await prisma.scoringMatch.findUnique({ where: { id: matchId } });
   if (!match) return null;
@@ -264,14 +340,15 @@ export async function syncScoringMatchToTournamentFixture(matchId: string) {
 
   const isCompletedOrVerified = match.status === 'COMPLETED' || match.status === 'VERIFIED';
   const isKnockoutRound = /final|eliminator|knockout|playoff|qualifier/i.test(String(fixture.roundName || ''));
-  const isKabaddiTiedWithoutWinner =
-    String(match.sport || '').toLowerCase() === 'kabaddi' &&
+  const sportLow = String(match.sport || '').toLowerCase();
+  const isTiedKnockoutWithoutWinner =
+    (sportLow === 'kabaddi' || sportLow === 'football' || sportLow === 'basketball') &&
     isKnockoutRound &&
     isCompletedOrVerified &&
     !match.winnerName &&
     extractNumericScore(match.team1ScoreDisplay) === extractNumericScore(match.team2ScoreDisplay);
-  const nextFixtureStatus = isKabaddiTiedWithoutWinner
-    ? 'LIVE' // Awaiting PKL12 5-Raid Shootout / Golden Raid winner!
+  const nextFixtureStatus = isTiedKnockoutWithoutWinner
+    ? 'LIVE' // Awaiting tie-breaker (Kabaddi Shootout/Golden Raid or Football ET/Penalties)!
     : isCompletedOrVerified
       ? 'COMPLETED'
       : match.status === 'ABANDONED'

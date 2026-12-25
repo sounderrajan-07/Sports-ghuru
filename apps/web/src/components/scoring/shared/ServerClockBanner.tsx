@@ -6,6 +6,7 @@ interface Props {
   matchId: string;
   sport: string;
   readOnly?: boolean;
+  onMinuteStamp?: (displayMinute: string) => void;
   badges?: {
     doOrDie?: boolean;
     bonusActive?: boolean;
@@ -26,7 +27,7 @@ function fmtRaid(ms: number): string {
   return `${Math.ceil(clamped / 1000)}s`;
 }
 
-export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = false, badges }) => {
+export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = false, onMinuteStamp, badges }) => {
   const [bundle, setBundle] = useState<any>(null);
   const [offsetMs, setOffsetMs] = useState(0);
   const [tickNow, setTickNow] = useState(Date.now());
@@ -86,7 +87,27 @@ export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = 
     return c.endsAtMs ? Math.max(0, c.endsAtMs - syncedNow) : Math.max(0, c.currentRemainingMs ?? 0);
   };
 
+  const computeElapsed = (c: any) => {
+    if (!c) return 0;
+    if (!c.running || !c.startedAtMs) return Math.max(0, c.currentElapsedMs ?? c.elapsedMsAtPause ?? 0);
+    return Math.max(0, (c.elapsedMsAtPause ?? 0) + Math.max(0, syncedNow - c.startedAtMs));
+  };
+
   const matchRem = computeRem(bundle.clocks.match);
+  const matchElapsed = computeElapsed(bundle.clocks.match);
+  const isCountUp = bundle.clocks.match?.mode === 'COUNTUP';
+  const periodStartMin = Number(bundle.periodStartMinute ?? 0);
+  const regEndMin = Number(bundle.regulationEndMinute ?? 45);
+  const stoppageMin = Number(bundle.stoppageMinutes ?? 0);
+  const absElapsedMs = periodStartMin * 60_000 + matchElapsed;
+  const regEndMs = regEndMin * 60_000;
+  const inStoppage = isCountUp && absElapsedMs >= regEndMs;
+  const liveDisplayMinute = isCountUp
+    ? (() => {
+        const curMin = Math.floor(absElapsedMs / 60_000) + 1;
+        return curMin > regEndMin ? `${regEndMin}+${curMin - regEndMin}'` : `${curMin}'`;
+      })()
+    : '';
   const raidRem = computeRem(bundle.clocks.raid);
   const toRem = computeRem(bundle.clocks.timeout);
   const htRem = computeRem(bundle.clocks.halftime);
@@ -108,6 +129,13 @@ export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = 
       : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
 
   const isKabaddi = sport.toLowerCase() === 'kabaddi';
+  const isFootball = sport.toLowerCase() === 'football';
+  const isBasketball = sport.toLowerCase() === 'basketball';
+  const isBadminton = sport.toLowerCase() === 'badminton';
+  const isTennis = sport.toLowerCase() === 'tennis';
+  const isTableTennis = sport.toLowerCase() === 'table tennis';
+  const isHockey = sport.toLowerCase() === 'hockey';
+  const isAthletics = sport.toLowerCase() === 'athletics';
 
   return (
     <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-3 space-y-2.5 text-xs">
@@ -116,20 +144,41 @@ export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = 
           {/* Server-authoritative Match Clock */}
           <div className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700 font-black tabular-nums text-white inline-flex items-center gap-1.5">
             <Clock className="w-4 h-4 text-cyan-400" />
-            <span>Match {fmtMmSs(matchRem)}</span>
+            {isCountUp ? (
+              <span>
+                {inStoppage
+                  ? `${String(regEndMin).padStart(2, '0')}:00 +${fmtMmSs(absElapsedMs - regEndMs)}`
+                  : fmtMmSs(absElapsedMs)}
+              </span>
+            ) : (
+              <span>Match {fmtMmSs(matchRem)}</span>
+            )}
           </div>
 
-          {/* Kabaddi Raid Clock (30.0s w/ tenths under 5s) */}
-          {isKabaddi && (
+          {isFootball && (
+            <>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-black tabular-nums">
+                {liveDisplayMinute}
+              </span>
+              {stoppageMin > 0 && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 font-black tabular-nums">
+                  Board +{stoppageMin}&apos;
+                </span>
+              )}
+            </>
+          )}
+
+          {/* Kabaddi Raid Clock / Basketball Shot Clock / Tennis Serve Clock / Hockey 8s SO */}
+          {(isKabaddi || isBasketball || isTennis || isHockey) && (
             <div className={`px-3 py-1.5 rounded-xl border font-black tabular-nums inline-flex items-center gap-1.5 ${raidTone}`}>
               <Timer className="w-4 h-4" />
-              <span>Raid {fmtRaid(raidRem)}</span>
+              <span>{isBasketball ? 'Shot' : isTennis ? 'Serve' : isHockey ? 'SO' : 'Raid'} {fmtRaid(raidRem)}</span>
             </div>
           )}
 
           {bundle.clocks.timeout?.running && (
             <div className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-500 text-amber-200 font-black tabular-nums">
-              Timeout {fmtMmSs(toRem)}
+              {bundle.breakLabel || 'Timeout'} {fmtMmSs(toRem)}
             </div>
           )}
           {bundle.clocks.halftime?.running && (
@@ -176,6 +225,209 @@ export const ServerClockBanner: React.FC<Props> = ({ matchId, sport, readOnly = 
           >
             {bundle.clocks.match.running ? <><Pause className="w-3.5 h-3.5" /> Pause Match</> : <><Play className="w-3.5 h-3.5" /> Start Match</>}
           </button>
+
+          {isFootball && (
+            <>
+              <button
+                type="button"
+                onClick={() => void sendAction('SET_STOPPAGE_TIME', { stoppageMinutes: stoppageMin + 1 })}
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-black"
+              >
+                +1m Stoppage ({stoppageMin}&apos;)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_BREAK_CLOCK' : 'START_BREAK_CLOCK', {
+                    breakType: 'DRINKS',
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-bold"
+              >
+                {bundle.clocks.timeout?.running ? 'End Break' : 'Drinks 1m'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction('START_BREAK_CLOCK', { breakType: 'COOLING' })}
+                className="min-h-[38px] px-3 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold"
+              >
+                Cooling 3m
+              </button>
+              {onMinuteStamp && (
+                <button
+                  type="button"
+                  onClick={() => onMinuteStamp(liveDisplayMinute)}
+                  className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black"
+                >
+                  Stamp {liveDisplayMinute}
+                </button>
+              )}
+            </>
+          )}
+
+          {isBasketball && (
+            <>
+              <button
+                type="button"
+                onClick={() => void sendAction('RESET_SHOT_CLOCK', { durationSeconds: 24 })}
+                className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black"
+              >
+                Reset 24s
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction('RESET_SHOT_CLOCK', { durationSeconds: 14 })}
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-black"
+              >
+                Reset 14s
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction('RESET_SHOT_CLOCK', { durationSeconds: 12 })}
+                className="min-h-[38px] px-3 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-bold"
+              >
+                12s (3x3)
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction(raidRunning ? 'STOP_SHOT_CLOCK' : 'START_SHOT_CLOCK')}
+                className="min-h-[38px] px-3 rounded-xl bg-slate-800 text-slate-200 font-bold"
+              >
+                {raidRunning ? 'Stop Shot' : 'Run Shot'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_TIMEOUT_CLOCK' : 'START_TIMEOUT_CLOCK', {
+                    durationSeconds: 60,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 font-bold"
+              >
+                {bundle.clocks.timeout?.running ? 'End TO' : '60s TO'}
+              </button>
+            </>
+          )}
+
+          {isAthletics && (
+            <button
+              type="button"
+              onClick={() => void sendAction(raidRunning ? 'STOP_SHOT_CLOCK' : 'RESET_SHOT_CLOCK', { durationSeconds: 60 })}
+              className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black"
+            >
+              {raidRunning ? 'Stop Attempt' : '60s Attempt Clock'}
+            </button>
+          )}
+
+          {isHockey && (
+            <>
+              <button
+                type="button"
+                onClick={() => void sendAction(raidRunning ? 'STOP_SHOT_CLOCK' : 'RESET_SHOT_CLOCK', { durationSeconds: 8 })}
+                className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black"
+              >
+                {raidRunning ? 'Stop 8s' : '8s SO Clock'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_TIMEOUT_CLOCK' : 'START_TIMEOUT_CLOCK', {
+                    durationSeconds: 120,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold"
+              >
+                {bundle.clocks.timeout?.running ? 'End Break' : '2m Q Break'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction(bundle.clocks.halftime?.running ? 'STOP_HALFTIME_CLOCK' : 'START_HALFTIME_CLOCK')}
+                className="min-h-[38px] px-3 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold"
+              >
+                {bundle.clocks.halftime?.running ? 'End HT' : '10m HT'}
+              </button>
+            </>
+          )}
+
+          {isTableTennis && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_TIMEOUT_CLOCK' : 'START_TIMEOUT_CLOCK', {
+                    durationSeconds: 60,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-black"
+              >
+                {bundle.clocks.timeout?.running ? 'End TO' : '60s Time-Out'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction('RESET_MATCH_CLOCK')}
+                className="min-h-[38px] px-3 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-bold"
+              >
+                Reset Game Clock
+              </button>
+            </>
+          )}
+
+          {isTennis && (
+            <>
+              <button
+                type="button"
+                onClick={() => void sendAction(raidRunning ? 'STOP_SHOT_CLOCK' : 'RESET_SHOT_CLOCK', { durationSeconds: 25 })}
+                className="min-h-[38px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black"
+              >
+                {raidRunning ? 'Stop Serve' : '25s Serve'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_TIMEOUT_CLOCK' : 'START_TIMEOUT_CLOCK', {
+                    durationSeconds: 90,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold"
+              >
+                {bundle.clocks.timeout?.running ? 'End Break' : '90s Changeover'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendAction('START_TIMEOUT_CLOCK', { durationSeconds: 120 })}
+                className="min-h-[38px] px-3 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold"
+              >
+                120s Set Break
+              </button>
+            </>
+          )}
+
+          {isBadminton && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction(bundle.clocks.timeout?.running ? 'STOP_TIMEOUT_CLOCK' : 'START_TIMEOUT_CLOCK', {
+                    durationSeconds: 60,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 font-black"
+              >
+                {bundle.clocks.timeout?.running ? 'End Interval' : '60s Interval'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void sendAction('START_TIMEOUT_CLOCK', {
+                    durationSeconds: 120,
+                  })
+                }
+                className="min-h-[38px] px-3 rounded-xl bg-blue-500/20 border border-blue-500/40 text-blue-200 font-bold"
+              >
+                120s Game Break
+              </button>
+            </>
+          )}
 
           {isKabaddi && (
             <>

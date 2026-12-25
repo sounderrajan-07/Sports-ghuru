@@ -29,7 +29,7 @@ function formatOversCustom(legalBalls: number, ballsPerOver: number): string {
 
 export class CricketRuleEngine implements SportRuleEngine {
   readonly sport = 'Cricket';
-  readonly version = '2.0.0';
+  readonly version = '3.0.0';
 
   getDefaultRules(
     format: string,
@@ -152,7 +152,33 @@ export class CricketRuleEngine implements SportRuleEngine {
       return ok();
     }
 
-    if (event.eventType === 'END_INNINGS' || event.eventType === 'RAIN_INTERRUPTION' || event.eventType === 'SET_DLS_TARGET') {
+    if (event.eventType === 'END_INNINGS' || event.eventType === 'RAIN_INTERRUPTION' || event.eventType === 'SET_DLS_TARGET' || event.eventType === 'PENALTY_RUNS' || event.eventType === 'DEAD_BALL' || event.eventType === 'SUPER_OVER_BALL') {
+      return ok();
+    }
+
+    if (event.eventType === 'DRS_REVIEW') {
+      const reviewsPerInn = Number(rules.drsReviewsPerInnings ?? (String(ctx.format).toUpperCase() === 'TEST' ? 3 : 2));
+      if (reviewsPerInn <= 0) return fail('DRS_DISABLED', 'DRS is disabled for this match.');
+      if (p.requestedByRole && String(p.requestedByRole).toUpperCase() !== 'CAPTAIN') {
+        return fail('CAPTAIN_ONLY_REVIEW', 'Only the on-field captain may request a DRS review.');
+      }
+      const isT1 = event.teamName === ctx.team1Name;
+      const left = isT1 ? (computed.state?.drsReviewsLeft?.team1 ?? reviewsPerInn) : (computed.state?.drsReviewsLeft?.team2 ?? reviewsPerInn);
+      if (left <= 0) return fail('NO_REVIEWS_LEFT', `${event.teamName} has no DRS reviews remaining.`);
+      return ok();
+    }
+
+    if (event.eventType === 'IMPACT_INTRODUCE') {
+      if (!rules.impactPlayerEnabled) {
+        return fail('IMPACT_DISABLED', 'Impact Player rule is disabled for this match.');
+      }
+      const isT1 = event.teamName === ctx.team1Name;
+      const used = isT1 ? computed.state?.impact?.team1Used : computed.state?.impact?.team2Used;
+      if (used) return fail('IMPACT_ALREADY_USED', `${event.teamName} has already used its Impact Player.`);
+      const win = String(p.window || '').toUpperCase();
+      if (!['INNINGS_START', 'OVER_END', 'WICKET_FALL', 'RETIREMENT'].includes(win)) {
+        return fail('IMPACT_INVALID_WINDOW', 'Impact Player may only be introduced at innings start, over end, fall of wicket, or retirement.');
+      }
       return ok();
     }
 
@@ -339,6 +365,15 @@ export class CricketRuleEngine implements SportRuleEngine {
     if (event.eventType === 'BALL') {
       if (curInn.isCompleted) {
         return fail('INNINGS_COMPLETED', 'Current innings is already complete. Start the next innings or complete the match.');
+      }
+
+      // Free Hit dismissal guard (only Run Out, Obstructing, Hit Twice allowed)
+      if (computed.state?.freeHitActive && p.isWicket) {
+        const wt = String(p.wicketType || 'Bowled');
+        const allowedOnFreeHit = new Set(['Run Out', 'Obstructing the Field', 'Hit the Ball Twice']);
+        if (!allowedOnFreeHit.has(wt)) {
+          return fail('FREE_HIT_DISMISSAL_BLOCKED', `Cannot dismiss batter "${wt}" on a FREE HIT! Only Run Out, Obstructing the Field, or Hit the Ball Twice are allowed.`);
+        }
       }
 
       const strikerName = event.actorName || p.striker || curInn.striker;
@@ -533,6 +568,17 @@ export class CricketRuleEngine implements SportRuleEngine {
       if (ev.eventType === 'SET_DLS_TARGET' && p.revisedTarget) {
         currentInnings.dlsTarget = Number(p.revisedTarget);
         currentInnings.target = Number(p.revisedTarget);
+        continue;
+      }
+
+      if (ev.eventType === 'DEAD_BALL') {
+        continue;
+      }
+
+      if (ev.eventType === 'PENALTY_RUNS') {
+        const pen = Number(p.runs ?? 5);
+        currentInnings.runs += pen;
+        currentInnings.extras.penalty = (currentInnings.extras.penalty || 0) + pen;
         continue;
       }
 
@@ -874,6 +920,8 @@ export class CricketRuleEngine implements SportRuleEngine {
         innings: inningsList,
         projectedScore,
         dlsParScore,
+        dlsEdition: 'MANUAL_FALLBACK',
+        ...this.computeAdditiveV3State(ctx, activeEvents, rules, currentInnings, ballsPerOver),
         winProbability: {
           team1: winProbTeam1,
           team2: 100 - winProbTeam1,
@@ -948,6 +996,97 @@ export class CricketRuleEngine implements SportRuleEngine {
     return stats;
   }
 
+  private computeAdditiveV3State(
+    ctx: MatchEngineContext,
+    activeEvents: MatchEngineContext['events'],
+    rules: Record<string, any>,
+    currentInnings: any,
+    ballsPerOver: number
+  ) {
+    const reviewsPerInn = Number(rules.drsReviewsPerInnings ?? (String(ctx.format).toUpperCase() === 'TEST' ? 3 : 2));
+    let freeHitActive = false;
+    const drsReviewsLeft = { team1: reviewsPerInn, team2: reviewsPerInn };
+    const drsHistory: Array<{ teamName: string; outcome: string; originalDecision: string }> = [];
+    const impact = { team1Used: false, team2Used: false, replacedOut: [] as string[], introduced: [] as string[] };
+    const superOver = {
+      active: false,
+      inn1Runs: 0,
+      inn1Wickets: 0,
+      inn1Balls: 0,
+      inn2Runs: 0,
+      inn2Wickets: 0,
+      inn2Balls: 0,
+      winner: null as string | null,
+      tiedAgain: false,
+    };
+
+    for (const ev of activeEvents) {
+      const p = parseEventPayload(ev.payloadJson);
+      if (ev.eventType === 'BALL') {
+        if (p.isNoBall && rules.freeHitOnNoBall !== false) freeHitActive = true;
+        else if (freeHitActive && !p.isWide && !p.isNoBall) freeHitActive = false;
+      } else if (ev.eventType === 'DRS_REVIEW') {
+        const outcome = String(p.outcome || 'UPHELD').toUpperCase();
+        drsHistory.push({ teamName: ev.teamName || ctx.team1Name, outcome, originalDecision: String(p.originalDecision || 'OUT') });
+        if (outcome === 'UPHELD') {
+          if (ev.teamName === ctx.team1Name) drsReviewsLeft.team1 = Math.max(0, drsReviewsLeft.team1 - 1);
+          else drsReviewsLeft.team2 = Math.max(0, drsReviewsLeft.team2 - 1);
+        }
+      } else if (ev.eventType === 'IMPACT_INTRODUCE') {
+        const isT1 = ev.teamName === ctx.team1Name;
+        if (isT1) impact.team1Used = true;
+        else impact.team2Used = true;
+        if (ev.actorName) impact.introduced.push(ev.actorName);
+        if (ev.secondaryActorName) impact.replacedOut.push(ev.secondaryActorName);
+      } else if (ev.eventType === 'SUPER_OVER_BALL') {
+        superOver.active = true;
+        const inn = Number(p.soInnings || 1);
+        const runs = Number(p.runs ?? ev.value ?? 0);
+        const legal = !p.isWide && !p.isNoBall;
+        const wkt = Boolean(p.isWicket);
+        if (inn === 1) {
+          superOver.inn1Runs += runs;
+          if (legal) superOver.inn1Balls += 1;
+          if (wkt) superOver.inn1Wickets += 1;
+        } else {
+          superOver.inn2Runs += runs;
+          if (legal) superOver.inn2Balls += 1;
+          if (wkt) superOver.inn2Wickets += 1;
+          if (superOver.inn2Runs > superOver.inn1Runs) superOver.winner = ev.teamName || ctx.team1Name;
+          else if ((superOver.inn2Balls >= 6 || superOver.inn2Wickets >= 2) && superOver.inn2Runs === superOver.inn1Runs) {
+            superOver.tiedAgain = true;
+          } else if (superOver.inn2Balls >= 6 || superOver.inn2Wickets >= 2) {
+            superOver.winner = ev.teamName === ctx.team1Name ? ctx.team2Name : ctx.team1Name;
+          }
+        }
+      }
+    }
+
+    const fmt = String(ctx.format || 'T20').toUpperCase();
+    const ov = Math.floor(Number(currentInnings?.legalBalls || 0) / Math.max(1, ballsPerOver)) + 1;
+    let powerplayPhase = 'NON_PP';
+    let maxOutsideCircle = 5;
+    if (fmt === 'T20') {
+      if (ov <= Number(rules.powerplayOvers ?? 6)) {
+        powerplayPhase = 'PP1';
+        maxOutsideCircle = 2;
+      }
+    } else if (fmt === 'ODI') {
+      if (ov <= 10) {
+        powerplayPhase = 'PP1';
+        maxOutsideCircle = 2;
+      } else if (ov <= 40) {
+        powerplayPhase = 'PP2';
+        maxOutsideCircle = 4;
+      } else {
+        powerplayPhase = 'PP3';
+        maxOutsideCircle = 5;
+      }
+    }
+
+    return { freeHitActive, powerplayPhase, maxOutsideCircle, drsReviewsLeft, drsHistory, impact, superOver };
+  }
+
   calculateScorecard(ctx: MatchEngineContext) {
     return this.applyScoringAction(ctx, ctx.events, ctx.status).state;
   }
@@ -973,4 +1112,74 @@ export class CricketRuleEngine implements SportRuleEngine {
 
 function eventActor(ev: MatchEngineContext['events'][number], p: Record<string, any>): string {
   return ev.actorName || p.batter || '';
+}
+
+// ---------- Pack #12 Pure Helpers: NRR, MVP & Caps ----------
+
+export function computeCricketNRR(params: {
+  runsScored: number;
+  oversFaced: number;
+  allOutBatting: boolean;
+  allocatedOversBatting: number;
+  runsConceded: number;
+  oversBowled: number;
+  allOutBowling: boolean;
+  allocatedOversBowling: number;
+}): number {
+  const denomBat = params.allOutBatting ? params.allocatedOversBatting : params.oversFaced;
+  const denomBowl = params.allOutBowling ? params.allocatedOversBowling : params.oversBowled;
+  if (denomBat <= 0 || denomBowl <= 0) return 0;
+  return Number((params.runsScored / denomBat - params.runsConceded / denomBowl).toFixed(3));
+}
+
+export function computeCricketMVP(stats: {
+  runs?: number;
+  fours?: number;
+  sixes?: number;
+  wickets?: number;
+  maidens?: number;
+  catches?: number;
+  runOuts?: number;
+  stumpings?: number;
+  isPotm?: boolean;
+  fifties?: number;
+  hundreds?: number;
+  fiveFors?: number;
+}) {
+  const breakdown = {
+    runs: (stats.runs || 0) * 1,
+    fours: (stats.fours || 0) * 1,
+    sixes: (stats.sixes || 0) * 2,
+    wickets: (stats.wickets || 0) * 20,
+    maidens: (stats.maidens || 0) * 5,
+    catches: (stats.catches || 0) * 8,
+    runOuts: (stats.runOuts || 0) * 8,
+    stumpings: (stats.stumpings || 0) * 10,
+    potm: stats.isPotm ? 25 : 0,
+    fifties: (stats.fifties || 0) * 10,
+    hundreds: (stats.hundreds || 0) * 25,
+    fiveFors: (stats.fiveFors || 0) * 25,
+  };
+  const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
+  return { total, breakdown };
+}
+
+export function computeCricketCaps(
+  players: Array<{ name: string; runs: number; balls: number; wickets: number; runsConceded: number; ballsBowled: number; matches: number }>
+) {
+  const orangeCap = [...players].sort((a, b) => {
+    if (b.runs !== a.runs) return b.runs - a.runs;
+    const srA = a.balls > 0 ? a.runs / a.balls : 0;
+    const srB = b.balls > 0 ? b.runs / b.balls : 0;
+    if (srB !== srA) return srB - srA;
+    return a.matches - b.matches;
+  })[0] || null;
+  const purpleCap = [...players].sort((a, b) => {
+    if (b.wickets !== a.wickets) return b.wickets - a.wickets;
+    const ecA = a.ballsBowled > 0 ? a.runsConceded / (a.ballsBowled / 6) : 99;
+    const ecB = b.ballsBowled > 0 ? b.runsConceded / (b.ballsBowled / 6) : 99;
+    if (ecA !== ecB) return ecA - ecB;
+    return a.matches - b.matches;
+  })[0] || null;
+  return { orangeCap, purpleCap };
 }

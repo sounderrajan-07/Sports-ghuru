@@ -19,12 +19,22 @@ import { VolleyballScorerConsole } from '../../components/scoring/volleyball/Vol
 import { KabaddiScorerConsole } from '../../components/scoring/kabaddi/KabaddiScorerConsole.js';
 import { BadmintonScorerConsole } from '../../components/scoring/racket/BadmintonScorerConsole.js';
 import { TennisScorerConsole } from '../../components/scoring/racket/TennisScorerConsole.js';
+import { TableTennisScorerConsole } from '../../components/scoring/tabletennis/TableTennisScorerConsole.js';
+import { HockeyScorerConsole } from '../../components/scoring/hockey/HockeyScorerConsole.js';
+import { AthleticsScorerConsole } from '../../components/scoring/athletics/AthleticsScorerConsole.js';
+import { SwimmingScorerConsole } from '../../components/scoring/swimming/SwimmingScorerConsole.js';
+import { ChessScorerConsole } from '../../components/scoring/chess/ChessScorerConsole.js';
 import { CricketScorecardView } from '../../components/scoring/cricket/CricketScorecardView.js';
 import { FootballScorecardView } from '../../components/scoring/football/FootballScorecardView.js';
 import { BasketballScorecardView } from '../../components/scoring/basketball/BasketballScorecardView.js';
 import { VolleyballScorecardView } from '../../components/scoring/volleyball/VolleyballScorecardView.js';
 import { KabaddiScorecardView } from '../../components/scoring/kabaddi/KabaddiScorecardView.js';
 import { RacketScorecardView } from '../../components/scoring/racket/RacketScorecardView.js';
+import { TableTennisScorecardView } from '../../components/scoring/tabletennis/TableTennisScorecardView.js';
+import { HockeyScorecardView } from '../../components/scoring/hockey/HockeyScorecardView.js';
+import { AthleticsScorecardView } from '../../components/scoring/athletics/AthleticsScorecardView.js';
+import { SwimmingScorecardView } from '../../components/scoring/swimming/SwimmingScorecardView.js';
+import { ChessScorecardView } from '../../components/scoring/chess/ChessScorecardView.js';
 import {
   CelebrationTrigger,
   detectCelebrationFromEvent,
@@ -940,6 +950,55 @@ export const LiveScorerConsolePage: React.FC = () => {
               />
             )}
 
+            {match.sport === 'Table Tennis' && (
+              <TableTennisScorerConsole
+                match={match}
+                busy={busy}
+                isFinalized={isFinalized}
+                rosterPlayers={rosterPlayers}
+                onSendEvent={sendEvent}
+              />
+            )}
+
+            {match.sport === 'Hockey' && (
+              <HockeyScorerConsole
+                match={match}
+                busy={busy}
+                isFinalized={isFinalized}
+                rosterPlayers={rosterPlayers}
+                onSendEvent={sendEvent}
+              />
+            )}
+
+            {match.sport === 'Athletics' && (
+              <AthleticsScorerConsole
+                match={match}
+                busy={busy}
+                isFinalized={isFinalized}
+                rosterPlayers={rosterPlayers}
+                onSendEvent={sendEvent}
+              />
+            )}
+
+            {match.sport === 'Swimming' && (
+              <SwimmingScorerConsole
+                match={match}
+                busy={busy}
+                isFinalized={isFinalized}
+                rosterPlayers={rosterPlayers}
+                onSendEvent={sendEvent}
+              />
+            )}
+
+            {match.sport === 'Chess' && (
+              <ChessScorerConsole
+                match={match}
+                busy={busy}
+                isFinalized={isFinalized}
+                onSendEvent={sendEvent}
+              />
+            )}
+
             {/* Recent Commentary Feed BELOW Scoring Controls (never beside) */}
             <div className="bg-brand-card border border-slate-800 rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between">
@@ -995,6 +1054,21 @@ export const LiveScorerConsolePage: React.FC = () => {
             )}
             {(match.sport === 'Badminton' || match.sport === 'Tennis') && (
               <RacketScorecardView match={match} />
+            )}
+            {match.sport === 'Table Tennis' && (
+              <TableTennisScorecardView match={match} />
+            )}
+            {match.sport === 'Hockey' && (
+              <HockeyScorecardView match={match} />
+            )}
+            {match.sport === 'Athletics' && (
+              <AthleticsScorecardView match={match} />
+            )}
+            {match.sport === 'Swimming' && (
+              <SwimmingScorecardView match={match} />
+            )}
+            {match.sport === 'Chess' && (
+              <ChessScorecardView match={match} />
             )}
           </div>
         )}
