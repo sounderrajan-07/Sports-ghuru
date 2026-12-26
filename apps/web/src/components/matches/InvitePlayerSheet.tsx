@@ -161,8 +161,16 @@ export const InvitePlayerSheet: React.FC<InvitePlayerSheetProps> = ({
         {!result ? (
           <form onSubmit={handleSubmit} className="space-y-3">
             {error && (
-              <div className="px-3 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-bold">
-                {error}
+              <div className="px-3 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-bold space-y-2">
+                <div>{error}</div>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`🏏 You're invited to join ${teamName || targetTitle} on Sports Ghuru (${humanInviteRole(role)})!\n${venue ? '📍 ' + venue + '\n' : ''}${typeof window !== 'undefined' ? window.location.origin : 'https://sports-ghuru.vercel.app'}/register?name=${encodeURIComponent(nameHint || '')}&team=${encodeURIComponent(teamName || '')}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white font-black text-[11px]"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" /> Send direct WhatsApp invite
+                </a>
               </div>
             )}
 

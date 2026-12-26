@@ -28,18 +28,27 @@ export const LineupInvitePanel: React.FC<LineupInvitePanelProps> = ({
   const [summary, setSummary] = useState({ total: 0, accepted: 0, pending: 0 });
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
+  const [loadErr, setLoadErr] = useState('');
 
   const load = async () => {
     if (!targetId) return;
     setLoading(true);
+    setLoadErr('');
     try {
       const res = await api.get(`/invites?targetType=${targetType}&targetId=${encodeURIComponent(targetId)}`);
       if (res.data?.success) {
         setInvites(res.data.data.invites || []);
         setSummary(res.data.data.summary || { total: 0, accepted: 0, pending: 0 });
       }
-    } catch {
-      // Unauthenticated or non-organiser quietly skips listing private invite records.
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 401) {
+        setLoadErr('Sign in as organiser or captain to view pending invites.');
+      } else if (status === 403) {
+        setLoadErr('Only the organiser, scorer, or captain can view invites.');
+      } else {
+        setLoadErr(err?.response?.data?.error?.message || 'Could not load invites right now.');
+      }
     } finally {
       setLoading(false);
     }
@@ -122,6 +131,7 @@ export const LineupInvitePanel: React.FC<LineupInvitePanelProps> = ({
       </div>
 
       {msg && <div className="text-[11px] font-bold text-cyan-300">{msg}</div>}
+      {loadErr && <div className="text-[11px] font-bold text-amber-300">{loadErr}</div>}
 
       {loading ? (
         <div className="h-10 rounded-xl bg-slate-900 animate-pulse" />

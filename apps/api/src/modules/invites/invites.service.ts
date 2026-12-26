@@ -25,6 +25,57 @@ const ORGANISER_ROLES = new Set(['SUPER_ADMIN', 'SPORTS_ADMIN', 'TOURNAMENT_ORGA
 const VALID_TARGET_TYPES = new Set(['MATCH', 'TEAM', 'SERIES', 'TOURNAMENT']);
 const VALID_ROLES = new Set(['PLAYER', 'CAPTAIN', 'SCORER', 'UMPIRE', 'ORGANISER']);
 
+let inviteTableReady = false;
+async function ensureInviteTable() {
+  if (inviteTableReady) return;
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "Invite" (
+        "id" TEXT NOT NULL PRIMARY KEY,
+        "targetType" TEXT NOT NULL,
+        "targetId" TEXT NOT NULL,
+        "teamSide" TEXT,
+        "teamId" TEXT,
+        "slotIndex" INTEGER,
+        "role" TEXT NOT NULL DEFAULT 'PLAYER',
+        "displayNameHint" TEXT,
+        "countryCode" TEXT NOT NULL DEFAULT '+91',
+        "mobileHash" TEXT NOT NULL,
+        "mobileEncrypted" TEXT NOT NULL,
+        "mobileLast4" TEXT NOT NULL,
+        "tokenHash" TEXT NOT NULL UNIQUE,
+        "state" TEXT NOT NULL DEFAULT 'INVITED',
+        "resendCount" INTEGER NOT NULL DEFAULT 0,
+        "maxResends" INTEGER NOT NULL DEFAULT 3,
+        "reminderEnabled" BOOLEAN NOT NULL DEFAULT true,
+        "sentAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "expiresAt" TIMESTAMP(3) NOT NULL,
+        "acceptedAt" TIMESTAMP(3),
+        "declinedAt" TIMESTAMP(3),
+        "revokedAt" TIMESTAMP(3),
+        "invitedByUserId" TEXT NOT NULL,
+        "acceptedUserId" TEXT,
+        "acceptedAthleteId" TEXT,
+        "consentAcceptedAt" TIMESTAMP(3),
+        "isMinor" BOOLEAN NOT NULL DEFAULT false,
+        "guardianConsentAt" TIMESTAMP(3),
+        "spamReportedAt" TIMESTAMP(3),
+        "spamReportReason" TEXT,
+        "metadataJson" TEXT NOT NULL DEFAULT '{}',
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Invite_targetType_targetId_idx" ON "Invite"("targetType", "targetId");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Invite_mobileHash_targetType_targetId_idx" ON "Invite"("mobileHash", "targetType", "targetId");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Invite_invitedByUserId_createdAt_idx" ON "Invite"("invitedByUserId", "createdAt");`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Invite_mobileHash_createdAt_idx" ON "Invite"("mobileHash", "createdAt");`);
+    inviteTableReady = true;
+  } catch (err) {
+    console.warn('[INVITE] ensureInviteTable warning:', err);
+  }
+}
+
 function httpErr(message: string, statusCode: number, code: string, messageTa?: string) {
   return Object.assign(new Error(message), { statusCode, code, messageTa });
 }
@@ -207,6 +258,7 @@ export class InvitesService {
     }
 
     await assertCanManageTargetInvites(userId, userRole, targetType, payload.targetId, role, payload.teamId);
+    await ensureInviteTable();
 
     const mobileHash = hashInviteMobile(mv.e164);
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -367,6 +419,7 @@ export class InvitesService {
     const targetType = String(targetTypeRaw || 'MATCH').toUpperCase() as InviteTargetType;
     if (!VALID_TARGET_TYPES.has(targetType)) throw httpErr('Invalid target type.', 400, 'INVALID_TARGET_TYPE');
     await assertCanManageTargetInvites(userId, userRole, targetType, targetId, 'PLAYER');
+    await ensureInviteTable();
 
     const rows = await prisma.invite.findMany({
       where: { targetType, targetId },
@@ -474,6 +527,7 @@ export class InvitesService {
   async remindAllPending(userId: string, userRole: string, targetTypeRaw: string, targetId: string) {
     const targetType = String(targetTypeRaw || 'MATCH').toUpperCase() as InviteTargetType;
     await assertCanManageTargetInvites(userId, userRole, targetType, targetId, 'PLAYER');
+    await ensureInviteTable();
     const pending = await prisma.invite.findMany({
       where: { targetType, targetId, state: 'INVITED' },
     });
@@ -507,6 +561,7 @@ export class InvitesService {
 
   /** Public landing lookup by signed token — NEVER exposes any phone number! */
   async getPublicInviteByToken(rawToken: string) {
+    await ensureInviteTable();
     if (!verifySignedInviteTokenFormat(rawToken)) {
       return { state: 'INVALID', matchCard: null };
     }
