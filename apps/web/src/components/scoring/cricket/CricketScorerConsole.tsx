@@ -3,6 +3,7 @@ import { BottomSheet } from '../../ui/BottomSheet.js';
 import { PlayerAvatar } from '../../ui/PlayerAvatar.js';
 import { CRICKET_FIELD_ZONES } from '../../matches/CricketWagonSelectorModal.js';
 import { ArrowLeftRight, Eye, Target, Users } from 'lucide-react';
+import { formatDismissalText } from '@sports-ghuru/shared';
 import { CricketOfficialsPanel } from './CricketOfficialsPanel.js';
 
 interface CricketScorerConsoleProps {
@@ -60,6 +61,8 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
   const [dismissedEnd, setDismissedEnd] = useState<'striker' | 'nonStriker'>('striker');
   const [wicketType, setWicketType] = useState('Bowled');
   const [fielder, setFielder] = useState('');
+  const [directHit, setDirectHit] = useState(false);
+  const [wicketErr, setWicketErr] = useState('');
   const [nextBatter, setNextBatter] = useState('');
 
   const [retireSheet, setRetireSheet] = useState<null | 'RETIRE_HURT' | 'RETIRE_OUT' | 'RETURN_RETIRED_HURT' | 'CHANGE_BOWLER'>(null);
@@ -553,7 +556,10 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
       {/* Wicket Bottom Sheet */}
       <BottomSheet
         isOpen={wicketSheetOpen}
-        onClose={() => setWicketSheetOpen(false)}
+        onClose={() => {
+          setWicketErr('');
+          setWicketSheetOpen(false);
+        }}
         title={`Record Wicket (${targetOutBatter} Out)`}
         subtitle="Select dismissal details & eligible incoming batter"
         footer={
@@ -561,12 +567,32 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
             type="button"
             disabled={busy || !nextBatter.trim()}
             onClick={() => {
+              const needsFielder = wicketType === 'Caught' || wicketType === 'Run Out';
+              const keeperName = bowlingSquad.find((f: any) => f.isWicketkeeper)?.playerName || '';
+              const effectiveFielder =
+                wicketType === 'Caught & Bowled'
+                  ? bowler
+                  : wicketType === 'Stumped'
+                    ? fielder || keeperName
+                    : fielder;
+
+              if (needsFielder && !effectiveFielder.trim()) {
+                setWicketErr('Choose the fielder first (Mudhal-la fielder-a choose pannunga).');
+                return;
+              }
+              setWicketErr('');
               const chosenNext = nextBatter.trim() || availableNextBatters[0]?.playerName || 'New Batter';
               setWicketSheetOpen(false);
               if (wicketType === 'Caught' && askWagonOnRun && !shotZone) {
-                onTriggerCatchWicket({ dismissedBatter: targetOutBatter, wicketType, fielder, nextBatter: chosenNext });
+                onTriggerCatchWicket({ dismissedBatter: targetOutBatter, wicketType, fielder: effectiveFielder, nextBatter: chosenNext });
                 return;
               }
+              const dismissalText = formatDismissalText({
+                wicketType,
+                fielder: effectiveFielder,
+                bowler,
+                directHit: wicketType === 'Run Out' && directHit,
+              });
               onSendEvent({
                 eventType: 'BALL',
                 actorName: striker,
@@ -576,17 +602,20 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
                   runsOffBat: 0,
                   isWicket: true,
                   wicketType,
-                  fielder,
+                  fielder: effectiveFielder,
+                  directHit: wicketType === 'Run Out' && directHit,
+                  requireFielder: needsFielder,
                   dismissedBatter: targetOutBatter,
                   nextBatter: chosenNext,
                   striker,
                   bowler,
                   shotZone: shotZone || undefined,
                 },
-                commentary: `WICKET! ${targetOutBatter} is ${wicketType}${fielder ? ` (${fielder})` : ''} b ${bowler}!`,
+                commentary: `WICKET! ${targetOutBatter} ${dismissalText}!`,
               });
               setDismissedEnd('striker');
               setFielder('');
+              setDirectHit(false);
             }}
             className="touch-target w-full rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs disabled:opacity-40"
           >
@@ -595,6 +624,12 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
         }
       >
         <div className="space-y-3 text-xs">
+          {wicketErr && (
+            <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-bold">
+              {wicketErr}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -613,19 +648,59 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
           </div>
 
           <div>
-            <label className="block font-bold text-slate-300 mb-1">Dismissal Type</label>
-            <select value={wicketType} onChange={(e) => setWicketType(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white font-bold">
-              {['Bowled', 'Caught', 'LBW', 'Run Out', 'Stumped', 'Hit Wicket'].map((wt) => (
-                <option key={wt} value={wt}>{wt}</option>
+            <label className="block font-bold text-slate-300 mb-1.5">Dismissal Type</label>
+            <div className="grid grid-cols-2 gap-2">
+              {['Bowled', 'Caught', 'Caught & Bowled', 'LBW', 'Run Out', 'Stumped', 'Hit Wicket'].map((wt) => (
+                <button
+                  key={wt}
+                  type="button"
+                  onClick={() => {
+                    setWicketType(wt);
+                    setWicketErr('');
+                    if (wt === 'Caught & Bowled') {
+                      setFielder(bowler);
+                    } else if (wt === 'Stumped') {
+                      const wk = bowlingSquad.find((f: any) => f.isWicketkeeper)?.playerName || '';
+                      setFielder(wk);
+                    } else {
+                      setFielder('');
+                    }
+                    if (wt !== 'Run Out') setDirectHit(false);
+                  }}
+                  className={`min-h-[44px] px-2.5 py-2 rounded-xl font-bold border text-xs transition-colors ${
+                    wicketType === wt
+                      ? 'bg-red-600 text-white border-red-400'
+                      : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-slate-500'
+                  }`}
+                >
+                  {wt}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
+
+          {wicketType === 'Caught & Bowled' && (
+            <div className="px-3 py-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/35 text-emerald-200 font-bold">
+              Fielder: {bowler} (same as bowler)
+            </div>
+          )}
 
           {['Caught', 'Run Out', 'Stumped'].includes(wicketType) && (
             <div>
-              <label className="block font-bold text-slate-300 mb-1">Fielder / Wicketkeeper ({bowlingTeamName})</label>
-              <select value={fielder} onChange={(e) => setFielder(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white">
-                <option value="">-- Select fielder --</option>
+              <label className="block font-bold text-slate-300 mb-1">
+                {wicketType === 'Stumped'
+                  ? `Wicketkeeper (${bowlingTeamName})`
+                  : `Fielder (${bowlingTeamName}) *`}
+              </label>
+              <select
+                value={fielder}
+                onChange={(e) => {
+                  setFielder(e.target.value);
+                  setWicketErr('');
+                }}
+                className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white"
+              >
+                <option value="">-- Choose fielder --</option>
                 {bowlingSquad.map((f: any) => (
                   <option key={f.playerName} value={f.playerName}>
                     {f.playerName} {f.isWicketkeeper ? '(WK)' : ''}
@@ -635,8 +710,45 @@ export const CricketScorerConsole: React.FC<CricketScorerConsoleProps> = ({
             </div>
           )}
 
+          {wicketType === 'Run Out' && (
+            <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer">
+              <span className="font-bold text-slate-200">Direct hit</span>
+              <input
+                type="checkbox"
+                checked={directHit}
+                onChange={(e) => setDirectHit(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500"
+              />
+            </label>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setWicketSheetOpen(false);
+                setSheetPlayerInput(availableNextBatters[0]?.playerName || '');
+                setRetireSheet('RETIRE_HURT');
+              }}
+              className="flex-1 min-h-[40px] rounded-xl bg-slate-900 border border-slate-700 text-slate-200 font-bold"
+            >
+              Retired Hurt
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWicketSheetOpen(false);
+                setSheetPlayerInput(availableNextBatters[0]?.playerName || '');
+                setRetireSheet('RETIRE_OUT');
+              }}
+              className="flex-1 min-h-[40px] rounded-xl bg-slate-900 border border-slate-700 text-amber-300 font-bold"
+            >
+              Retired Out
+            </button>
+          </div>
+
           <div>
-            <label className="block font-bold text-emerald-300 mb-1">Eligible Incoming Batter ({battingTeamName})</label>
+            <label className="block font-bold text-emerald-300 mb-1">Incoming Batter ({battingTeamName})</label>
             <select value={nextBatter} onChange={(e) => setNextBatter(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white font-bold">
               <option value="">-- Select eligible next batter --</option>
               {availableNextBatters.map((nb: any) => (

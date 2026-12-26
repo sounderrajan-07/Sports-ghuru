@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Languages, LayoutGrid, MessageCircle, Share2, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, FileText, Languages, LayoutGrid, MessageCircle, Share2, Sparkles, X } from 'lucide-react';
+import { BottomSheet } from '../ui/BottomSheet.js';
 import {
   renderScorecardCanvas,
   type PosterFormatSize,
@@ -94,9 +95,11 @@ export const CricketWagonWheel: React.FC<{ shotZones?: Record<string, number> }>
   );
 };
 
-export const ScorecardExportBar: React.FC<ScorecardExportProps> = ({ match }) => {
+export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boolean }> = ({ match, compact = false }) => {
   const [downloading, setDownloading] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [template, setTemplate] = useState<PosterTemplateType>(() =>
     String(match?.status || '').toUpperCase() === 'LIVE' ? 'LIVE' : 'RESULT'
   );
@@ -200,60 +203,159 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps> = ({ match }) =>
     await downloadScorecardPng('1080x1080', 'instagram');
   };
 
+  const copyMatchLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {}
+  };
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        {autoPosterNotice && (
-          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
-            ✓ {autoPosterNotice}
-          </span>
-        )}
+      {compact ? (
         <button
           type="button"
-          onClick={() => setStudioOpen(true)}
-          className="sg-band-action px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 text-xs font-black flex items-center gap-1.5"
+          onClick={() => setSheetOpen(true)}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition-colors"
         >
-          <LayoutGrid className="w-3.5 h-3.5" /> Poster Studio
+          <Share2 className="w-3.5 h-3.5" /> Share
         </button>
-        <button
-          type="button"
-          disabled={downloading}
-          onClick={() => downloadScorecardPng('1080x1920', 'story')}
-          className="sg-band-action px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5"
-        >
-          <Download className="w-3.5 h-3.5" /> WhatsApp Status PNG
-        </button>
-        <button
-          type="button"
-          disabled={downloading}
-          onClick={() => downloadScorecardPng('1080x1350', 'poster')}
-          className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Download Scorecard
-        </button>
-        <button
-          type="button"
-          disabled={downloading}
-          onClick={downloadScorecardPdf}
-          className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
-        >
-          <FileText className="w-3.5 h-3.5 text-amber-400" /> PDF
-        </button>
-        <button
-          type="button"
-          onClick={shareToWhatsApp}
-          className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black flex items-center gap-1.5"
-        >
-          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-        </button>
-        <button
-          type="button"
-          onClick={shareNativeOrInstagram}
-          className="px-3 py-2 rounded-xl bg-pink-600/25 hover:bg-pink-600/35 border border-pink-500/40 text-pink-200 text-xs font-black flex items-center gap-1.5"
-        >
-          <Share2 className="w-3.5 h-3.5" /> Instagram / Share
-        </button>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {autoPosterNotice && (
+            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
+              ✓ {autoPosterNotice}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setStudioOpen(true)}
+            className="sg-band-action px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-200 text-xs font-black flex items-center gap-1.5"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" /> Poster Studio
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => downloadScorecardPng('1080x1920', 'story')}
+            className="sg-band-action px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" /> WhatsApp Status PNG
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => downloadScorecardPng('1080x1350', 'poster')}
+            className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Download Scorecard
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={downloadScorecardPdf}
+            className="sg-band-action px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+          >
+            <FileText className="w-3.5 h-3.5 text-amber-400" /> PDF
+          </button>
+          <button
+            type="button"
+            onClick={shareToWhatsApp}
+            className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black flex items-center gap-1.5"
+          >
+            <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={shareNativeOrInstagram}
+            className="px-3 py-2 rounded-xl bg-pink-600/25 hover:bg-pink-600/35 border border-pink-500/40 text-pink-200 text-xs font-black flex items-center gap-1.5"
+          >
+            <Share2 className="w-3.5 h-3.5" /> Instagram / Share
+          </button>
+        </div>
+      )}
+
+      <BottomSheet
+        isOpen={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        title="Share match scorecard"
+        subtitle={`${match.team1Name} vs ${match.team2Name}`}
+      >
+        <div className="grid grid-cols-1 gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setSheetOpen(false);
+              shareToWhatsApp();
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-green-600 hover:bg-green-500 text-white font-black flex items-center gap-2.5"
+          >
+            <MessageCircle className="w-4 h-4" /> Share on WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={copyMatchLink}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-slate-300" />}
+            {copiedLink ? 'Link copied!' : 'Copy match link'}
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              setSheetOpen(false);
+              downloadScorecardPng('1080x1920', 'story');
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            <Download className="w-4 h-4" /> WhatsApp Status PNG (1080×1920)
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              setSheetOpen(false);
+              downloadScorecardPng('1080x1350', 'poster');
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            <Sparkles className="w-4 h-4" /> Download Scorecard Image
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSheetOpen(false);
+              setStudioOpen(true);
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-blue-300 font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            <LayoutGrid className="w-4 h-4" /> Poster Studio (EN / தமிழ்)
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              setSheetOpen(false);
+              downloadScorecardPdf();
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            <FileText className="w-4 h-4" /> Save / Print PDF Scorecard
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSheetOpen(false);
+              shareNativeOrInstagram();
+            }}
+            className="min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-pink-300 font-bold flex items-center gap-2.5 border border-slate-700"
+          >
+            <Share2 className="w-4 h-4" /> Instagram / More share options
+          </button>
+        </div>
+      </BottomSheet>
 
       {studioOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-5">

@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  formatDateDMY,
+  recommendMaxOversPerBowler,
+  validateCustomOvers,
+} from '@sports-ghuru/shared';
 import { api } from '../../lib/api.js';
 import { TossAnimationStudio } from './TossAnimationStudio.js';
 import { defaultTossDecision } from '../../lib/toss.js';
@@ -119,7 +124,11 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
 }) => {
   const navigate = useNavigate();
   const toast = useToast();
-  const [step, setStep] = useState<number>(1);
+  const [quickMode, setQuickMode] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [inningsBreakMins, setInningsBreakMins] = useState(10);
+  const [superOverEnabled, setSuperOverEnabled] = useState(true);
+  const [step, setStep] = useState<number>(3);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tournaments, setTournaments] = useState<any[]>([]);
@@ -132,7 +141,14 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
   const [tournamentId, setTournamentId] = useState('');
   const [competitionCategory, setCompetitionCategory] = useState('Senior Club');
   const [format, setFormat] = useState('T20');
-  const [matchDate, setMatchDate] = useState('2026-12-20');
+  const todayIso = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+  const [matchDate, setMatchDate] = useState(todayIso);
   const [startTime, setStartTime] = useState('16:00');
   const [venue, setVenue] = useState('Chepauk MAC B-Ground');
   const [city, setCity] = useState('Chennai');
@@ -196,9 +212,17 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
         if (res.data.success && res.data.data) {
           const d = res.data.data;
           setRuleDefaults(d);
-          if (d.oversPerInnings) setOvers(Number(d.oversPerInnings));
+          // FIX: cricket.engine.ts returns `d.overs`, not `d.oversPerInnings`.
+          const nextOvers = Number(d.overs ?? d.oversPerInnings);
+          if (Number.isFinite(nextOvers) && nextOvers >= 1) {
+            setOvers(nextOvers);
+            if (!d.maxOversPerBowler) {
+              setMaxOversPerBowler(recommendMaxOversPerBowler(nextOvers));
+            }
+          }
           if (d.ballsPerOver) setBallsPerOver(Number(d.ballsPerOver));
           if (d.maxOversPerBowler) setMaxOversPerBowler(Number(d.maxOversPerBowler));
+          if (d.powerplayOvers !== undefined) setPowerplayOvers(Number(d.powerplayOvers));
           if (d.halfMinutes) setPeriodMinutes(Number(d.halfMinutes));
           if (d.periodMinutes) setPeriodMinutes(Number(d.periodMinutes));
           if (d.shotClockSeconds) setShotClockSeconds(Number(d.shotClockSeconds));
@@ -369,6 +393,19 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
       return;
     }
 
+    if (sport === 'Cricket' && mode !== 'DRAFT') {
+      const ovCheck = validateCustomOvers({
+        overs: Number(overs),
+        ballsPerOver: Number(ballsPerOver),
+        maxOversPerBowler: Number(maxOversPerBowler),
+        powerplayOvers: Number(powerplayOvers),
+      });
+      if (!ovCheck.valid) {
+        setError(ovCheck.errors[0]);
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const cap1 = team1Roster.find((p) => p.isCaptain)?.playerName || null;
@@ -380,8 +417,10 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
         overs: sport === 'Cricket' ? Number(overs) || 20 : undefined,
         oversPerInnings: sport === 'Cricket' ? Number(overs) || 20 : undefined,
         ballsPerOver: sport === 'Cricket' ? Number(ballsPerOver) || 6 : undefined,
-        maxOversPerBowler: sport === 'Cricket' ? Number(maxOversPerBowler) || 4 : undefined,
-        powerplayOvers: sport === 'Cricket' ? Number(powerplayOvers) || 6 : undefined,
+        maxOversPerBowler: sport === 'Cricket' ? Number(maxOversPerBowler) || recommendMaxOversPerBowler(Number(overs) || 20) : undefined,
+        powerplayOvers: sport === 'Cricket' ? Number(powerplayOvers) : undefined,
+        inningsBreakMins: sport === 'Cricket' ? Number(inningsBreakMins) || 10 : undefined,
+        superOverEnabled: sport === 'Cricket' ? superOverEnabled : undefined,
         ballType: sport === 'Cricket' ? ballType : undefined,
         halfMinutes: ['Football', 'Kabaddi'].includes(sport) ? Number(periodMinutes) : undefined,
         periodMinutes: sport === 'Basketball' ? Number(periodMinutes) : undefined,
@@ -480,54 +519,100 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
             <Swords className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-black text-white text-base sm:text-lg truncate">Guided 7-Step Match Host Wizard</h2>
+            <h2 className="font-black text-white text-base sm:text-lg truncate">
+              {quickMode ? 'Quick Match' : 'Full 7-Step Match Wizard'}
+            </h2>
             <p className="text-xs text-slate-400 truncate">
-              Step {step} of 7: {WIZARD_STEPS[step - 1].label} • {sport} ({ruleProfileType} Rules)
+              {quickMode
+                ? `Step ${step === 1 || step === 2 || step === 3 ? 1 : step === 4 ? 2 : 3} of 3 · ${sport} (${format})`
+                : `Step ${step} of 7: ${WIZARD_STEPS[step - 1].label} · ${sport} (${ruleProfileType})`}
             </p>
           </div>
         </div>
-        {!asPage && (
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close Match Wizard"
-            className="touch-target flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+            onClick={() => {
+              setQuickMode((v) => !v);
+              setError(null);
+            }}
+            className="min-h-[36px] px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200"
           >
-            <X className="w-4 h-4" />
+            {quickMode ? 'Full 7 steps' : 'Quick 3 steps'}
           </button>
-        )}
-      </div>
-
-      {/* Stepper Ribbon */}
-      <div className="px-4 sm:px-6 py-3 bg-brand-midnight border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-        {WIZARD_STEPS.map((st) => {
-          const isCur = step === st.id;
-          const isDone = step > st.id;
-          return (
+          {!asPage && (
             <button
-              key={st.id}
               type="button"
-              onClick={() => {
-                if (st.id <= step) setStep(st.id);
-              }}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap border flex items-center gap-1.5 transition-all shrink-0 ${
-                isCur
-                  ? 'bg-blue-600 text-white border-blue-500'
-                  : isDone
-                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-                  : 'bg-brand-card text-slate-500 border-slate-800'
-              }`}
+              onClick={onClose}
+              aria-label="Close Match Wizard"
+              className="touch-target flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
             >
-              <span className="w-5 h-5 rounded-full bg-black/25 flex items-center justify-center text-xs">
-                {isDone ? '✓' : st.id}
-              </span>
-              <span>{st.label}</span>
+              <X className="w-4 h-4" />
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
-      <div className="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 max-h-[78vh] overflow-y-auto">
+      {/* Stepper Ribbon — Clean 3 pills in Quick Mode (no clipping at 360px) */}
+      {quickMode ? (
+        <div className="px-3 sm:px-6 py-3 bg-brand-midnight border-b border-slate-800 grid grid-cols-3 gap-1.5">
+          {[
+            { id: 1, target: 3, label: '1. Teams & Format' },
+            { id: 2, target: 4, label: '2. Players' },
+            { id: 3, target: 7, label: '3. Confirm' },
+          ].map((st) => {
+            const activeIdx = step <= 3 ? 1 : step <= 6 ? 2 : 3;
+            const isCur = activeIdx === st.id;
+            const isDone = activeIdx > st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStep(st.target)}
+                className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-black border truncate transition-all ${
+                  isCur
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : isDone
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                      : 'bg-brand-card text-slate-400 border-slate-800'
+                }`}
+              >
+                {isDone ? '✓ ' : ''}{st.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="px-4 sm:px-6 py-3 bg-brand-midnight border-b border-slate-800 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {WIZARD_STEPS.map((st) => {
+            const isCur = step === st.id;
+            const isDone = step > st.id;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  if (st.id <= step) setStep(st.id);
+                }}
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-black whitespace-nowrap border flex items-center gap-1.5 transition-all shrink-0 ${
+                  isCur
+                    ? 'bg-blue-600 text-white border-blue-500'
+                    : isDone
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                      : 'bg-brand-card text-slate-500 border-slate-800'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-black/25 flex items-center justify-center text-xs">
+                  {isDone ? '✓' : st.id}
+                </span>
+                <span>{st.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="p-4 sm:p-6 pb-28 sm:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-6 max-h-[78vh] overflow-y-auto">
         {/* LEFT: STEP FORM (7 cols) */}
         <div className="lg:col-span-7 space-y-5 text-xs">
           {error && (
@@ -645,7 +730,9 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1">Match Date *</label>
+                  <label className="block font-bold text-slate-300 mb-1">
+                    Match Date * <span className="text-emerald-300 font-normal">({formatDateDMY(matchDate)})</span>
+                  </label>
                   <input
                     type="date"
                     value={matchDate}
@@ -944,24 +1031,45 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
 
               {sport === 'Cricket' && (
                 <div className="space-y-4">
+                  <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs font-bold">
+                    {overs} overs per side · Auto max {maxOversPerBowler} overs/bowler (editable in draft; locks after toss)
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block font-bold text-slate-300 mb-1">Total Overs</label>
-                      <input type="number" min={1} max={90} value={overs} onChange={(e) => setOvers(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                      <label className="block font-bold text-slate-300 mb-1">Overs per Side (1–50)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={overs}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setOvers(v);
+                          if (Number.isFinite(v) && v >= 1) {
+                            setMaxOversPerBowler(recommendMaxOversPerBowler(v));
+                            if (powerplayOvers > v) setPowerplayOvers(v);
+                          }
+                        }}
+                        className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"
+                      />
                     </div>
                     <div>
-                      <label className="block font-bold text-slate-300 mb-1">Balls / Over</label>
-                      <input type="number" min={4} max={8} value={ballsPerOver} onChange={(e) => setBallsPerOver(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                      <label className="block font-bold text-slate-300 mb-1">Balls / Over (4–10)</label>
+                      <input type="number" min={4} max={10} value={ballsPerOver} onChange={(e) => setBallsPerOver(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
                     </div>
                     <div>
                       <label className="block font-bold text-slate-300 mb-1">Max Overs / Bowler</label>
-                      <input type="number" min={1} max={20} value={maxOversPerBowler} onChange={(e) => setMaxOversPerBowler(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                      <input type="number" min={1} max={Math.max(1, overs)} value={maxOversPerBowler} onChange={(e) => setMaxOversPerBowler(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
                     </div>
                     <div>
                       <label className="block font-bold text-slate-300 mb-1">Powerplay Overs</label>
-                      <input type="number" min={0} max={20} value={powerplayOvers} onChange={(e) => setPowerplayOvers(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                      <input type="number" min={0} max={Math.max(0, overs)} value={powerplayOvers} onChange={(e) => setPowerplayOvers(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
                     </div>
-                    <div className="col-span-2">
+                    <div>
+                      <label className="block font-bold text-slate-300 mb-1">Break (mins)</label>
+                      <input type="number" min={0} max={60} value={inningsBreakMins} onChange={(e) => setInningsBreakMins(Number(e.target.value))} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                    </div>
+                    <div>
                       <label className="block font-bold text-slate-300 mb-1">Ball Type</label>
                       <select value={ballType} onChange={(e) => setBallType(e.target.value)} className="w-full min-h-[44px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
                         {['White Leather', 'Red Leather', 'Pink Ball', 'Hard Tennis', 'Soft Tennis'].map((b) => (
@@ -970,6 +1078,15 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
                       </select>
                     </div>
                   </div>
+                  <label className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer">
+                    <span className="font-bold text-slate-200">Super Over if tied</span>
+                    <input
+                      type="checkbox"
+                      checked={superOverEnabled}
+                      onChange={(e) => setSuperOverEnabled(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-500"
+                    />
+                  </label>
                 </div>
               )}
 
@@ -1135,7 +1252,10 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
                   <div><span className="text-slate-500">Match:</span> <strong className="text-white">{resolvedTitle}</strong></div>
                   <div><span className="text-slate-500">Sport &amp; Rules:</span> <strong className="text-white">{sport} • {format} ({ruleProfileType})</strong></div>
                   <div><span className="text-slate-500">Venue:</span> <strong className="text-white">{venue}, {city}</strong></div>
-                  <div><span className="text-slate-500">Schedule:</span> <strong className="text-white">{matchDate} • {startTime}</strong></div>
+                  <div><span className="text-slate-500">Schedule:</span> <strong className="text-white">{formatDateDMY(matchDate)} · {startTime}</strong></div>
+                  {sport === 'Cricket' && (
+                    <div><span className="text-slate-500">Overs:</span> <strong className="text-white">{overs} per side (max {maxOversPerBowler}/bowler)</strong></div>
+                  )}
                   <div><span className="text-slate-500">{team1Name}:</span> <strong className="text-emerald-300">{t1Check.startersCount} Starters</strong></div>
                   <div><span className="text-slate-500">{team2Name}:</span> <strong className="text-amber-300">{t2Check.startersCount} Starters</strong></div>
                 </div>
@@ -1175,13 +1295,67 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
             </div>
           )}
 
+          {/* Quick Match inline Advanced toggle inside Step 3 */}
+          {quickMode && step === 3 && (
+            <div className="pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="text-xs font-bold text-cyan-300 hover:underline"
+              >
+                {showAdvanced ? 'Hide advanced format & overs settings' : 'Change sport, format, date or custom overs (Advanced)'}
+              </button>
+              {showAdvanced && (
+                <div className="mt-3 p-3.5 rounded-2xl bg-slate-950 border border-slate-800 grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">Format</label>
+                    <select value={format} onChange={(e) => setFormat(e.target.value)} className="w-full min-h-[40px] bg-slate-900 border border-slate-700 rounded-xl px-2.5 text-white font-bold">
+                      {(SPORT_FORMATS[sport] || ['Standard']).map((f) => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {sport === 'Cricket' && (
+                    <div>
+                      <label className="block font-bold text-slate-300 mb-1">Overs (1–50)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={overs}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setOvers(v);
+                          if (Number.isFinite(v) && v >= 1) setMaxOversPerBowler(recommendMaxOversPerBowler(v));
+                        }}
+                        className="w-full min-h-[40px] bg-slate-900 border border-slate-700 rounded-xl px-2.5 text-white"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">Date ({formatDateDMY(matchDate)})</label>
+                    <input type="date" value={matchDate} onChange={(e) => setMatchDate(e.target.value)} className="w-full min-h-[40px] bg-slate-900 border border-slate-700 rounded-xl px-2.5 text-white" />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-300 mb-1">Start time</label>
+                    <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full min-h-[40px] bg-slate-900 border border-slate-700 rounded-xl px-2.5 text-white" />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Footer Navigation */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-slate-800">
             <div className="flex items-center gap-2">
               {step > 1 && (
                 <button
                   type="button"
-                  onClick={() => setStep(step - 1)}
+                  onClick={() => {
+                    if (quickMode && step === 7) setStep(4);
+                    else if (quickMode && step === 4) setStep(3);
+                    else setStep(step - 1);
+                  }}
                   className="touch-target px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold"
                 >
                   ← Back
@@ -1202,7 +1376,11 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (validateBeforeNext()) setStep(step + 1);
+                  if (validateBeforeNext()) {
+                    if (quickMode && step <= 2) setStep(3);
+                    else if (quickMode && step === 4) setStep(7);
+                    else setStep(step + 1);
+                  }
                 }}
                 className="touch-target px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black"
               >
@@ -1254,7 +1432,7 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
                 <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> {venue}, {city}
               </div>
               <div className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-blue-400 shrink-0" /> {matchDate} • {startTime}
+                <Calendar className="w-3.5 h-3.5 text-blue-400 shrink-0" /> {formatDateDMY(matchDate)} · {startTime}
               </div>
               <div className="flex items-center gap-1.5">
                 <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" /> {ruleProfileType} Profile

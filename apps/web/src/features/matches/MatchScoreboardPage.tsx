@@ -5,6 +5,12 @@ import { useAuth } from '../../context/AuthContext.js';
 import { usePreferences } from '../../context/PreferencesContext.js';
 import { ShareBar } from '../../components/common/ShareBar.js';
 import { EmptyState } from '../../components/ui/States.js';
+import {
+  formatCricketSituation,
+  formatDateDMY,
+  humanEventLabel,
+  humanMatchStatus,
+} from '@sports-ghuru/shared';
 import { MatchStatus } from '../../components/ui/MatchStatus.js';
 import { BestMomentsStrip, extractBestMoments } from '../../components/matches/MatchMomentOverlay.js';
 import { CricketWagonWheel, ScorecardExportBar } from '../../components/matches/ScorecardExportCard.js';
@@ -73,9 +79,10 @@ export const MatchScoreboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [liveToast, setLiveToast] = useState('');
   const [streamStatus, setStreamStatus] = useState<'CONNECTING' | 'CONNECTED' | 'RECONNECTING'>('CONNECTING');
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'scorecard' | 'timeline' | 'commentary' | 'stats' | 'teams' | 'info'
-  >('scorecard');
+  const [activeTab, setActiveTab] = useState<'overview' | 'scorecard' | 'timeline' | 'info'>('overview');
+  const [timelineMode, setTimelineMode] = useState<'events' | 'commentary'>('events');
+  const [situationLang, setSituationLang] = useState<'en' | 'ta'>('en');
+  const [showProjectedFormula, setShowProjectedFormula] = useState(false);
   const [selectedInnings, setSelectedInnings] = useState<number>(0);
   const [scorerAccessRequested, setScorerAccessRequested] = useState(false);
   const [videoUrlDraft, setVideoUrlDraft] = useState('');
@@ -183,17 +190,51 @@ export const MatchScoreboardPage: React.FC = () => {
     .slice(0, 12)
     .reverse();
 
-  const isLive = match.status === 'LIVE';
+  const isLive = matchStatusUpper === 'LIVE';
   const isLiveStream = matchStatusUpper === 'LIVE' || matchStatusUpper === 'PAUSED';
   const isCompletedMatch = matchStatusUpper === 'COMPLETED' || matchStatusUpper === 'VERIFIED';
+  const isPendingApproval =
+    matchStatusUpper === 'RESULT_PENDING_APPROVAL' ||
+    matchStatusUpper === 'PENDING_VERIFICATION' ||
+    matchStatusUpper === 'PENDING_APPROVAL';
+  const statusLabel = humanMatchStatus(match.status);
   const viewerCanScore = isAuthenticated && canScoreMatch(match, user);
-  // Exactly one filled primary in the action row (SG-UI-16): Live Scorer when
-  // the viewer can score, else Follow on live matches, else Request to Score.
+  const viewerCanBroadcast =
+    isAuthenticated &&
+    (viewerCanScore ||
+      user?.role === 'SUPER_ADMIN' ||
+      user?.role === 'SPORTS_ADMIN' ||
+      user?.role === 'TOURNAMENT_ORGANISER');
+  // Plain-language Cricket situation lines (EN + Tamil) — zero fake DLS, zero NaN.
+  const inningsIdx = Math.max(0, inningsList.findIndex((i: any) => i === currentInnings));
+  const cricketLines =
+    match.sport === 'Cricket' && currentInnings
+      ? formatCricketSituation({
+          inningsIndex: inningsIdx,
+          totalInnings: inningsList.length,
+          runs: Number(currentInnings.runs || 0),
+          wickets: Number(currentInnings.wickets || 0),
+          legalBalls: Number(currentInnings.legalBalls || 0),
+          maxOvers: Number(state.maxOvers || match.rulesConfig?.overs || 20),
+          ballsPerOver: Number(state.ballsPerOver || match.rulesConfig?.ballsPerOver || 6),
+          target: currentInnings.target != null ? Number(currentInnings.target) : null,
+          isDecidedOrDone: isCompletedMatch || isPendingApproval || Boolean(match.winnerName) || Boolean(currentInnings.isCompleted),
+          partnershipRuns: Number(currentInnings.currentPartnership?.runs || 0),
+          partnershipBalls: Number(currentInnings.currentPartnership?.balls || 0),
+          striker: currentInnings.striker,
+          nonStriker: currentInnings.nonStriker,
+          dlsParScore: state.hasRainEvent ? state.dlsParScore : null,
+          hasRainEvent: Boolean(state.hasRainEvent),
+        })
+      : [];
+  const winPredictor = state.winProbability && Number.isFinite(state.winProbability.team1) ? state.winProbability : null;
+  // Exactly one filled primary in the action row: Live Scorer when the viewer
+  // can score, else Follow on live matches, else Request to Score.
   const followIsPrimary = isLiveStream && !viewerCanScore && isAuthenticated;
   const requestIsPrimary = !isLiveStream && !isCompletedMatch && isAuthenticated && !viewerCanScore;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
+    <div className={`min-h-screen bg-slate-950 text-slate-100 ${isLiveStream ? 'pb-32 md:pb-24' : 'pb-24'}`}>
       <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-6 space-y-5">
         {/* Top Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -231,18 +272,22 @@ export const MatchScoreboardPage: React.FC = () => {
             <button
               onClick={fetchMatch}
               className="sg-btn-secondary touch-target text-xs"
+              aria-label="Refresh score"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Refresh</span>
             </button>
-            <Link
-              to={`/matches/${match.id}/broadcast?transparent=1`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="sg-btn-secondary touch-target text-xs"
-              title="Open the chromeless broadcast scorebug (OBS browser source)"
-            >
-              <Radio className="w-3.5 h-3.5" /> Broadcast Overlay
-            </Link>
+            {viewerCanBroadcast && (
+              <Link
+                to={`/matches/${match.id}/broadcast?transparent=1`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sg-btn-secondary touch-target text-xs"
+                title="Open the chromeless broadcast scorebug (OBS browser source)"
+              >
+                <Radio className="w-3.5 h-3.5" /> Broadcast Overlay
+              </Link>
+            )}
             {!isAuthenticated ? (
               <Link
                 to="/login"
@@ -314,13 +359,13 @@ export const MatchScoreboardPage: React.FC = () => {
             </div>
 
             {isLive ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DC2626] text-white text-xs font-black uppercase tracking-wider shadow-md">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#DC2626] text-white text-xs font-bold shadow-md">
                 <span className="sg-live-dot animate-pulse" style={{ background: '#fff' }} aria-hidden="true" />
-                LIVE
+                {statusLabel}
               </span>
             ) : (
-              <span className="px-3 py-1 rounded-full bg-white/10 border border-white/20 text-white text-xs font-black uppercase">
-                {match.status}
+              <span className="px-3 py-1 rounded-full bg-white/10 border border-white/20 text-white text-xs font-bold">
+                {statusLabel}
               </span>
             )}
           </div>
@@ -401,29 +446,45 @@ export const MatchScoreboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Result / Live Situation Banner */}
-          {(match.resultSummary || match.winnerName) && (
-            <div className="mx-5 sm:mx-8 mb-4 px-4 py-3 rounded-2xl bg-white/10 border border-white/15 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-base font-bold text-white">
-                <Trophy className="w-4 h-4 shrink-0 sg-lime-text" />
-                <span>{match.resultSummary || `${match.winnerName} Won`}</span>
+          {/* Result / Plain-Language Situation Banner */}
+          {(match.resultSummary || match.winnerName || cricketLines.length > 0) && (
+            <div className="mx-4 sm:mx-8 mb-4 px-4 py-3 rounded-2xl bg-white/10 border border-white/15 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {(match.resultSummary || match.winnerName) && (
+                  <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-white">
+                    <Trophy className="w-4 h-4 shrink-0 sg-lime-text" />
+                    <span>{match.resultSummary || `${match.winnerName} won`}</span>
+                  </div>
+                )}
+                {cricketLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSituationLang((l) => (l === 'en' ? 'ta' : 'en'))}
+                    className="px-2 py-0.5 rounded-md bg-white/10 border border-white/20 text-[11px] font-bold text-white/90 shrink-0"
+                  >
+                    {situationLang === 'en' ? 'தமிழ்' : 'English'}
+                  </button>
+                )}
               </div>
-              {match.sport === 'Cricket' && currentInnings && currentInnings.legalBalls > 0 && (
-                <div className="flex flex-wrap items-center gap-3 text-xs font-black tabular-nums text-white/85">
-                  <span>
-                    CRR: {((currentInnings.runs / currentInnings.legalBalls) * 6).toFixed(2)}
-                  </span>
-                  {state.projectedScore && (
-                    <span>Projected: {state.projectedScore}</span>
-                  )}
-                  {state.dlsParScore !== null && state.dlsParScore !== undefined && (
-                    <span>DLS Par: {state.dlsParScore}</span>
-                  )}
-                  {typeof currentInnings.ballsSinceLastBoundary === 'number' && (
-                    <span>
-                      Last Boundary: {currentInnings.ballsSinceLastBoundary} ball(s) ago
-                    </span>
-                  )}
+              {cricketLines.length > 0 && (
+                <div className="flex flex-col gap-1 text-xs font-semibold text-white/90">
+                  {cricketLines.map((line) => (
+                    <div key={line.key} className="flex flex-wrap items-center gap-1.5">
+                      <span>{situationLang === 'ta' ? line.ta : line.en}</span>
+                      {line.info && (
+                        <button
+                          type="button"
+                          onClick={() => setShowProjectedFormula((v) => !v)}
+                          className="underline text-white/70 hover:text-white text-[11px]"
+                        >
+                          {showProjectedFormula ? 'Hide how' : 'How?'}
+                        </button>
+                      )}
+                      {line.info && showProjectedFormula && (
+                        <span className="text-[11px] text-white/75 w-full">{line.info}</span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
@@ -460,37 +521,39 @@ export const MatchScoreboardPage: React.FC = () => {
             );
           })()}
 
-          {/* Toss, Win Prediction & Momentum Strip */}
-          {(match.rulesConfig?.tossWinner || state.winProbability || activeEvents.length > 0) && (
-            <div className="mx-5 sm:mx-8 mb-4 space-y-2.5">
+          {/* Toss & Optional Win Predictor (hidden by default unless sanity checks + model label pass) */}
+          {(match.rulesConfig?.tossWinner || winPredictor) && (
+            <div className="mx-4 sm:mx-8 mb-4 space-y-2.5">
               {match.rulesConfig?.tossWinner && (
                 <div className="sg-band-strip px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200 font-bold">
-                  🪙 Toss: <span className="text-white">{match.rulesConfig.tossWinner}</span> won &amp; elected to{' '}
+                  Toss: <span className="text-white">{match.rulesConfig.tossWinner}</span> won &amp; chose to{' '}
                   {match.rulesConfig.tossDecision || 'play first'}
-                  {match.rulesConfig?.ballType ? ` • ${match.rulesConfig.ballType}` : ''}
+                  {match.rulesConfig?.ballType ? ` · ${match.rulesConfig.ballType}` : ''}
                 </div>
               )}
-              {(() => {
-                const winP = state.winProbability;
-                const t1Ev = activeEvents.filter((e: any) => e.teamName === match.team1Name).reduce((s: number, e: any) => s + Number(e.value || 1), 0);
-                const t2Ev = activeEvents.filter((e: any) => e.teamName === match.team2Name).reduce((s: number, e: any) => s + Number(e.value || 1), 0);
-                const sum = t1Ev + t2Ev;
-                const t1Pct = winP ? winP.team1 : (sum > 0 ? Math.round((t1Ev / sum) * 100) : 50);
-                const t2Pct = winP ? winP.team2 : 100 - t1Pct;
-                return (
-                  <div className="sg-band-strip bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider">
-                      <span className="text-emerald-400">{match.team1Name} {winP ? 'Win Prob' : 'Momentum'} ({t1Pct}%)</span>
-                      <span className="text-slate-500">{winP ? 'AI Win Predictor' : 'Live Meter'}</span>
-                      <span className="text-amber-400">{match.team2Name} ({t2Pct}%)</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-amber-500/30 overflow-hidden flex">
-                      <div className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style={{ width: `${t1Pct}%` }} />
-                      <div className="h-full bg-amber-400 transition-all duration-500" style={{ width: `${t2Pct}%` }} />
-                    </div>
+              {winPredictor && (
+                <div className="sg-band-strip bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold gap-2">
+                    <span className="text-emerald-400 truncate">
+                      {match.team1Name} {winPredictor.team1}%
+                    </span>
+                    <span className="text-[11px] text-slate-400 shrink-0">{winPredictor.modelLabel}</span>
+                    <span className="text-amber-400 truncate text-right">
+                      {match.team2Name} {winPredictor.team2}%
+                    </span>
                   </div>
-                );
-              })()}
+                  <div className="w-full h-2 rounded-full bg-amber-500/30 overflow-hidden flex">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500"
+                      style={{ width: `${winPredictor.team1}%` }}
+                    />
+                    <div
+                      className="h-full bg-amber-400 transition-all duration-500"
+                      style={{ width: `${winPredictor.team2}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -548,106 +611,31 @@ export const MatchScoreboardPage: React.FC = () => {
             );
           })()}
 
-          {/* Share & Downloadable Scorecard Footer */}
-          <div className="px-5 sm:px-8 py-4 border-t border-slate-800/80 bg-slate-950/40 flex flex-wrap items-center justify-between gap-3">
-            <ScorecardExportBar match={match} />
-            <ShareBar
-              title={`${match.title} (${match.status})`}
-              text={`${match.team1Name}: ${match.team1ScoreDisplay} vs ${match.team2Name}: ${match.team2ScoreDisplay}`}
-            />
+          {/* Single Share button footer */}
+          <div className="px-4 sm:px-8 py-3.5 border-t border-white/10 bg-black/20 flex items-center justify-between gap-3">
+            <span className="text-xs text-white/70 truncate">
+              {match.venue ? `${match.venue}${match.city ? `, ${match.city}` : ''}` : formatDateDMY(match.scheduledAt)}
+            </span>
+            <ScorecardExportBar match={match} compact />
           </div>
         </div>
 
-        <MatchHighlightsStrip matchId={match.id} />
-
-        {/* Highlight video (Phase 3): externally hosted, deep-linked moments above */}
-        {(match.highlightVideoUrl || viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
-          <section className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3">
-            <h2 className="text-sm font-black text-white flex items-center gap-2">
-              <Video className="w-5 h-5 text-red-400" />
-              Match Highlight Video
-              <span className="text-[11px] font-bold text-slate-500">Moments above deep-link into this video when it's a direct file link.</span>
-            </h2>
-            {match.highlightVideoUrl ? (
-              (() => {
-                const embed = highlightEmbed(match.highlightVideoUrl);
-                return embed.kind === 'iframe' ? (
-                  <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
-                    <iframe
-                      src={embed.src}
-                      title={`${match.title} highlights`}
-                      className="h-full w-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      loading="lazy"
-                    />
-                  </div>
-                ) : (
-                  <video
-                    controls
-                    preload="metadata"
-                    playsInline
-                    src={embed.src}
-                    className="w-full aspect-video rounded-2xl bg-black"
-                  />
-                );
-              })()
-            ) : (
-              <p className="text-xs text-slate-500">
-                No highlight video attached yet. The scorer or creator can link the match recording (YouTube, Vimeo or a direct video file) below.
-              </p>
-            )}
-            {(viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
-              <form
-                className="flex flex-wrap items-center gap-2"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setVideoMsg('');
-                  try {
-                    const res = await api.patch(`/matches/${match.id}/highlight-video`, { url: videoUrlDraft.trim() || null });
-                    if (res.data.success) {
-                      setMatch({ ...match, highlightVideoUrl: res.data.data.highlightVideoUrl });
-                      setVideoMsg(res.data.data.highlightVideoUrl ? 'Highlight video attached.' : 'Highlight video removed.');
-                    }
-                  } catch (err: any) {
-                    setVideoMsg(err?.response?.data?.error?.message || 'Could not save the video link.');
-                  }
-                }}
-              >
-                <input
-                  className="flex-1 min-w-[220px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                  value={videoUrlDraft}
-                  onChange={(e) => setVideoUrlDraft(e.target.value)}
-                  placeholder="Paste video URL — YouTube, Vimeo or https://…/match.mp4"
-                  aria-label="Highlight video URL"
-                />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black">
-                  {match.highlightVideoUrl ? 'Update video' : 'Attach video'}
-                </button>
-                {videoMsg && <span className="text-xs font-bold text-emerald-300">{videoMsg}</span>}
-              </form>
-            )}
-          </section>
-        )}
-
-        {/* Navigation Tabs (7 Structured Tabs) */}
+        {/* Navigation Tabs (Max 4 tabs — fits cleanly at 360px with zero clipping) */}
         <EventCelebrationStage trigger={celebration} onDismiss={() => setCelebration(null)} />
         <MatchOutcomeCelebrationBanner match={match} />
 
-        <div className="flex items-center gap-1.5 border-b border-slate-800 pb-3 overflow-x-auto no-scrollbar">
+        <div className="grid grid-cols-4 gap-1.5 border-b border-slate-800 pb-3">
           {[
             { id: 'overview', label: 'Overview' },
             { id: 'scorecard', label: 'Scorecard' },
-            { id: 'timeline', label: `Live Timeline (${activeEvents.length})` },
-            { id: 'commentary', label: 'Commentary' },
-            { id: 'stats', label: 'Statistics' },
-            { id: 'teams', label: 'Teams & Players' },
-            { id: 'info', label: 'Match Info' },
+            { id: 'timeline', label: 'Timeline' },
+            { id: 'info', label: 'Info' },
           ].map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setActiveTab(t.id as any)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-colors ${
+              className={`min-h-[40px] px-1.5 sm:px-3 py-2 rounded-xl text-xs font-black text-center truncate transition-colors ${
                 activeTab === t.id
                   ? 'bg-emerald-500 text-slate-950'
                   : 'bg-slate-900 text-slate-300 border border-slate-800 hover:text-white'
@@ -705,7 +693,7 @@ export const MatchScoreboardPage: React.FC = () => {
                 <div className="space-y-2">
                   {activeEvents.slice(0, 5).map((ev: any) => (
                     <div key={ev.id} className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200">
-                      <span className="text-xs font-black text-emerald-400 mr-2">{ev.eventType}</span>
+                      <span className="text-xs font-bold text-emerald-400 mr-2">{humanEventLabel(ev.eventType)}</span>
                       {ev.commentary}
                     </div>
                   ))}
@@ -765,9 +753,9 @@ export const MatchScoreboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB: LIVE TIMELINE */}
+        {/* TAB: TIMELINE (includes Commentary toggle cleanly) */}
         {activeTab === 'timeline' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-5">
             <MatchMvpAndHighlightsCard
               matchId={match.id}
               tournamentId={match.tournamentId}
@@ -781,181 +769,96 @@ export const MatchScoreboardPage: React.FC = () => {
                     user.role === 'TOURNAMENT_ORGANISER')
               )}
             />
-            <h2 className="font-black text-white text-base flex items-center gap-2 mb-4">
-              <Clock className="w-4 h-4 text-emerald-400" /> Match Event Timeline
-            </h2>
-            {activeEvents.length === 0 ? (
-              <EmptyState title="No Timeline Events Yet" description="Live match actions and milestones will appear here chronologically." />
-            ) : (
-              <div className="space-y-2.5">
-                {activeEvents.map((ev: any) => (
-                  <div
-                    key={ev.id}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs"
-                  >
-                    <div>
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-400 text-xs font-black uppercase mr-2">
-                        {ev.eventType}
-                      </span>
-                      <span className="text-slate-200">{ev.commentary}</span>
-                    </div>
-                    <span className="text-xs text-slate-500 shrink-0 tabular-nums">#{ev.sequenceNo}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {Array.isArray(match.corrections) && match.corrections.length > 0 && (
-              <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
-                <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
-                  Official Audit &amp; Corrections Log ({match.corrections.length})
-                </h3>
-                {match.corrections.map((c: any) => (
-                  <div
-                    key={c.id}
-                    className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-black uppercase mr-2">
-                        {c.actionType}
-                      </span>
-                      <span className="text-slate-200">{c.reason || 'Event corrected or reverted by official scorer.'}</span>
-                    </div>
-                    <span className="text-xs text-slate-400 tabular-nums">
-                      {c.createdAt ? new Date(c.createdAt).toLocaleString() : ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB: COMMENTARY */}
-        {activeTab === 'commentary' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-black text-white text-base">Play-by-Play Commentary (EN / தமிழ்)</h2>
-              <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-xs font-black">
-                {(['both', 'en', 'ta'] as const).map((langOpt) => (
-                  <button
-                    key={langOpt}
-                    type="button"
-                    onClick={() => setCommentaryLang(langOpt)}
-                    className={`px-3 py-1 rounded-lg ${
-                      commentaryLang === langOpt ? 'bg-[#047857] text-white' : 'text-slate-400'
-                    }`}
-                  >
-                    {langOpt === 'both' ? 'EN + தமிழ்' : langOpt === 'en' ? 'English' : 'தமிழ்'}
-                  </button>
-                ))}
+              <h2 className="font-black text-white text-base flex items-center gap-2">
+                <Clock className="w-4 h-4 text-emerald-400" />
+                {timelineMode === 'commentary' ? 'Play-by-Play Commentary' : 'Match Timeline'}
+              </h2>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTimelineMode('events')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    timelineMode === 'events' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  Events ({activeEvents.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimelineMode('commentary')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold ${
+                    timelineMode === 'commentary' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-950 text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  Commentary
+                </button>
               </div>
             </div>
-            {activeEvents.length === 0 ? (
-              <EmptyState title="No Commentary Yet" description="Ball-by-ball and play-by-play commentary updates automatically as the scorer records events." />
-            ) : (
-              <div className="divide-y divide-slate-800">
-                {activeEvents.map((ev: any) => {
-                  const canEditCom = Boolean(
-                    user &&
-                      (user.id === match.scorerUserId ||
-                        user.id === match.organizerId ||
-                        user.role === 'SUPER_ADMIN' ||
-                        user.role === 'SPORTS_ADMIN')
-                  );
-                  const isEditingThis = editingComId === ev.id;
-                  return (
-                    <div key={ev.id} className="py-3 flex flex-col gap-2 text-xs">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
-                          <span className="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-black shrink-0">#{ev.sequenceNo}</span>
-                          <div className="space-y-1">
-                            {(commentaryLang === 'both' || commentaryLang === 'en') && (
-                              <div className="text-slate-200 leading-relaxed font-semibold">{ev.commentary}</div>
-                            )}
-                            {(commentaryLang === 'both' || commentaryLang === 'ta') && ev.commentaryTa && (
-                              <div className="text-emerald-300/90 leading-relaxed">{ev.commentaryTa}</div>
-                            )}
-                            {ev.manualNote && (
-                              <div className="text-[11px] font-bold text-amber-300">Note: {ev.manualNote}</div>
-                            )}
-                          </div>
-                        </div>
-                        {canEditCom && !isEditingThis && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingComId(ev.id);
-                              setEditingComEn(ev.commentary || '');
-                              setEditingComTa(ev.commentaryTa || '');
-                              setEditingComNote(ev.manualNote || '');
-                            }}
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold"
-                          >
-                            Edit
-                          </button>
-                        )}
+            {timelineMode === 'events' && (
+              activeEvents.length === 0 ? (
+                <EmptyState title="No timeline events yet" description="Live match actions appear here as play progresses." />
+              ) : (
+                <div className="space-y-2.5">
+                  {activeEvents.map((ev: any) => (
+                    <div
+                      key={ev.id}
+                      className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-slate-800 text-emerald-300 text-[11px] font-bold mr-2">
+                          {humanEventLabel(ev.eventType)}
+                        </span>
+                        <span className="text-slate-200">{ev.commentary}</span>
                       </div>
-
-                      {isEditingThis && (
-                        <div className="ml-8 p-3 rounded-xl bg-slate-950 border border-slate-700 space-y-2">
-                          <input
-                            type="text"
-                            value={editingComEn}
-                            onChange={(e) => setEditingComEn(e.target.value)}
-                            placeholder="English commentary"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
-                          />
-                          <input
-                            type="text"
-                            value={editingComTa}
-                            onChange={(e) => setEditingComTa(e.target.value)}
-                            placeholder="Tamil commentary"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
-                          />
-                          <input
-                            type="text"
-                            value={editingComNote}
-                            onChange={(e) => setEditingComNote(e.target.value)}
-                            placeholder="Optional manual commentary note"
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-200"
-                          />
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await api.patch(`/matches/${match.id}/events/${ev.id}/commentary`, {
-                                  commentary: editingComEn,
-                                  commentaryTa: editingComTa || null,
-                                  manualNote: editingComNote || null,
-                                });
-                                setEditingComId(null);
-                                await fetchMatch();
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-black"
-                            >
-                              Save Commentary
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingComId(null)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-bold"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      <span className="text-xs text-slate-500 shrink-0 tabular-nums">#{ev.sequenceNo}</span>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+              )
+            )}
+            {timelineMode === 'commentary' && (
+              <div className="space-y-3">
+                <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950 p-0.5 text-xs font-bold">
+                  {(['both', 'en', 'ta'] as const).map((langOpt) => (
+                    <button
+                      key={langOpt}
+                      type="button"
+                      onClick={() => setCommentaryLang(langOpt)}
+                      className={`px-3 py-1 rounded-lg ${
+                        commentaryLang === langOpt ? 'bg-emerald-600 text-white' : 'text-slate-400'
+                      }`}
+                    >
+                      {langOpt === 'both' ? 'EN + தமிழ்' : langOpt === 'en' ? 'English' : 'தமிழ்'}
+                    </button>
+                  ))}
+                </div>
+                {activeEvents.length === 0 ? (
+                  <EmptyState title="No commentary yet" description="Ball-by-ball commentary appears automatically once scoring begins." />
+                ) : (
+                  <div className="divide-y divide-slate-800">
+                    {activeEvents.map((ev: any) => (
+                      <div key={ev.id} className="py-2.5 flex items-start gap-2.5 text-xs">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-blue-300 font-bold shrink-0">#{ev.sequenceNo}</span>
+                        <div className="space-y-0.5 min-w-0">
+                          {(commentaryLang === 'both' || commentaryLang === 'en') && (
+                            <div className="text-slate-200 leading-relaxed font-semibold">{ev.commentary}</div>
+                          )}
+                          {(commentaryLang === 'both' || commentaryLang === 'ta') && ev.commentaryTa && (
+                            <div className="text-emerald-300/90 leading-relaxed">{ev.commentaryTa}</div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
             {Array.isArray(match.corrections) && match.corrections.length > 0 && (
               <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
                 <h3 className="text-xs font-black uppercase tracking-wider text-amber-400">
-                  Official Audit &amp; Corrections Log ({match.corrections.length})
+                  Official Audit &amp; Corrections ({match.corrections.length})
                 </h3>
                 {match.corrections.map((c: any) => (
                   <div
@@ -963,13 +866,13 @@ export const MatchScoreboardPage: React.FC = () => {
                     className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
                     <div>
-                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-black uppercase mr-2">
-                        {c.actionType}
+                      <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] font-bold mr-2">
+                        {humanEventLabel(c.actionType)}
                       </span>
                       <span className="text-slate-200">{c.reason || 'Event corrected or reverted by official scorer.'}</span>
                     </div>
                     <span className="text-xs text-slate-400 tabular-nums">
-                      {c.createdAt ? new Date(c.createdAt).toLocaleString() : ''}
+                      {c.createdAt ? formatDateDMY(c.createdAt) : ''}
                     </span>
                   </div>
                 ))}
@@ -978,196 +881,150 @@ export const MatchScoreboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* TAB: STATISTICS */}
-        {activeTab === 'stats' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 text-xs">
-            <h2 className="font-black text-white text-base">Match Statistics ({match.sport})</h2>
-            {match.sport === 'Cricket' && inningsList.length > 0 ? (
-              <div className="space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {inningsList.map((inn: any) => {
-                    const extrasTotal =
-                      (inn.extras?.wides || 0) +
-                      (inn.extras?.noBalls || 0) +
-                      (inn.extras?.byes || 0) +
-                      (inn.extras?.legByes || 0);
-                    return (
-                      <div key={inn.inningsNumber} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2">
-                        <div className="font-black text-emerald-400">{inn.battingTeam}</div>
-                        <div className="flex justify-between"><span className="text-slate-400">Total Runs</span><span className="font-bold text-white">{inn.runs}/{inn.wickets}</span></div>
-                        <div className="flex justify-between"><span className="text-slate-400">Run Rate</span><span className="font-bold text-white">{inn.legalBalls ? ((inn.runs / inn.legalBalls) * 6).toFixed(2) : '0.00'}</span></div>
-                        <div className="flex justify-between"><span className="text-slate-400">Dot Balls</span><span className="font-bold text-emerald-300">{inn.dotBalls || 0}</span></div>
-                        <div className="flex justify-between"><span className="text-slate-400">Extras Conceded</span><span className="font-bold text-white">{extrasTotal}</span></div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <MatchAnalyticsPanel match={match} />
+        {/* TAB: INFO (Match Info + Teams & Players + Stats) */}
+        {activeTab === 'info' && (
+          <div className="space-y-5">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-3 text-xs">
+              <h2 className="font-black text-white text-base flex items-center gap-2 mb-2">
+                <Activity className="w-4 h-4 text-blue-400" /> Match Information
+              </h2>
+              <div className="flex justify-between gap-3 py-2 border-b border-slate-800">
+                <span className="text-slate-400">Status</span>
+                <span className="font-bold text-white">{statusLabel}</span>
               </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-                    <div className="font-bold text-emerald-400">{match.team1Name}</div>
-                    <div className="text-2xl font-black text-white mt-1">{match.team1ScoreDisplay}</div>
-                  </div>
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-4">
-                    <div className="font-bold text-amber-400">{match.team2Name}</div>
-                    <div className="text-2xl font-black text-white mt-1">{match.team2ScoreDisplay}</div>
-                  </div>
-                </div>
-                <MatchAnalyticsPanel match={match} />
+              <div className="flex justify-between gap-3 py-2 border-b border-slate-800">
+                <span className="text-slate-400">Sport &amp; Format</span>
+                <span className="font-bold text-white">{match.sport} ({match.format})</span>
               </div>
-            )}
-          </div>
-        )}
+              <div className="flex justify-between gap-3 py-2 border-b border-slate-800">
+                <span className="text-slate-400">Category</span>
+                <span className="font-bold text-white">{match.competitionCategory}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-2 border-b border-slate-800">
+                <span className="text-slate-400">Venue</span>
+                <span className="font-bold text-white text-right">{match.venue}, {match.city}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-2">
+                <span className="text-slate-400">Date</span>
+                <span className="font-bold text-white">{formatDateDMY(match.scheduledAt) || match.scheduledAt}</span>
+              </div>
+            </div>
 
-        {/* TAB: TEAMS & PLAYERS */}
-        {activeTab === 'teams' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-            {[
-              { side: 'TEAM1', name: match.team1Name, roster: match.rulesConfig?.team1Roster || [], captain: match.rulesConfig?.team1Captain },
-              { side: 'TEAM2', name: match.team2Name, roster: match.rulesConfig?.team2Roster || [], captain: match.rulesConfig?.team2Captain },
-            ].map((teamObj) => {
-              const dbLineup = Array.isArray(match.lineups)
-                ? match.lineups.filter((l: any) => l.teamSide === teamObj.side).sort((a: any, b: any) => (a.positionOrder ?? 0) - (b.positionOrder ?? 0))
-                : [];
-              const registeredRoster: any[] = dbLineup.length > 0
-                ? dbLineup.map((l: any) => ({ ...l, isSub: l.lineupStatus === 'SUBSTITUTE' }))
-                : Array.isArray(teamObj.roster) ? teamObj.roster : [];
-              const resolvedCaptain = dbLineup.find((l: any) => l.isCaptain)?.playerName || teamObj.captain;
-              const activeNames = Array.from(
-                new Set([
-                  ...activeEvents.filter((ev: any) => ev.teamName === teamObj.name && ev.actorName).map((ev: any) => ev.actorName),
-                  ...inningsList
-                    .filter((i: any) => i.battingTeam === teamObj.name)
-                    .flatMap((i: any) => (i.battingCard || []).map((b: any) => b.playerName)),
-                ])
-              );
-              const starters = registeredRoster.filter((r) => !r.isSub);
-              const subs = registeredRoster.filter((r) => Boolean(r.isSub));
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 text-xs">
+              <h2 className="font-black text-white text-base">Match Analytics</h2>
+              <MatchAnalyticsPanel match={match} />
+            </div>
 
-              return (
-                <div key={teamObj.name} className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              {[
+                { side: 'TEAM1', name: match.team1Name, roster: match.rulesConfig?.team1Roster || [], captain: match.rulesConfig?.team1Captain },
+                { side: 'TEAM2', name: match.team2Name, roster: match.rulesConfig?.team2Roster || [], captain: match.rulesConfig?.team2Captain },
+              ].map((teamObj) => {
+                const dbLineup = Array.isArray(match.lineups)
+                  ? match.lineups.filter((l: any) => l.teamSide === teamObj.side).sort((a: any, b: any) => (a.positionOrder ?? 0) - (b.positionOrder ?? 0))
+                  : [];
+                const registeredRoster: any[] = dbLineup.length > 0
+                  ? dbLineup.map((l: any) => ({ ...l, isSub: l.lineupStatus === 'SUBSTITUTE' }))
+                  : Array.isArray(teamObj.roster) ? teamObj.roster : [];
+                const starters = registeredRoster.filter((r) => !r.isSub);
+                return (
+                  <div key={teamObj.name} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                     <h3 className="font-black text-white text-sm">{teamObj.name} Squad</h3>
-                    {resolvedCaptain && (
-                      <span className="px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 text-xs font-black">
-                        C: {resolvedCaptain}
-                      </span>
+                    {starters.length === 0 ? (
+                      <p className="text-slate-400">Squad list will appear once confirmed.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {starters.map((p: any, idx: number) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setQuickProfile({ player: p, teamName: teamObj.name })}
+                            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-2 text-left"
+                          >
+                            <span className="font-bold text-white truncate">{p.playerName}</span>
+                            <span className="text-[11px] text-slate-400 shrink-0">{p.playingRole || p.role}</span>
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
-
-                  {registeredRoster.length > 0 ? (
-                    <div className="space-y-3">
-                      <div>
-                        <div className="text-xs font-black uppercase text-emerald-400 mb-1.5">Playing Lineup ({starters.length})</div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {starters.map((p: any, idx: number) => {
-                            const isWK = Boolean(p.isWicketkeeper) || String(p.role || '').toLowerCase().includes('keeper');
-                            const isCap = Boolean(p.isCaptain) || p.playerName === resolvedCaptain;
-                            const isVC = Boolean(p.isViceCaptain);
-                            const isLibero = Boolean(p.isLibero);
-                            return (
-                              <div
-                                key={idx}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => setQuickProfile({ player: p, teamName: teamObj.name })}
-                                className="px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-2.5 cursor-pointer transition-all"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <PlayerAvatar
-                                    name={p.playerName}
-                                    photoUrl={p.photoUrl}
-                                    jerseyNumber={p.jerseyNumber}
-                                    isVerified={p.isVerified}
-                                    size="sm"
-                                    tone={teamObj.side === 'TEAM1' ? 'emerald' : 'amber'}
-                                  />
-                                  <div className="min-w-0">
-                                    {p.isPhoneInvite && !p.athleteProfileId ? (
-                                      <Link
-                                        to={`/register?phone=${encodeURIComponent(p.usernameOrPhone || '')}&name=${encodeURIComponent(p.playerName)}&sport=${encodeURIComponent(match.sport)}&team=${encodeURIComponent(teamObj.name)}`}
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="font-bold text-amber-300 hover:underline truncate block"
-                                        title="Invited via phone — click to create & claim Sports Ghuru profile"
-                                      >
-                                        {p.playerName} • Claim Profile
-                                      </Link>
-                                    ) : (
-                                      <span className="font-bold text-white hover:text-emerald-400 truncate block">
-                                        {p.playerName}
-                                      </span>
-                                    )}
-                                    <span className="text-xs text-slate-400">{p.playingRole || p.role}</span>
-                                  </div>
-                                </div>
-                                <div className="flex gap-1 shrink-0">
-                                  {isCap && <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-xs font-black">C</span>}
-                                  {isVC && <span className="px-1.5 py-0.5 rounded bg-blue-400/20 text-blue-300 text-xs font-black">VC</span>}
-                                  {isWK && <span className="px-1.5 py-0.5 rounded bg-cyan-400/20 text-cyan-300 text-xs font-black">WK</span>}
-                                  {isLibero && <span className="px-1.5 py-0.5 rounded bg-purple-400/20 text-purple-300 text-xs font-black">LIB</span>}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      {subs.length > 0 && (
-                        <div>
-                          <div className="text-xs font-black uppercase text-slate-400 mb-1">Substitutes ({subs.length})</div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {subs.map((p: any, idx: number) => (
-                              <span key={idx} className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-300 text-xs">
-                                {p.playerName} (SUB)
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : activeNames.length === 0 ? (
-                    <p className="text-slate-400">Active squad members will appear as players participate in the match.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {activeNames.map((player: any) => (
-                        <span key={player} className="px-3 py-1 rounded-full bg-slate-950 border border-slate-800 text-slate-200 font-semibold">
-                          {player}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
 
-        {/* TAB 3: MATCH INFO */}
-        {activeTab === 'info' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3 text-xs">
-            <h2 className="font-black text-white text-base flex items-center gap-2 mb-2">
-              <Activity className="w-4 h-4 text-blue-400" /> Match Information
+        {/* Highlights & Video moved BELOW scorecard & tabs (hidden when empty for public) */}
+        <MatchHighlightsStrip matchId={match.id} />
+
+        {(match.highlightVideoUrl || viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
+          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Video className="w-4 h-4 text-red-400" />
+              Match Highlight Video
             </h2>
-            <div className="flex justify-between py-2 border-b border-slate-800">
-              <span className="text-slate-400">Sport & Format</span>
-              <span className="font-bold text-white">{match.sport} ({match.format})</span>
-            </div>
-            <div className="flex justify-between py-2 border-b border-slate-800">
-              <span className="text-slate-400">Category</span>
-              <span className="font-bold text-white">{match.competitionCategory}</span>
-            </div>
-            <div className="flex justify-between py-2 border-b border-slate-800">
-              <span className="text-slate-400">Venue</span>
-              <span className="font-bold text-white">{match.venue}, {match.city}</span>
-            </div>
-            <div className="flex justify-between py-2">
-              <span className="text-slate-400">Scheduled Time</span>
-              <span className="font-bold text-white">{match.scheduledAt}</span>
-            </div>
-          </div>
+            {match.highlightVideoUrl ? (
+              (() => {
+                const embed = highlightEmbed(match.highlightVideoUrl);
+                return embed.kind === 'iframe' ? (
+                  <div className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
+                    <iframe
+                      src={embed.src}
+                      title={`${match.title} highlights`}
+                      className="h-full w-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      loading="lazy"
+                    />
+                  </div>
+                ) : (
+                  <video
+                    controls
+                    preload="metadata"
+                    playsInline
+                    src={embed.src}
+                    className="w-full aspect-video rounded-2xl bg-black"
+                  />
+                );
+              })()
+            ) : (
+              <p className="text-xs text-slate-400">
+                Attach a YouTube, Vimeo, or direct MP4 recording URL for this match (visible only to scorers/admins until linked).
+              </p>
+            )}
+            {(viewerCanScore || user?.role === 'SUPER_ADMIN' || user?.role === 'SPORTS_ADMIN') && (
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setVideoMsg('');
+                  try {
+                    const res = await api.patch(`/matches/${match.id}/highlight-video`, { url: videoUrlDraft.trim() || null });
+                    if (res.data.success) {
+                      setMatch({ ...match, highlightVideoUrl: res.data.data.highlightVideoUrl });
+                      setVideoMsg(res.data.data.highlightVideoUrl ? 'Highlight video attached.' : 'Highlight video removed.');
+                    }
+                  } catch (err: any) {
+                    setVideoMsg(err?.response?.data?.error?.message || 'Could not save the video link.');
+                  }
+                }}
+              >
+                <input
+                  className="flex-1 min-w-[200px] bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
+                  value={videoUrlDraft}
+                  onChange={(e) => setVideoUrlDraft(e.target.value)}
+                  placeholder="YouTube, Vimeo, or direct video URL"
+                  aria-label="Highlight video URL"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black">
+                  {match.highlightVideoUrl ? 'Update' : 'Attach'}
+                </button>
+                {videoMsg && <span className="text-xs font-bold text-emerald-300">{videoMsg}</span>}
+              </form>
+            )}
+          </section>
         )}
+
       </div>
       <PlayerQuickProfileModal
         isOpen={quickProfile !== null}
@@ -1188,27 +1045,21 @@ export const MatchScoreboardPage: React.FC = () => {
             : undefined
         }
       />
-      {/* Mobile sticky score bar (SG-UI-34): mini score + Follow, above the bottom nav */}
-      <div className="md:hidden fixed inset-x-3 bottom-20 z-40 sg-card px-4 py-2.5 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wide" style={{ color: isLiveStream ? 'var(--live)' : 'var(--muted)' }}>
-            {isLiveStream && <span className="sg-live-dot animate-pulse" aria-hidden="true" />}
-            {isLiveStream ? 'Live' : matchStatusUpper}
+      {/* Mobile sticky score bar: LIVE ONLY, plain status, no duplicate Follow */}
+      {isLiveStream && (
+        <div className="md:hidden fixed inset-x-3 bottom-20 z-40 sg-card px-4 py-2.5 flex items-center justify-between gap-3 shadow-xl">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: 'var(--live)' }}>
+              <span className="sg-live-dot animate-pulse" aria-hidden="true" />
+              {statusLabel}
+            </div>
+            <div className="text-sm font-extrabold sg-text-ink tabular-nums truncate">
+              {match.team1Name.split(' ')[0]} {match.team1ScoreDisplay} · {match.team2Name.split(' ')[0]} {match.team2ScoreDisplay}
+            </div>
           </div>
-          <div className="text-sm font-extrabold sg-text-ink tabular-nums truncate">
-            {match.team1Name.split(' ')[0]} {match.team1ScoreDisplay} · {match.team2Name.split(' ')[0]} {match.team2ScoreDisplay}
-          </div>
+          <ScorecardExportBar match={match} compact />
         </div>
-        <button
-          type="button"
-          onClick={() => toggleFollow({ id: match.id, type: 'match', label: match.title })}
-          className={`${followIsPrimary ? 'sg-btn-primary' : 'sg-btn-secondary'} touch-target text-xs shrink-0`}
-          aria-pressed={isFollowed(match.id)}
-        >
-          {isFollowed(match.id) ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-          {isFollowed(match.id) ? 'Following' : 'Follow'}
-        </button>
-      </div>
+      )}
     </div>
   );
 };

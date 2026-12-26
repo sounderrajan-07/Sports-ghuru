@@ -443,4 +443,18 @@ export class MatchesController {
       next(err);
     }
   }
+
+  async updateMatchOvers(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.updateMatchOvers(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
 }

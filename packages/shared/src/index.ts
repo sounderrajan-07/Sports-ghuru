@@ -3,4 +3,6 @@ export * from './schemas/index.js';
 export * from './types/index.js';
 export * from './tournaments/sportConfig.js';
 export * from './tournaments/commentaryEngine.js';
+export * from './tournaments/cricketDisplay.js';
+export * from './tournaments/seriesEngine.js';
 

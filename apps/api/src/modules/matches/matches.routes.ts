@@ -46,6 +46,7 @@ router.get('/:id/clocks', controller.getClocks.bind(controller));
 router.post('/:id/clocks', requireAuth, controller.controlClock.bind(controller));
 router.post('/:id/support-issue', requireAuth, controller.reportScorerIssue.bind(controller));
 router.patch('/:id/highlight-video', requireAuth, controller.setHighlightVideo.bind(controller));
+router.patch('/:id/overs', requireAuth, controller.updateMatchOvers.bind(controller));
 router.get('/:id', controller.getMatchById.bind(controller));
 router.post('/', requireAuth, controller.createMatch.bind(controller));
 router.post('/:id/lineup/confirm', requireAuth, controller.confirmLineup.bind(controller));

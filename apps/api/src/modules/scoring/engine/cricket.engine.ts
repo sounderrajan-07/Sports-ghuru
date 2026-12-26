@@ -1,4 +1,10 @@
-import { CricketBattingEntry, CricketBowlingEntry, CricketInningsState } from '@sports-ghuru/shared';
+import {
+  CricketBattingEntry,
+  CricketBowlingEntry,
+  CricketInningsState,
+  formatDismissalText,
+  normalizeDismissalType,
+} from '@sports-ghuru/shared';
 import {
   ComputedEngineOutput,
   fail,
@@ -389,6 +395,17 @@ export class CricketRuleEngine implements SportRuleEngine {
       const bwCheck = checkBowlerEligible(bowlerName, false);
       if (!bwCheck.valid) return bwCheck;
 
+      if (p.isWicket) {
+        const normWt = normalizeDismissalType(p.wicketType);
+        const fName = String(p.fielder || p.fielderName || '').trim();
+        if (p.requireFielder === true && (normWt === 'Caught' || normWt === 'Run Out') && !fName) {
+          return fail(
+            'FIELDER_REQUIRED',
+            `Choose the fielder first for ${normWt} dismissal.`
+          );
+        }
+      }
+
       if (p.isWicket && p.nextBatter) {
         const nextB = p.nextBatter;
         const outName = p.dismissedBatter || strikerName;
@@ -763,31 +780,42 @@ export class CricketRuleEngine implements SportRuleEngine {
             : 0;
 
         if (isWicket) {
-          currentInnings.wickets += 1;
+          const normWt = normalizeDismissalType(p.wicketType);
+          const fName = String(p.fielder || p.fielderName || '').trim();
           const outBatterName = p.dismissedBatter || strikerName;
           const outBatter = ensureBatter(currentInnings, outBatterName);
           outBatter.isOut = true;
-          const fName = String(p.fielder || p.fielderName || '').trim();
-          outBatter.dismissalText = p.wicketType
-            ? `${p.wicketType}${fName ? ` (${fName})` : ''} b ${bowlerName}`
-            : `b ${bowlerName}`;
+          const bowlRoster = currentInnings.battingTeam === ctx.team1Name ? ctx.team2Lineup : ctx.team1Lineup;
+          const autoKeeper =
+            normWt === 'Stumped' && !fName
+              ? bowlRoster.find((lp) => lp.isWicketkeeper)?.playerName || ''
+              : '';
+          const effectiveFielder =
+            normWt === 'Caught & Bowled' ? bowlerName : normWt === 'Stumped' ? fName || autoKeeper : fName;
 
-          if (!NON_BOWLER_WICKETS.has(p.wicketType || '')) {
+          outBatter.dismissalText = formatDismissalText({
+            wicketType: normWt,
+            fielder: effectiveFielder,
+            bowler: bowlerName,
+            directHit: Boolean(p.directHit),
+          });
+
+          if (!NON_BOWLER_WICKETS.has(normWt)) {
             bowler.wickets += 1;
           }
 
-          const wTypeLow = String(p.wicketType || '').toLowerCase();
-          if (wTypeLow.includes('caught')) {
-            const catcher = wTypeLow.includes('bowled') ? bowlerName : fName;
+          if (normWt === 'Caught & Bowled') {
+            ensureFielder(bowlerName).catches += 1;
+          } else if (normWt === 'Caught') {
+            const catcher = effectiveFielder || bowlerName;
             if (catcher) ensureFielder(catcher).catches += 1;
-          } else if (wTypeLow.includes('run out')) {
-            if (fName) ensureFielder(fName).runOuts += 1;
-          } else if (wTypeLow.includes('stump')) {
-            const bowlRoster = currentInnings.battingTeam === ctx.team1Name ? ctx.team2Lineup : ctx.team1Lineup;
-            const stumper = fName || bowlRoster.find((lp) => lp.isWicketkeeper)?.playerName || '';
-            if (stumper) ensureFielder(stumper).stumpings += 1;
+          } else if (normWt === 'Run Out') {
+            if (effectiveFielder) ensureFielder(effectiveFielder).runOuts += 1;
+          } else if (normWt === 'Stumped') {
+            if (effectiveFielder) ensureFielder(effectiveFielder).stumpings += 1;
           }
 
+          currentInnings.wickets += 1;
           currentInnings.fallOfWickets.push({
             wicketNo: currentInnings.wickets,
             score: currentInnings.runs,
@@ -840,6 +868,15 @@ export class CricketRuleEngine implements SportRuleEngine {
     }
 
     currentInnings.currentOverBalls = [...overBallsNotation];
+    (currentInnings as any).currentPartnership = {
+      runs: currentPartnershipRuns,
+      balls: currentPartnershipBalls,
+      batters: [currentInnings.striker, currentInnings.nonStriker].filter(Boolean),
+    };
+
+    const hasRainEvent = activeEvents.some(
+      (ev) => ev.eventType === 'RAIN_INTERRUPTION' || ev.eventType === 'SET_DLS_TARGET'
+    );
 
     const inn1 = inningsList.find((i) => i.battingTeam === ctx.team1Name);
     const inn2 = inningsList.find((i) => i.battingTeam === ctx.team2Name);
@@ -872,29 +909,62 @@ export class CricketRuleEngine implements SportRuleEngine {
     const totalMatchBalls = maxOvers * ballsPerOver;
     const crr = currentInnings.legalBalls > 0 ? (currentInnings.runs / currentInnings.legalBalls) * ballsPerOver : 0;
     const projectedScore =
-      inningsList.length === 1 && currentInnings.legalBalls > 0
-        ? Math.round(currentInnings.runs + ((totalMatchBalls - currentInnings.legalBalls) / ballsPerOver) * crr)
+      inningsList.length === 1 && currentInnings.legalBalls >= ballsPerOver && !currentInnings.isCompleted
+        ? Math.min(totalMatchBalls * 6, Math.round(crr * maxOvers))
         : null;
 
+    // DLS Par Score is STRICTLY gated on an actual RAIN_INTERRUPTION or SET_DLS_TARGET event.
+    // Never invent a fake DLS par score during a normal dry match.
     let dlsParScore: number | null = null;
-    let winProbTeam1 = 50;
-    if (inningsList.length >= 2) {
+    if (hasRainEvent && inningsList.length >= 2) {
       const firstInn = inningsList[0];
       const secondInn = inningsList[1];
       const ballFrac = Math.min(1, secondInn.legalBalls / Math.max(1, totalMatchBalls));
       const wicketPenalty = Math.min(0.65, secondInn.wickets * 0.065);
       const resourceUsed = Math.min(1, ballFrac * 0.68 + wicketPenalty * 0.32);
       dlsParScore = Math.round(firstInn.runs * resourceUsed);
+    }
+
+    // Win Probability is hidden by default unless rules.showWinPredictor === true AND sanity checks pass.
+    let winProbability: { team1: number; team2: number; modelLabel: string } | null = null;
+    if (rules.showWinPredictor === true) {
+      let winProbTeam1 = 50;
+      let sanityOk = true;
       if (winnerName) {
         winProbTeam1 = winnerName === ctx.team1Name ? 100 : 0;
-      } else if (secondInn.target) {
-        const diffFromPar = secondInn.runs - dlsParScore;
-        const chaseProb = Math.max(5, Math.min(95, Math.round(50 + diffFromPar * 1.4 - secondInn.wickets * 2)));
-        winProbTeam1 = secondInn.battingTeam === ctx.team1Name ? chaseProb : 100 - chaseProb;
+      } else if (inningsList.length >= 2) {
+        const firstInn = inningsList[0];
+        const secondInn = inningsList[1];
+        const ballsLeft = Math.max(0, totalMatchBalls - secondInn.legalBalls);
+        const wicketsLeft = Math.max(0, wicketsLimit - secondInn.wickets);
+        const needed = Math.max(0, (secondInn.target || firstInn.runs + 1) - secondInn.runs);
+        const rrr = ballsLeft > 0 ? (needed / ballsLeft) * ballsPerOver : 99;
+        // Sanity-based chase probability: depends on RRR and wickets in hand, NOT bogus dry-match DLS par.
+        const raw = 50 + (8 - rrr) * 5 + (wicketsLeft - 5) * 4;
+        if (!Number.isFinite(raw)) {
+          sanityOk = false;
+        } else {
+          const chaseProb = Math.max(5, Math.min(95, Math.round(raw)));
+          winProbTeam1 = secondInn.battingTeam === ctx.team1Name ? chaseProb : 100 - chaseProb;
+        }
+      } else if (currentInnings.legalBalls >= ballsPerOver) {
+        const raw = 50 + (crr - 7.5) * 4 - currentInnings.wickets * 3;
+        if (!Number.isFinite(raw)) {
+          sanityOk = false;
+        } else {
+          const batAdvantage = Math.max(15, Math.min(85, Math.round(raw)));
+          winProbTeam1 = currentInnings.battingTeam === ctx.team1Name ? batAdvantage : 100 - batAdvantage;
+        }
+      } else {
+        sanityOk = false;
       }
-    } else if (currentInnings.legalBalls > 0) {
-      const batAdvantage = Math.max(15, Math.min(85, Math.round(50 + (crr - 7.5) * 4 - currentInnings.wickets * 3)));
-      winProbTeam1 = currentInnings.battingTeam === ctx.team1Name ? batAdvantage : 100 - batAdvantage;
+      if (sanityOk) {
+        winProbability = {
+          team1: winProbTeam1,
+          team2: 100 - winProbTeam1,
+          modelLabel: 'Simple Run-Rate Model (Beta)',
+        };
+      }
     }
 
     const playerStats = this.buildCricketPlayerStats(inningsList, fieldingMap, [
@@ -920,12 +990,10 @@ export class CricketRuleEngine implements SportRuleEngine {
         innings: inningsList,
         projectedScore,
         dlsParScore,
-        dlsEdition: 'MANUAL_FALLBACK',
+        hasRainEvent,
+        dlsEdition: hasRainEvent ? 'MANUAL_FALLBACK' : null,
         ...this.computeAdditiveV3State(ctx, activeEvents, rules, currentInnings, ballsPerOver),
-        winProbability: {
-          team1: winProbTeam1,
-          team2: 100 - winProbTeam1,
-        },
+        winProbability,
       },
     };
   }

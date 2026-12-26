@@ -1,4 +1,9 @@
 import { EventEmitter } from 'events';
+import {
+  computeOversLockState,
+  validateCustomOvers,
+  recommendMaxOversPerBowler,
+} from '@sports-ghuru/shared';
 import { prisma } from '../../utils/prisma.js';
 import { createNotification, recordAuditLog } from '../../utils/audit.js';
 import { computeMatchState } from '../scoring/scoring.engine.js';
@@ -2801,5 +2806,130 @@ export class MatchesService {
         await tx.playerMatchStat.delete({ where: { id: oldSnap.id } });
       }
     });
+  }
+
+  async updateMatchOvers(
+    matchId: string,
+    userId: string,
+    userRole: string,
+    payload: {
+      overs?: number;
+      ballsPerOver?: number;
+      maxOversPerBowler?: number;
+      powerplayOvers?: number;
+      reason?: string;
+      isRainReduction?: boolean;
+    }
+  ) {
+    const match = await prisma.scoringMatch.findUnique({
+      where: { id: matchId },
+      include: { events: { where: { isReverted: false } } },
+    });
+    if (!match) throw Object.assign(new Error('Match not found'), { statusCode: 404, code: 'NOT_FOUND' });
+    if (match.sport !== 'Cricket') {
+      throw Object.assign(new Error('Overs settings only apply to Cricket matches.'), { statusCode: 400, code: 'NOT_CRICKET' });
+    }
+    await this.assertCanScoreMatch(match, userId, userRole);
+
+    const rulesConfig = (() => {
+      try { return JSON.parse(match.rulesConfigJson || '{}'); } catch { return {}; }
+    })();
+    const ruleSnapshot = (() => {
+      try { return JSON.parse(match.ruleSnapshotJson || '{}'); } catch { return {}; }
+    })();
+    const currentOvers = Number(ruleSnapshot.overs ?? rulesConfig.overs ?? rulesConfig.oversPerInnings ?? 20);
+    const hasBallEvents = match.events.some((e) => e.eventType === 'BALL');
+    const lockState = computeOversLockState({
+      status: match.status,
+      tossWinner: match.tossWinner || rulesConfig.tossWinner,
+      hasBallEvents,
+    });
+
+    const nextOvers = Number(payload.overs);
+    const nextBpo = payload.ballsPerOver !== undefined ? Number(payload.ballsPerOver) : Number(ruleSnapshot.ballsPerOver ?? 6);
+    const nextMaxBw = payload.maxOversPerBowler !== undefined ? Number(payload.maxOversPerBowler) : recommendMaxOversPerBowler(nextOvers);
+    const nextPp = payload.powerplayOvers !== undefined ? Number(payload.powerplayOvers) : Number(ruleSnapshot.powerplayOvers ?? Math.min(6, nextOvers));
+
+    const check = validateCustomOvers({
+      overs: nextOvers,
+      ballsPerOver: nextBpo,
+      maxOversPerBowler: nextMaxBw,
+      powerplayOvers: nextPp,
+    });
+    if (!check.valid) {
+      throw Object.assign(new Error(check.errors[0]), { statusCode: 400, code: 'INVALID_OVERS' });
+    }
+
+    const reason = String(payload.reason || '').trim();
+    const isOrganiserOrAdmin = ['SUPER_ADMIN', 'SPORTS_ADMIN', 'TOURNAMENT_ORGANISER', 'OFFICIAL'].includes(String(userRole || '').toUpperCase());
+
+    if (lockState === 'toss') {
+      if (!isOrganiserOrAdmin && match.createdByUserId !== userId) {
+        throw Object.assign(new Error('Overs are locked after toss. Only the organiser or admin can change them.'), { statusCode: 403, code: 'OVERS_LOCKED_TOSS' });
+      }
+      if (!reason) {
+        throw Object.assign(new Error('A reason is required to change overs after the toss.'), { statusCode: 400, code: 'REASON_REQUIRED' });
+      }
+    } else if (lockState === 'live') {
+      if (!payload.isRainReduction) {
+        throw Object.assign(new Error('Overs are locked after the 1st ball. Only rain reductions are allowed during play.'), { statusCode: 400, code: 'OVERS_LOCKED_LIVE' });
+      }
+      if (nextOvers >= currentOvers) {
+        throw Object.assign(new Error(`Rain reduction must be fewer than ${currentOvers} overs.`), { statusCode: 400, code: 'RAIN_OVERS_MUST_REDUCE' });
+      }
+      if (!reason) {
+        throw Object.assign(new Error('Record the rain interruption reason before reducing overs.'), { statusCode: 400, code: 'REASON_REQUIRED' });
+      }
+    }
+
+    const nextRules = {
+      ...rulesConfig,
+      overs: nextOvers,
+      oversPerInnings: nextOvers,
+      ballsPerOver: nextBpo,
+      maxOversPerBowler: nextMaxBw,
+      powerplayOvers: nextPp,
+    };
+    const nextSnapshot = {
+      ...ruleSnapshot,
+      overs: nextOvers,
+      oversPerInnings: nextOvers,
+      ballsPerOver: nextBpo,
+      maxOversPerBowler: nextMaxBw,
+      powerplayOvers: nextPp,
+    };
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const m = await tx.scoringMatch.update({
+        where: { id: matchId },
+        data: {
+          rulesConfigJson: JSON.stringify(nextRules),
+          ruleSnapshotJson: JSON.stringify(nextSnapshot),
+        },
+      });
+      if (lockState !== 'draft') {
+        await tx.matchCorrection.create({
+          data: {
+            matchId,
+            originalEventId: matchId,
+            actionType: lockState === 'live' ? 'RAIN_OVERS_REDUCED' : 'OVERS_UPDATED_AFTER_TOSS',
+            reason,
+            correctedByUserId: userId,
+            previousStateJson: JSON.stringify({ overs: currentOvers }),
+            newStateJson: JSON.stringify({ overs: nextOvers, maxOversPerBowler: nextMaxBw, powerplayOvers: nextPp }),
+          },
+        });
+      }
+      return m;
+    });
+
+    return {
+      matchId: updated.id,
+      overs: nextOvers,
+      ballsPerOver: nextBpo,
+      maxOversPerBowler: nextMaxBw,
+      powerplayOvers: nextPp,
+      lockState,
+    };
   }
 }
