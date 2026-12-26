@@ -298,7 +298,7 @@ export const MatchOutcomeCelebrationBanner: React.FC<{
         scoreByActor.set(ev.actorName, (scoreByActor.get(ev.actorName) || 0) + Math.max(1, Number(ev.value || 0)));
       }
       if (ev.payload?.isWicket && ev.secondaryActorName) {
-        scoreByActor.set(ev.secondaryActorName, (scoreByActor.get(ev.secondaryActorName) || 0) + 25);
+        scoreByActor.set(ev.secondaryActorName, (scoreByActor.get(ev.secondaryActorName) || 0) + 10);
       }
     }
     const sorted = Array.from(scoreByActor.entries()).sort((a, b) => b[1] - a[1]);

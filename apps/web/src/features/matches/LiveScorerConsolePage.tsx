@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -12,33 +12,40 @@ import { CricketWagonSelectorModal } from '../../components/matches/CricketWagon
 import { ScorerStickyHeader } from '../../components/scoring/shared/ScorerStickyHeader.js';
 import { ScorerProControlsBar } from '../../components/matches/ScorerProControlsBar.js';
 import { MatchAssistantExplainCard } from '../../components/matches/MatchAssistantExplainCard.js';
-import { CricketScorerConsole } from '../../components/scoring/cricket/CricketScorerConsole.js';
-import { FootballScorerConsole } from '../../components/scoring/football/FootballScorerConsole.js';
-import { BasketballScorerConsole } from '../../components/scoring/basketball/BasketballScorerConsole.js';
-import { VolleyballScorerConsole } from '../../components/scoring/volleyball/VolleyballScorerConsole.js';
-import { KabaddiScorerConsole } from '../../components/scoring/kabaddi/KabaddiScorerConsole.js';
-import { BadmintonScorerConsole } from '../../components/scoring/racket/BadmintonScorerConsole.js';
-import { TennisScorerConsole } from '../../components/scoring/racket/TennisScorerConsole.js';
-import { TableTennisScorerConsole } from '../../components/scoring/tabletennis/TableTennisScorerConsole.js';
-import { HockeyScorerConsole } from '../../components/scoring/hockey/HockeyScorerConsole.js';
-import { AthleticsScorerConsole } from '../../components/scoring/athletics/AthleticsScorerConsole.js';
-import { SwimmingScorerConsole } from '../../components/scoring/swimming/SwimmingScorerConsole.js';
-import { ChessScorerConsole } from '../../components/scoring/chess/ChessScorerConsole.js';
-import { CricketScorecardView } from '../../components/scoring/cricket/CricketScorecardView.js';
-import { FootballScorecardView } from '../../components/scoring/football/FootballScorecardView.js';
-import { BasketballScorecardView } from '../../components/scoring/basketball/BasketballScorecardView.js';
-import { VolleyballScorecardView } from '../../components/scoring/volleyball/VolleyballScorecardView.js';
-import { KabaddiScorecardView } from '../../components/scoring/kabaddi/KabaddiScorecardView.js';
-import { RacketScorecardView } from '../../components/scoring/racket/RacketScorecardView.js';
-import { TableTennisScorecardView } from '../../components/scoring/tabletennis/TableTennisScorecardView.js';
-import { HockeyScorecardView } from '../../components/scoring/hockey/HockeyScorecardView.js';
-import { AthleticsScorecardView } from '../../components/scoring/athletics/AthleticsScorecardView.js';
-import { SwimmingScorecardView } from '../../components/scoring/swimming/SwimmingScorecardView.js';
-import { ChessScorecardView } from '../../components/scoring/chess/ChessScorecardView.js';
+
+const lazyNamed = <T extends Record<string, React.ComponentType<any>>>(
+  loader: () => Promise<T>,
+  key: keyof T
+) => React.lazy(() => loader().then((m) => ({ default: m[key] as React.ComponentType<any> })));
+
+const CricketScorerConsole = lazyNamed(() => import('../../components/scoring/cricket/CricketScorerConsole.js'), 'CricketScorerConsole');
+const FootballScorerConsole = lazyNamed(() => import('../../components/scoring/football/FootballScorerConsole.js'), 'FootballScorerConsole');
+const BasketballScorerConsole = lazyNamed(() => import('../../components/scoring/basketball/BasketballScorerConsole.js'), 'BasketballScorerConsole');
+const VolleyballScorerConsole = lazyNamed(() => import('../../components/scoring/volleyball/VolleyballScorerConsole.js'), 'VolleyballScorerConsole');
+const KabaddiScorerConsole = lazyNamed(() => import('../../components/scoring/kabaddi/KabaddiScorerConsole.js'), 'KabaddiScorerConsole');
+const BadmintonScorerConsole = lazyNamed(() => import('../../components/scoring/racket/BadmintonScorerConsole.js'), 'BadmintonScorerConsole');
+const TennisScorerConsole = lazyNamed(() => import('../../components/scoring/racket/TennisScorerConsole.js'), 'TennisScorerConsole');
+const TableTennisScorerConsole = lazyNamed(() => import('../../components/scoring/tabletennis/TableTennisScorerConsole.js'), 'TableTennisScorerConsole');
+const HockeyScorerConsole = lazyNamed(() => import('../../components/scoring/hockey/HockeyScorerConsole.js'), 'HockeyScorerConsole');
+const AthleticsScorerConsole = lazyNamed(() => import('../../components/scoring/athletics/AthleticsScorerConsole.js'), 'AthleticsScorerConsole');
+const SwimmingScorerConsole = lazyNamed(() => import('../../components/scoring/swimming/SwimmingScorerConsole.js'), 'SwimmingScorerConsole');
+const ChessScorerConsole = lazyNamed(() => import('../../components/scoring/chess/ChessScorerConsole.js'), 'ChessScorerConsole');
+
+const CricketScorecardView = lazyNamed(() => import('../../components/scoring/cricket/CricketScorecardView.js'), 'CricketScorecardView');
+const FootballScorecardView = lazyNamed(() => import('../../components/scoring/football/FootballScorecardView.js'), 'FootballScorecardView');
+const BasketballScorecardView = lazyNamed(() => import('../../components/scoring/basketball/BasketballScorecardView.js'), 'BasketballScorecardView');
+const VolleyballScorecardView = lazyNamed(() => import('../../components/scoring/volleyball/VolleyballScorecardView.js'), 'VolleyballScorecardView');
+const KabaddiScorecardView = lazyNamed(() => import('../../components/scoring/kabaddi/KabaddiScorecardView.js'), 'KabaddiScorecardView');
+const RacketScorecardView = lazyNamed(() => import('../../components/scoring/racket/RacketScorecardView.js'), 'RacketScorecardView');
+const TableTennisScorecardView = lazyNamed(() => import('../../components/scoring/tabletennis/TableTennisScorecardView.js'), 'TableTennisScorecardView');
+const HockeyScorecardView = lazyNamed(() => import('../../components/scoring/hockey/HockeyScorecardView.js'), 'HockeyScorecardView');
+const AthleticsScorecardView = lazyNamed(() => import('../../components/scoring/athletics/AthleticsScorecardView.js'), 'AthleticsScorecardView');
+const SwimmingScorecardView = lazyNamed(() => import('../../components/scoring/swimming/SwimmingScorecardView.js'), 'SwimmingScorecardView');
+const ChessScorecardView = lazyNamed(() => import('../../components/scoring/chess/ChessScorecardView.js'), 'ChessScorecardView');
+const FullScreenCelebration = React.lazy(() => import('../../components/matches/FullScreenCelebration.js'));
 import {
   CelebrationTrigger,
   detectCelebrationFromEvent,
-  EventCelebrationStage,
   MatchOutcomeCelebrationBanner,
 } from '../../components/matches/StadiumCelebrationOverlay.js';
 import {
@@ -661,9 +668,16 @@ export const LiveScorerConsolePage: React.FC = () => {
           }}
         />
 
-        {/* Live Moment Celebration & Animated Event Burst Stage */}
+        {/* Live Moment Celebration & Full-Screen Mobile Overlay (lazy-loaded) */}
         <MatchMomentBanner moment={activeMoment} onDismiss={() => setActiveMoment(null)} />
-        <EventCelebrationStage trigger={celebration} onDismiss={() => setCelebration(null)} />
+        <Suspense fallback={null}>
+          <FullScreenCelebration
+            trigger={celebration}
+            contextLine={`${match.team1Name} ${match.team1ScoreDisplay || ''} · ${match.team2Name} ${match.team2ScoreDisplay || ''}`}
+            teamColor={match.team1Color || '#10b981'}
+            onDismiss={() => setCelebration(null)}
+          />
+        </Suspense>
         <MatchOutcomeCelebrationBanner match={match} />
 
         {/* Broadcast Live Scoreboard Banner */}
@@ -864,7 +878,7 @@ export const LiveScorerConsolePage: React.FC = () => {
 
         {/* TAB 1: MODULAR SPORT-SPECIFIC LIVE SCORING CONSOLES */}
         {consoleTab === 'scoring' && (
-          <>
+          <Suspense fallback={<div className="h-64 rounded-2xl bg-slate-900 border border-slate-800 animate-pulse" />}>
             {match.sport === 'Cricket' && (
               <CricketScorerConsole
                 match={match}
@@ -882,10 +896,10 @@ export const LiveScorerConsolePage: React.FC = () => {
                 setAskWagonOnRun={setAskWagonOnRun}
                 shotZone={shotZone}
                 setShotZone={setShotZone}
-                onTriggerRunWagon={(runs) => setPendingRunForWagon(runs)}
-                onTriggerCatchWicket={(data) => setPendingCatchWicket(data)}
+                onTriggerRunWagon={(runs: number) => setPendingRunForWagon(runs)}
+                onTriggerCatchWicket={(data: any) => setPendingCatchWicket(data)}
                 onOpenSecondInnings={openSecondInningsFlow}
-                onInspectPlayer={(player, teamName) => setQuickProfileTarget({ player, teamName })}
+                onInspectPlayer={(player: any, teamName?: string) => setQuickProfileTarget({ player, teamName })}
                 onSendEvent={sendEvent}
               />
             )}
@@ -1026,18 +1040,19 @@ export const LiveScorerConsolePage: React.FC = () => {
                 </div>
               )}
             </div>
-          </>
+          </Suspense>
         )}
 
         {/* TAB 2: SPORT-SPECIFIC LIVE EMBEDDED SCORECARD */}
         {consoleTab === 'scorecard' && (
+          <Suspense fallback={<div className="h-64 rounded-2xl bg-slate-900 border border-slate-800 animate-pulse" />}>
           <div className="space-y-4">
             {match.sport === 'Cricket' && (
               <CricketScorecardView
                 match={match}
                 selectedInnings={selectedInnings}
                 onSelectInnings={setSelectedInnings}
-                onInspectPlayer={(player, teamName) => setQuickProfileTarget({ player, teamName })}
+                onInspectPlayer={(player: any, teamName?: string) => setQuickProfileTarget({ player, teamName })}
               />
             )}
             {match.sport === 'Football' && (
@@ -1071,6 +1086,7 @@ export const LiveScorerConsolePage: React.FC = () => {
               <ChessScorecardView match={match} />
             )}
           </div>
+          </Suspense>
         )}
 
         {/* TAB 3: MATCH ANALYSIS */}

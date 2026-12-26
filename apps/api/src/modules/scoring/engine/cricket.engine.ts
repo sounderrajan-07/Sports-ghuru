@@ -1213,23 +1213,29 @@ export function computeCricketMVP(stats: {
   fifties?: number;
   hundreds?: number;
   fiveFors?: number;
+  hatTricks?: number;
+  isOut?: boolean;
 }) {
+  // Unified owner-anchored formula mvp_formula_v1: 1 run = 1 pt, 1 wicket = 10 pts.
+  const runs = Math.max(0, stats.runs || 0);
   const breakdown = {
-    runs: (stats.runs || 0) * 1,
+    runs: runs * 1,
     fours: (stats.fours || 0) * 1,
     sixes: (stats.sixes || 0) * 2,
-    wickets: (stats.wickets || 0) * 20,
+    wickets: (stats.wickets || 0) * 10,
     maidens: (stats.maidens || 0) * 5,
-    catches: (stats.catches || 0) * 8,
+    catches: (stats.catches || 0) * 5,
     runOuts: (stats.runOuts || 0) * 8,
-    stumpings: (stats.stumpings || 0) * 10,
-    potm: stats.isPotm ? 25 : 0,
+    stumpings: (stats.stumpings || 0) * 5,
+    potm: stats.isPotm ? 10 : 0,
     fifties: (stats.fifties || 0) * 10,
     hundreds: (stats.hundreds || 0) * 25,
     fiveFors: (stats.fiveFors || 0) * 25,
+    hatTricks: (stats.hatTricks || 0) * 20,
+    duck: stats.isOut && runs === 0 ? -5 : 0,
   };
   const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
-  return { total, breakdown };
+  return { total, breakdown, formulaVersion: 'mvp_formula_v1' };
 }
 
 export function computeCricketCaps(

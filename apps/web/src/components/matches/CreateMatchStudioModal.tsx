@@ -11,6 +11,8 @@ import { defaultTossDecision } from '../../lib/toss.js';
 import { SPORT_META_DISPLAY } from '../ui/SportSelectorGrid.js';
 import { PlayerSelectionCard } from '../ui/PlayerSelectionCard.js';
 import { PlayerRoleChip } from '../ui/PlayerRoleChip.js';
+import { InvitePlayerSheet } from './InvitePlayerSheet.js';
+import { LineupInvitePanel } from './LineupInvitePanel.js';
 import { useToast } from '../../context/ToastContext.js';
 import {
   AlertTriangle,
@@ -167,6 +169,10 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
   const [team1Roster, setTeam1Roster] = useState<any[]>([]);
   const [team2Roster, setTeam2Roster] = useState<any[]>([]);
   const [lineupSideTab, setLineupSideTab] = useState<'TEAM1' | 'TEAM2'>('TEAM1');
+  const [inviteSheetOpen, setInviteSheetOpen] = useState(false);
+  const [inviteNameHint, setInviteNameHint] = useState('');
+  const [inviteSlotIndex, setInviteSlotIndex] = useState<number | undefined>(undefined);
+  const [inviteRefresh, setInviteRefresh] = useState(0);
 
   // Step 5: Sport-Specific Config (fetched from rule engine + customizable)
   const [ruleDefaults, setRuleDefaults] = useState<Record<string, any>>({});
@@ -939,6 +945,19 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
                 )}
               </div>
 
+              {/* Mobile Invitation Panel (Pillar A — added around existing lineup, zero rebuild) */}
+              <LineupInvitePanel
+                targetType="TEAM"
+                targetId={lineupSideTab === 'TEAM1' ? team1Id : team2Id}
+                expectedCount={requiredStarters}
+                refreshToken={inviteRefresh}
+                onOpenInvite={() => {
+                  setInviteNameHint('');
+                  setInviteSlotIndex(activeRosterCheck.startersCount < requiredStarters ? activeRosterCheck.startersCount + 1 : undefined);
+                  setInviteSheetOpen(true);
+                }}
+              />
+
               {/* Player Selection List */}
               {activeRosterSide.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-brand-navy border border-dashed border-slate-700 text-center text-slate-400">
@@ -1441,6 +1460,23 @@ export const CreateMatchStudioModal: React.FC<CreateMatchStudioModalProps> = ({
           </div>
         </div>
       </div>
+      <InvitePlayerSheet
+        isOpen={inviteSheetOpen}
+        onClose={() => setInviteSheetOpen(false)}
+        targetType="TEAM"
+        targetId={(lineupSideTab === 'TEAM1' ? team1Id : team2Id) || ''}
+        targetTitle={resolvedTitle}
+        teamSide={lineupSideTab}
+        teamId={lineupSideTab === 'TEAM1' ? team1Id : team2Id}
+        teamName={activeTeamTitle}
+        team1Name={team1Name}
+        team2Name={team2Name}
+        venue={[venue, city].filter(Boolean).join(', ')}
+        dateDMY={formatDateDMY(matchDate)}
+        slotIndex={inviteSlotIndex}
+        initialNameHint={inviteNameHint}
+        onInvited={() => setInviteRefresh((n) => n + 1)}
+      />
     </div>
   );
 

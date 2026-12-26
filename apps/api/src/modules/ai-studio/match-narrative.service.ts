@@ -103,7 +103,7 @@ export function computeTransparentMvp(sport: string, events: any[]) {
 
   const formulaText =
     sp === 'cricket'
-      ? 'Runs×1 + Fours×2 + Sixes×4 + Wickets×20'
+      ? 'mvp_formula_v1: Runs×1 + Four×1 + Six×2 + Wicket×10 + Catch×5'
       : sp === 'kabaddi'
         ? 'RaidPts×3 + TacklePts×4 + SuperRaid×6 + SuperTackle×5'
         : sp === 'football'
@@ -119,9 +119,9 @@ export function computeTransparentMvp(sport: string, events: any[]) {
 
     let pts = 0;
     if (sp === 'cricket') {
-      if (type === 'SIX' || val === 6) { pts = 10; entry.factors.sixes = (entry.factors.sixes || 0) + 1; }
-      else if (type === 'FOUR' || val === 4) { pts = 6; entry.factors.fours = (entry.factors.fours || 0) + 1; }
-      else if (type.includes('WICKET') || type === 'BOWLED' || type === 'CAUGHT') { pts = 20; entry.factors.wickets = (entry.factors.wickets || 0) + 1; }
+      if (type === 'SIX' || val === 6) { pts = 8; entry.factors.runs = (entry.factors.runs || 0) + 6; entry.factors.sixes = (entry.factors.sixes || 0) + 1; }
+      else if (type === 'FOUR' || val === 4) { pts = 5; entry.factors.runs = (entry.factors.runs || 0) + 4; entry.factors.fours = (entry.factors.fours || 0) + 1; }
+      else if (type.includes('WICKET') || type === 'BOWLED' || type === 'CAUGHT') { pts = 10; entry.factors.wickets = (entry.factors.wickets || 0) + 1; }
       else { pts = Math.max(0, val); entry.factors.runs = (entry.factors.runs || 0) + Math.max(0, val); }
     } else if (sp === 'kabaddi') {
       if (type.includes('SUPER_RAID')) { pts = Math.max(1, val) * 3 + 6; entry.factors.superRaids = (entry.factors.superRaids || 0) + 1; }

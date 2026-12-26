@@ -1666,4 +1666,45 @@ model BrandKit {
   @@unique([ownerUserId, scopeType])
 }
 
+model Invite {
+  id                String    @id @default(uuid())
+  targetType        String    // MATCH, TEAM, SERIES, TOURNAMENT
+  targetId          String
+  teamSide          String?   // TEAM1, TEAM2
+  teamId            String?
+  slotIndex         Int?
+  role              String    @default("PLAYER") // PLAYER, CAPTAIN, SCORER, UMPIRE, ORGANISER
+  displayNameHint   String?
+  countryCode       String    @default("+91")
+  mobileHash        String
+  mobileEncrypted   String
+  mobileLast4       String
+  tokenHash         String    @unique
+  state             String    @default("INVITED") // INVITED, ACCEPTED, DECLINED, EXPIRED, REVOKED
+  resendCount       Int       @default(0)
+  maxResends        Int       @default(3)
+  reminderEnabled   Boolean   @default(true)
+  sentAt            DateTime  @default(now())
+  expiresAt         DateTime
+  acceptedAt        DateTime?
+  declinedAt        DateTime?
+  revokedAt         DateTime?
+  invitedByUserId   String
+  acceptedUserId    String?
+  acceptedAthleteId String?
+  consentAcceptedAt DateTime?
+  isMinor           Boolean   @default(false)
+  guardianConsentAt DateTime?
+  spamReportedAt    DateTime?
+  spamReportReason  String?
+  metadataJson      String    @default("{}")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([targetType, targetId])
+  @@index([mobileHash, targetType, targetId])
+  @@index([invitedByUserId, createdAt])
+  @@index([mobileHash, createdAt])
+}
+
 

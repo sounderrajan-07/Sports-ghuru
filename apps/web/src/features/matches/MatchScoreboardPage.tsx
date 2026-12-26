@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -10,10 +10,14 @@ import {
   formatDateDMY,
   humanEventLabel,
   humanMatchStatus,
+  type MvpPlayerResult,
 } from '@sports-ghuru/shared';
 import { MatchStatus } from '../../components/ui/MatchStatus.js';
 import { BestMomentsStrip, extractBestMoments } from '../../components/matches/MatchMomentOverlay.js';
-import { CricketWagonWheel, ScorecardExportBar } from '../../components/matches/ScorecardExportCard.js';
+import { CricketWagonWheel, PersonalPlayerCardSheet, ScorecardExportBar } from '../../components/matches/ScorecardExportCard.js';
+import { MvpRaceCard } from '../../components/matches/MvpRaceCard.js';
+import { ShareKitSheet } from '../../components/matches/ShareKitSheet.js';
+const FullScreenCelebration = React.lazy(() => import('../../components/matches/FullScreenCelebration.js'));
 import { MatchAnalyticsPanel } from '../../components/matches/MatchAnalyticsPanel.js';
 import { CricketScorecardView } from '../../components/scoring/cricket/CricketScorecardView.js';
 import { FootballScorecardView } from '../../components/scoring/football/FootballScorecardView.js';
@@ -83,6 +87,8 @@ export const MatchScoreboardPage: React.FC = () => {
   const [timelineMode, setTimelineMode] = useState<'events' | 'commentary'>('events');
   const [situationLang, setSituationLang] = useState<'en' | 'ta'>('en');
   const [showProjectedFormula, setShowProjectedFormula] = useState(false);
+  const [personalCardPlayer, setPersonalCardPlayer] = useState<MvpPlayerResult | null>(null);
+  const [shareKitOpen, setShareKitOpen] = useState(false);
   const [selectedInnings, setSelectedInnings] = useState<number>(0);
   const [scorerAccessRequested, setScorerAccessRequested] = useState(false);
   const [videoUrlDraft, setVideoUrlDraft] = useState('');
@@ -163,8 +169,15 @@ export const MatchScoreboardPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-        Loading broadcast scorecard...
+      <div className="min-h-screen bg-slate-950 px-3 sm:px-6 pt-6 space-y-4 max-w-6xl mx-auto" aria-busy="true" aria-label="Loading match scorecard">
+        <div className="h-9 w-48 rounded-xl bg-slate-900 animate-pulse" />
+        <div className="h-44 rounded-3xl bg-slate-900 border border-slate-800 animate-pulse" />
+        <div className="grid grid-cols-4 gap-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-10 rounded-xl bg-slate-900 animate-pulse" />
+          ))}
+        </div>
+        <div className="h-56 rounded-2xl bg-slate-900 border border-slate-800 animate-pulse" />
       </div>
     );
   }
@@ -611,17 +624,40 @@ export const MatchScoreboardPage: React.FC = () => {
             );
           })()}
 
-          {/* Single Share button footer */}
-          <div className="px-4 sm:px-8 py-3.5 border-t border-white/10 bg-black/20 flex items-center justify-between gap-3">
+          {/* Single Share button footer (+ Organiser Share Kit for organisers) */}
+          <div className="px-4 sm:px-8 py-3.5 border-t border-white/10 bg-black/20 flex items-center justify-between gap-2">
             <span className="text-xs text-white/70 truncate">
               {match.venue ? `${match.venue}${match.city ? `, ${match.city}` : ''}` : formatDateDMY(match.scheduledAt)}
             </span>
-            <ScorecardExportBar match={match} compact />
+            <div className="flex items-center gap-2 shrink-0">
+              {viewerCanBroadcast && (
+                <button
+                  type="button"
+                  onClick={() => setShareKitOpen(true)}
+                  className="min-h-[40px] px-3 rounded-xl bg-white/10 border border-white/20 text-xs font-bold text-white"
+                >
+                  Share Kit
+                </button>
+              )}
+              <ScorecardExportBar match={match} compact />
+            </div>
           </div>
         </div>
 
         {/* Navigation Tabs (Max 4 tabs — fits cleanly at 360px with zero clipping) */}
-        <EventCelebrationStage trigger={celebration} onDismiss={() => setCelebration(null)} />
+        <Suspense fallback={null}>
+          <FullScreenCelebration
+            trigger={celebration}
+            contextLine={
+              match.sport === 'Cricket' && currentInnings
+                ? `${currentInnings.battingTeam} ${currentInnings.runs}/${currentInnings.wickets} (${currentInnings.oversDisplay} ov)`
+                : `${match.team1ScoreDisplay} · ${match.team2ScoreDisplay}`
+            }
+            teamColor={match.team1Color || '#10b981'}
+            onDismiss={() => setCelebration(null)}
+            onShareMoment={() => setShareKitOpen(true)}
+          />
+        </Suspense>
         <MatchOutcomeCelebrationBanner match={match} />
 
         <div className="grid grid-cols-4 gap-1.5 border-b border-slate-800 pb-3">
@@ -649,6 +685,10 @@ export const MatchScoreboardPage: React.FC = () => {
         {/* TAB: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-5">
+            <MvpRaceCard
+              match={match}
+              onSharePersonalCard={(p) => setPersonalCardPlayer(p)}
+            />
             <BestMomentsStrip moments={extractBestMoments(match.sport, activeEvents)} />
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
@@ -1060,6 +1100,18 @@ export const MatchScoreboardPage: React.FC = () => {
           <ScorecardExportBar match={match} compact />
         </div>
       )}
+
+      <PersonalPlayerCardSheet
+        player={personalCardPlayer}
+        match={match}
+        onClose={() => setPersonalCardPlayer(null)}
+      />
+
+      <ShareKitSheet
+        isOpen={shareKitOpen}
+        onClose={() => setShareKitOpen(false)}
+        match={match}
+      />
     </div>
   );
 };

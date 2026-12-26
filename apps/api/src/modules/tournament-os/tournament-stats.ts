@@ -2,7 +2,9 @@ import { prisma } from '../../utils/prisma.js';
 import { recordAuditLog } from '../../utils/audit.js';
 import {
   computeMvpScore,
+  extractCricketMvpRaceFromMatch,
   getTournamentSportConfig,
+  MVP_FORMULA_VERSION,
 } from '@sports-ghuru/shared';
 import { canUserScoreTournamentMatch, isMainAdmin } from './tournament-engine.js';
 
@@ -793,20 +795,54 @@ export async function suggestMatchMvp(matchId: string) {
   if (!match) fail('Match not found', 404, 'NOT_FOUND');
 
   const cfg = getTournamentSportConfig(match.sport);
-  const extracted = extractSingleMatchStats(match.sport, match, match.events, match.lineups);
-  const candidates = extracted
-    .map((p) => {
-      const mvp = computeMvpScore(match.sport, p.metrics);
-      return {
-        playerName: p.playerName,
-        teamName: p.teamName,
-        athleteProfileId: p.athleteProfileId,
-        mvpScore: mvp.score,
-        breakdown: mvp.breakdown,
-        metrics: p.metrics,
-      };
-    })
-    .sort((a, b) => b.mvpScore - a.mvpScore || a.playerName.localeCompare(b.playerName));
+  let candidates: any[] = [];
+  let formulaDescription = '';
+
+  if (match.sport === 'Cricket') {
+    let parsedState = {};
+    let parsedRules = {};
+    try { parsedState = JSON.parse(match.stateJson || '{}'); } catch {}
+    try { parsedRules = JSON.parse(match.rulesConfigJson || '{}'); } catch {}
+    const race = extractCricketMvpRaceFromMatch({
+      ...match,
+      state: parsedState,
+      rulesConfig: parsedRules,
+      events: match.events,
+    });
+    formulaDescription = `${MVP_FORMULA_VERSION}: 1 run = 1 pt, 1 wicket = 10 pts (+ bonuses)`;
+    candidates = race.map((r) => ({
+      playerName: r.playerName,
+      teamName: r.teamName,
+      athleteProfileId: r.athleteProfileId,
+      mvpScore: r.totalPoints,
+      rank: r.rank,
+      tieBreakReason: r.tieBreakReason,
+      formulaVersion: r.formulaVersion,
+      breakdown: r.breakdown.map((b) => ({
+        label: b.label,
+        labelTa: b.labelTa,
+        value: b.value,
+        unitPoints: b.unitPoints,
+        points: b.points,
+      })),
+      shortSummary: r.shortSummary,
+    }));
+  } else {
+    const extracted = extractSingleMatchStats(match.sport, match, match.events, match.lineups);
+    candidates = extracted
+      .map((p) => {
+        const mvp = computeMvpScore(match.sport, p.metrics);
+        return {
+          playerName: p.playerName,
+          teamName: p.teamName,
+          athleteProfileId: p.athleteProfileId,
+          mvpScore: mvp.score,
+          breakdown: mvp.breakdown,
+          metrics: p.metrics,
+        };
+      })
+      .sort((a, b) => b.mvpScore - a.mvpScore || a.playerName.localeCompare(b.playerName));
+  }
 
   const fixture = match.tournamentFixtureId
     ? await prisma.tournamentFixture.findUnique({ where: { id: match.tournamentFixtureId } })
@@ -816,6 +852,8 @@ export async function suggestMatchMvp(matchId: string) {
     matchId: match.id,
     sport: match.sport,
     formula: cfg.mvpFormula,
+    formulaLabel: formulaDescription || undefined,
+    formulaVersion: match.sport === 'Cricket' ? MVP_FORMULA_VERSION : 'legacy_v1',
     suggestedMvp: candidates[0] || null,
     candidates: candidates.slice(0, 10),
     confirmedMvp: fixture?.mvpPlayerName

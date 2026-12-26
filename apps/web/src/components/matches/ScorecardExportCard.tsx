@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileText, Languages, LayoutGrid, MessageCircle, Share2, Sparkles, X } from 'lucide-react';
+import { scanPosterTextForPrivateData, type MvpPlayerResult } from '@sports-ghuru/shared';
 import { BottomSheet } from '../ui/BottomSheet.js';
 import {
   renderScorecardCanvas,
@@ -107,6 +108,11 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
   const [language, setLanguage] = useState<'en' | 'ta'>('en');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [autoPosterNotice, setAutoPosterNotice] = useState<string | null>(null);
+  const [headlineDraft, setHeadlineDraft] = useState<string>('');
+  const [themeMode, setThemeMode] = useState<'navy' | 'team'>('navy');
+  const [genMs, setGenMs] = useState<number | null>(null);
+  const [privacyError, setPrivacyError] = useState<string | null>(null);
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
   // Auto-generate notice on half-time / full-time / result
   useEffect(() => {
@@ -120,17 +126,32 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
 
   useEffect(() => {
     if (!studioOpen) return;
+    const scan = scanPosterTextForPrivateData([headlineDraft, match?.title, match?.resultSummary]);
+    if (!scan.clean) {
+      setPrivacyError(scan.reasons[0]);
+      setPreviewUrl('');
+      return;
+    }
+    setPrivacyError(null);
     let active = true;
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     renderScorecardCanvas(match, {
       size,
       template,
       language,
+      primaryColor: themeMode === 'team' ? (match?.team1Color || '#10b981') : '#060b19',
+      secondaryColor: themeMode === 'team' ? (match?.team2Color || '#a3e635') : '#10b981',
+      sponsorName: headlineDraft.trim() || (isOffline ? `Data as of ${new Date().toLocaleTimeString()}` : undefined),
       matchUrl: typeof window !== 'undefined' ? window.location.href : undefined,
     }).then((canvas) => {
-      if (active) setPreviewUrl(canvas.toDataURL('image/png'));
+      if (active) {
+        const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        setGenMs(Math.round(t1 - t0));
+        setPreviewUrl(canvas.toDataURL('image/png'));
+      }
     });
     return () => { active = false; };
-  }, [studioOpen, size, template, language, match]);
+  }, [studioOpen, size, template, language, themeMode, headlineDraft, match, isOffline]);
 
   const downloadScorecardPng = async (
     targetSize: PosterFormatSize,
@@ -138,14 +159,26 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
     targetTemplate: PosterTemplateType = template,
     targetLang: 'en' | 'ta' = language
   ) => {
+    const scan = scanPosterTextForPrivateData([headlineDraft, match?.title, match?.resultSummary]);
+    if (!scan.clean) {
+      setPrivacyError(scan.reasons[0]);
+      return;
+    }
+    setPrivacyError(null);
     setDownloading(true);
     try {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const canvas = await renderScorecardCanvas(match, {
         size: targetSize,
         template: targetTemplate,
         language: targetLang,
+        primaryColor: themeMode === 'team' ? (match?.team1Color || '#10b981') : '#060b19',
+        secondaryColor: themeMode === 'team' ? (match?.team2Color || '#a3e635') : '#10b981',
+        sponsorName: headlineDraft.trim() || (isOffline ? `Data as of ${new Date().toLocaleTimeString()}` : undefined),
         matchUrl: typeof window !== 'undefined' ? window.location.href : undefined,
       });
+      const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      setGenMs(Math.round(t1 - t0));
       const link = document.createElement('a');
       link.download = `sportsghuru-${(match.team1Name || 'match').replace(/\s+/g, '-').toLowerCase()}-${suffix}-${targetLang}.png`;
       link.href = canvas.toDataURL('image/png');
@@ -417,6 +450,41 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
                     ))}
                   </div>
                 </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">Custom headline (optional — no phone/email)</label>
+                  <input
+                    type="text"
+                    value={headlineDraft}
+                    onChange={(e) => setHeadlineDraft(e.target.value)}
+                    placeholder="e.g. Champions of Chepauk!"
+                    maxLength={60}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['navy', 'team'] as const).map((tm) => (
+                    <button
+                      key={tm}
+                      type="button"
+                      onClick={() => setThemeMode(tm)}
+                      className={`min-h-[38px] rounded-xl text-xs font-bold border ${
+                        themeMode === tm ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {tm === 'navy' ? 'Sports Ghuru Navy' : 'Team Colours'}
+                    </button>
+                  ))}
+                </div>
+                {privacyError && (
+                  <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 font-bold">
+                    {privacyError}
+                  </div>
+                )}
+                {genMs !== null && (
+                  <div className="text-[11px] text-emerald-300 font-semibold">
+                    Generated in {genMs} ms {isOffline ? '· Offline cached data' : ''}
+                  </div>
+                )}
                 <div className="pt-2 space-y-2">
                   <button
                     type="button"
@@ -448,5 +516,100 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
         </div>
       )}
     </>
+  );
+};
+
+/**
+ * Personal Player Card ("My Performance") — Pillar B showcase card.
+ * 2-tap WhatsApp share directly from MVP Race / Result.
+ */
+export const PersonalPlayerCardSheet: React.FC<{
+  player: MvpPlayerResult | null;
+  match: any;
+  onClose: () => void;
+}> = ({ player, match, onClose }) => {
+  const [lang, setLang] = useState<'en' | 'ta'>('en');
+  const [headline, setHeadline] = useState('');
+
+  if (!player || !match) return null;
+
+  const privacy = scanPosterTextForPrivateData([headline, player.playerName]);
+  const shareText =
+    lang === 'ta'
+      ? `🏆 ${player.playerName} — ${player.teamName}\n${headline ? headline + '\n' : ''}${player.shortSummary}\nMatch: ${match.team1Name} vs ${match.team2Name} (${match.resultSummary || match.team1ScoreDisplay})\nSports Ghuru`
+      : `🏆 ${player.playerName} — ${player.teamName}\n${headline ? headline + '\n' : ''}${player.shortSummary} (Rank #${player.rank} MVP)\n${match.team1Name} vs ${match.team2Name} · ${match.resultSummary || ''}\nSports Ghuru`;
+
+  return (
+    <BottomSheet
+      isOpen={Boolean(player)}
+      onClose={onClose}
+      title={lang === 'ta' ? 'என் செயல்திறன் அட்டை' : 'My Performance Card'}
+      subtitle="Zero private phone numbers shown"
+    >
+      <div className="space-y-3 text-xs pb-2">
+        <div className="flex justify-end">
+          <div className="inline-flex rounded-lg bg-slate-950 border border-slate-800 p-0.5">
+            {(['en', 'ta'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => setLang(l)}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                  lang === l ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
+                }`}
+              >
+                {l === 'en' ? 'EN' : 'தமிழ்'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Showcase card preview */}
+        <div className="rounded-3xl bg-gradient-to-br from-[#060b19] via-[#0f172a] to-emerald-950 border-2 border-emerald-500/50 p-5 text-center space-y-2.5 shadow-2xl">
+          <div className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
+            Sports Ghuru · Rank #{player.rank} MVP
+          </div>
+          <div className="text-2xl font-black text-white">{player.playerName}</div>
+          <div className="text-xs font-bold text-amber-300">{player.teamName}</div>
+          {headline.trim() && privacy.clean && (
+            <div className="text-xs italic text-slate-200">&ldquo;{headline.trim()}&rdquo;</div>
+          )}
+          <div className="text-4xl font-black text-emerald-300 tabular-nums pt-1">
+            {player.totalPoints} <span className="text-sm font-bold text-slate-300">MVP pts</span>
+          </div>
+          <div className="text-xs font-bold text-slate-200">{player.shortSummary}</div>
+          <div className="pt-2 border-t border-white/10 text-[11px] text-slate-400">
+            {match.team1Name} vs {match.team2Name}
+            {match.resultSummary ? ` · ${match.resultSummary}` : ''}
+          </div>
+        </div>
+
+        <input
+          type="text"
+          value={headline}
+          onChange={(e) => setHeadline(e.target.value)}
+          placeholder="Add your proud headline (optional)…"
+          maxLength={60}
+          className="w-full min-h-[42px] bg-slate-950 border border-slate-700 rounded-xl px-3 text-white"
+        />
+
+        {!privacy.clean && (
+          <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 font-bold">
+            {privacy.reasons[0]}
+          </div>
+        )}
+
+        <a
+          href={privacy.clean ? `https://wa.me/?text=${encodeURIComponent(shareText)}` : '#'}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => { if (!privacy.clean) e.preventDefault(); }}
+          className="w-full min-h-[48px] rounded-xl bg-green-600 hover:bg-green-500 text-white font-black text-sm flex items-center justify-center gap-2"
+        >
+          <MessageCircle className="w-4 h-4" />
+          {lang === 'ta' ? 'WhatsApp-la share pannu' : 'Share to WhatsApp'}
+        </a>
+      </div>
+    </BottomSheet>
   );
 };
