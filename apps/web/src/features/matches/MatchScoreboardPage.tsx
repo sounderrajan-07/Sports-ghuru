@@ -187,14 +187,14 @@ export const MatchScoreboardPage: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 px-3 sm:px-6 pt-6 space-y-4 max-w-6xl mx-auto" aria-busy="true" aria-label="Loading match scorecard">
-        <div className="h-9 w-48 rounded-xl bg-slate-900 animate-pulse" />
-        <div className="h-44 rounded-3xl bg-slate-900 border border-slate-800 animate-pulse" />
+        <div className="h-9 w-48 rounded-xl bg-slate-900 sg-skeleton-capped" />
+        <div className="h-44 rounded-3xl bg-slate-900 border border-slate-800 sg-skeleton-capped" />
         <div className="grid grid-cols-4 gap-2">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-10 rounded-xl bg-slate-900 animate-pulse" />
+            <div key={i} className="h-10 rounded-xl bg-slate-900 sg-skeleton-capped" />
           ))}
         </div>
-        <div className="h-56 rounded-2xl bg-slate-900 border border-slate-800 animate-pulse" />
+        <div className="h-56 rounded-2xl bg-slate-900 border border-slate-800 sg-skeleton-capped" />
       </div>
     );
   }

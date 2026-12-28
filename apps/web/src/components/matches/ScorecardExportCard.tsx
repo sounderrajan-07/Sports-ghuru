@@ -250,7 +250,7 @@ export const ScorecardExportBar: React.FC<ScorecardExportProps & { compact?: boo
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition-colors"
+          className="sg-press-spring inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition-colors"
         >
           <Share2 className="w-3.5 h-3.5" /> Share
         </button>

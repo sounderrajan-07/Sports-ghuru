@@ -162,3 +162,120 @@
 .sg-choice-slam {
   animation: sgChoiceSlam var(--dur-standard) var(--ease-spring) forwards;
 }
+
+/* =========================================================
+   PHASE 5: TOKEN-DRIVEN MICRO-ANIMATIONS (transform/opacity only)
+   ========================================================= */
+@keyframes sgLivePulseOpacity {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes sgPageEnter {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes sgRowHighlightOnce {
+  0% { background-color: rgba(16, 185, 129, 0.22); }
+  100% { background-color: transparent; }
+}
+
+@keyframes sgWalkInRight {
+  0% { opacity: 0; transform: translate3d(18px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes sgTabFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes sgSkeletonWave {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes sgInvitePulseOnce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sgToastRise {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.sg-live-pulse {
+  animation: sgLivePulseOpacity 1.6s ease-in-out infinite;
+}
+
+.sg-page-enter {
+  animation: sgPageEnter 240ms var(--ease-out-expo) forwards;
+}
+
+.sg-row-highlight {
+  animation: sgRowHighlightOnce 900ms var(--ease-out-expo) forwards;
+}
+
+.sg-batter-walkin {
+  animation: sgWalkInRight var(--dur-standard) var(--ease-out-expo) forwards;
+}
+
+.sg-tab-fade {
+  animation: sgTabFade 240ms var(--ease-in-out-quart) forwards;
+}
+
+/* Max 3s skeleton shimmer (2 cycles x 1.4s = 2.8s) */
+.sg-skeleton-capped {
+  animation: sgSkeletonWave 1.4s ease-in-out 2;
+}
+
+.sg-invite-pulse {
+  animation: sgInvitePulseOnce var(--dur-standard) var(--ease-spring) 1;
+}
+
+.sg-toast-rise {
+  animation: sgToastRise 240ms var(--ease-out-expo) forwards;
+}
+
+.sg-press-spring {
+  transition: transform 120ms var(--ease-spring);
+}
+.sg-press-spring:active {
+  transform: scale(0.97);
+}
+
+/* Reduced motion: disable pulse, shimmer, slide, shake & spin; keep calm fade only */
+@media (prefers-reduced-motion: reduce) {
+  .sg-live-pulse,
+  .sg-skeleton-capped,
+  .sg-six-shake,
+  .sg-six-streak,
+  .sg-six-ball,
+  .sg-four-ball,
+  .sg-four-sweep,
+  .sg-coin-shine,
+  .sg-coin-ring-land,
+  .sg-single-glow,
+  .sg-invite-pulse,
+  .animate-confetti-drop,
+  .animate-shockwave-ring,
+  .animate-shimmer-sweep,
+  .animate-marquee,
+  .animate-marquee-slow,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+
+  .sg-page-enter,
+  .sg-batter-walkin,
+  .sg-toast-rise,
+  .sg-hero-rise,
+  .sg-six-slam {
+    animation: sgTabFade 200ms ease-out forwards !important;
+    transform: none !important;
+  }
+}

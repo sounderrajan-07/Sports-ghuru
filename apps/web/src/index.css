@@ -153,15 +153,16 @@
 }
 
 .animate-modal-spring {
-  animation: modalSpring 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: modalSpring 240ms var(--ease-out-expo) forwards;
 }
 
 .animate-score-pop {
-  animation: scorePop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: scorePop 300ms var(--ease-out-expo);
+  font-variant-numeric: tabular-nums;
 }
 
 .animate-shimmer-sweep {
-  animation: shimmerSweep 1.6s ease-in-out infinite;
+  animation: shimmerSweep 1.5s ease-in-out 2;
 }
 
 .animate-pulse-halo {

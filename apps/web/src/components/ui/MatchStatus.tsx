@@ -11,7 +11,7 @@ export const MatchStatus: React.FC<{ status: MatchStatusType; isVerified?: boole
   const badge =
     s === 'LIVE' ? (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-500/40 text-[11px] font-bold" style={{ color: 'var(--live)' }}>
-        <span className="sg-live-dot animate-pulse" aria-hidden="true" />
+        <span className="sg-live-dot sg-live-pulse" aria-hidden="true" />
         {label}
       </span>
     ) : s === 'COMPLETED' || s === 'VERIFIED' ? (
