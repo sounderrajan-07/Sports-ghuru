@@ -1048,3 +1048,372 @@
   .sg-proto-live-dot { animation: none; }
   .sg-proto-btn, .sg-proto-choice-btn, .sg-proto-call-btn, .sg-proto-poster-btn, .sg-proto-captain { transition: none; }
 }
+
+/* ---------- Multi-Sport Prototype Tabs & Props ---------- */
+.sg-proto-sport-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0 0 10px;
+}
+.sg-proto-sport-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 3px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(140, 190, 255, 0.32);
+  background: rgba(8, 22, 52, 0.72);
+  color: var(--sgp-muted);
+  font-family: var(--sgp-display);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 1.08;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.sg-proto-sport-tab:active { transform: scale(0.96); }
+.sg-proto-sport-tab .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tab, #ffd60a);
+}
+.sg-proto-sport-tab[aria-pressed="true"] {
+  background: linear-gradient(120deg, #ffe45c, var(--sgp-yellow) 60%, #ffb300);
+  border-color: #ffec9e;
+  color: #07122b;
+  box-shadow: 0 10px 26px rgba(255, 183, 0, 0.30);
+}
+.sg-proto-sport-tab[aria-pressed="true"] .dot { background: #07122b; }
+
+@media (max-width: 480px) {
+  .sg-proto-sport-tab .dot { display: none; }
+  .sg-proto-sport-tab { font-size: 10.5px; overflow: hidden; }
+}
+
+.sg-proto-word.long { font-size: clamp(24px, 7.6cqw, 36px); }
+.sg-proto-btn-row .sg-proto-word.long { font-size: clamp(20px, 6.2cqw, 28px); }
+
+/* Sport-specific ball textures */
+.sg-proto-takeover[data-kind="goal"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="hattrick"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="saved"] .sg-proto-ball {
+  background:
+    radial-gradient(circle at 50% 50%, #101828 0 26%, transparent 27%),
+    radial-gradient(circle at 18% 22%, #101828 0 15%, transparent 16%),
+    radial-gradient(circle at 84% 30%, #101828 0 15%, transparent 16%),
+    radial-gradient(circle at 26% 84%, #101828 0 15%, transparent 16%),
+    radial-gradient(circle at 78% 80%, #101828 0 15%, transparent 16%),
+    radial-gradient(circle at 34% 28%, #ffffff, #dbe6f5 72%, #9db4d4);
+  box-shadow: 0 0 30px 5px rgba(255, 255, 255, 0.45);
+}
+.sg-proto-takeover[data-kind="dunk"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="three"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="buzzer"] .sg-proto-ball {
+  background: radial-gradient(circle at 32% 26%, #ffb03a, #f97316 58%, #c2410c);
+  box-shadow: 0 0 30px 5px rgba(249, 115, 22, 0.55);
+}
+.sg-proto-takeover[data-kind="dunk"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="three"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="buzzer"] .sg-proto-ball::after {
+  border: 2px solid rgba(40, 16, 0, 0.65);
+  background:
+    linear-gradient(90deg, transparent 46%, rgba(40, 16, 0, 0.65) 46% 54%, transparent 54%),
+    linear-gradient(0deg, transparent 46%, rgba(40, 16, 0, 0.65) 46% 54%, transparent 54%);
+}
+.sg-proto-takeover[data-kind="spike"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="ace"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="block"] .sg-proto-ball {
+  background:
+    radial-gradient(circle at 78% 18%, #ffd60a 0 30%, transparent 31%),
+    radial-gradient(circle at 16% 78%, #2563eb 0 34%, transparent 35%),
+    radial-gradient(circle at 34% 28%, #ffffff, #dbe6f5 75%, #9db4d4);
+  box-shadow: 0 0 30px 5px rgba(125, 211, 252, 0.5);
+}
+.sg-proto-takeover[data-kind="tennisace"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="tennisbreak"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="tennismatch"] .sg-proto-ball {
+  background: radial-gradient(circle at 34% 28%, #ecfccb, #a3e635 55%, #65a30d);
+  box-shadow: 0 0 30px 5px rgba(163, 230, 53, 0.55);
+}
+.sg-proto-takeover[data-kind="ttsmash"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="ttdeuce"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="ttmatch"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="hockeygoal"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="hockeyhat"] .sg-proto-ball,
+.sg-proto-takeover[data-kind="hockeysaved"] .sg-proto-ball {
+  background: radial-gradient(circle at 34% 28%, #ffffff, #dbe6f5 72%, #9db4d4);
+  box-shadow: 0 0 28px 5px rgba(255, 255, 255, 0.5);
+}
+.sg-proto-takeover[data-kind="goal"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="hattrick"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="saved"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="spike"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="ace"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="block"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="tennisace"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="tennisbreak"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="tennismatch"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="ttsmash"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="ttdeuce"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="ttmatch"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="hockeygoal"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="hockeyhat"] .sg-proto-ball::after,
+.sg-proto-takeover[data-kind="hockeysaved"] .sg-proto-ball::after {
+  border: 0;
+}
+
+/* Signature field / court / pool / board props */
+.sg-proto-goal-net {
+  position: absolute;
+  right: -6px;
+  top: 24%;
+  width: 46%;
+  height: 34%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transform-origin: right center;
+  border: 5px solid rgba(240, 248, 255, 0.92);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background:
+    repeating-linear-gradient(0deg, rgba(220, 238, 255, 0.4) 0 2px, transparent 2px 22px),
+    repeating-linear-gradient(90deg, rgba(220, 238, 255, 0.4) 0 2px, transparent 2px 22px),
+    rgba(10, 26, 61, 0.35);
+  box-shadow: -18px 24px 50px rgba(0, 0, 0, 0.4);
+}
+.sg-proto-hoop {
+  position: absolute;
+  right: 9%;
+  top: 13%;
+  width: 150px;
+  height: 190px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.sg-proto-hoop .board {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 132px;
+  height: 88px;
+  margin-left: -66px;
+  border: 4px solid rgba(240, 248, 255, 0.92);
+  border-radius: 10px;
+  background: rgba(160, 205, 255, 0.16);
+  box-shadow: inset 0 0 0 3px rgba(249, 115, 22, 0.55), 0 18px 40px rgba(0, 0, 0, 0.4);
+}
+.sg-proto-hoop .board::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  width: 52px;
+  height: 40px;
+  margin-left: -26px;
+  border: 3.5px solid #f97316;
+  border-radius: 4px;
+}
+.sg-proto-hoop .rim {
+  position: absolute;
+  left: 50%;
+  top: 92px;
+  width: 74px;
+  height: 13px;
+  margin-left: -37px;
+  border: 5px solid #ff5a2e;
+  border-radius: 50%;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.sg-proto-hoop .net {
+  position: absolute;
+  left: 50%;
+  top: 100px;
+  width: 66px;
+  height: 78px;
+  margin-left: -33px;
+  clip-path: polygon(0 0, 100% 0, 74% 100%, 26% 100%);
+  background:
+    repeating-linear-gradient(58deg, rgba(255, 255, 255, 0.85) 0 2.5px, transparent 2.5px 13px),
+    repeating-linear-gradient(-58deg, rgba(255, 255, 255, 0.85) 0 2.5px, transparent 2.5px 13px);
+}
+.sg-proto-court-net {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  top: 47%;
+  height: 17%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-top: 9px solid rgba(240, 248, 255, 0.95);
+  background:
+    repeating-linear-gradient(0deg, rgba(220, 238, 255, 0.38) 0 2px, transparent 2px 18px),
+    repeating-linear-gradient(90deg, rgba(220, 238, 255, 0.38) 0 2px, transparent 2px 18px);
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent);
+  mask-image: linear-gradient(180deg, #000 72%, transparent);
+}
+.sg-proto-raid-court {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.sg-proto-raid-court .midline {
+  position: absolute;
+  left: 42%;
+  top: 16%;
+  bottom: 26%;
+  width: 5px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(180deg, #ffd60a 0 20px, transparent 20px 34px);
+  box-shadow: 0 0 22px rgba(255, 214, 10, 0.65);
+}
+.sg-proto-raid-court .bonus-line {
+  position: absolute;
+  left: 74%;
+  top: 16%;
+  bottom: 26%;
+  width: 4px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(180deg, rgba(34, 211, 238, 0.9) 0 16px, transparent 16px 30px);
+}
+.sg-proto-raid-court .defender {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffb03a, #ff4d2e 62%, #b91c1c);
+  border: 2.5px solid rgba(255, 227, 214, 0.9);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 0 20px rgba(255, 77, 46, 0.45);
+}
+.sg-proto-shuttle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 52px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+}
+.sg-proto-shuttle .skirt {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 44px;
+  height: 38px;
+  margin-left: -22px;
+  clip-path: polygon(6% 0, 94% 0, 62% 100%, 38% 100%);
+  background:
+    repeating-linear-gradient(90deg, rgba(7, 18, 43, 0.35) 0 2px, transparent 2px 8px),
+    linear-gradient(180deg, #ffffff, #bcd4f2);
+}
+.sg-proto-shuttle .cork {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 22px;
+  height: 20px;
+  margin-left: -11px;
+  border-radius: 50% 50% 46% 46%;
+  background: radial-gradient(circle at 36% 28%, #ffffff, #ffd60a 70%, #d99a00);
+  box-shadow: 0 0 24px 4px rgba(255, 214, 10, 0.55);
+}
+.sg-proto-finish-tape {
+  position: absolute;
+  left: 72%;
+  top: 18%;
+  bottom: 30%;
+  width: 14px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  transform-origin: 50% 0;
+  background: repeating-linear-gradient(180deg, #ffd60a 0 22px, #07122b 22px 44px);
+  border-radius: 4px;
+  box-shadow: 0 0 30px rgba(255, 214, 10, 0.55);
+}
+.sg-proto-track-lines {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 22%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0 3px, transparent 3px 34px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.sg-proto-pool-lanes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  height: 34%;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(180deg, rgba(125, 211, 252, 0.16) 0 44px, rgba(34, 211, 238, 0.05) 44px 88px),
+    repeating-linear-gradient(180deg, transparent 0 40px, rgba(255, 255, 255, 0.75) 40px 45px, transparent 45px 88px);
+  border-top: 3px solid rgba(190, 242, 255, 0.8);
+  border-bottom: 3px solid rgba(190, 242, 255, 0.8);
+}
+.sg-proto-chess-board {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: min(300px, 78%);
+  aspect-ratio: 1;
+  margin-left: max(-150px, -39%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  border: 5px solid rgba(231, 229, 228, 0.85);
+  border-radius: 12px;
+  background: repeating-conic-gradient(rgba(231, 229, 228, 0.92) 0% 25%, rgba(20, 28, 52, 0.92) 0% 50%) 0 0 / 25% 25%;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+  transform: perspective(700px) rotateX(38deg);
+}
+.sg-proto-chess-piece {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  font-size: 140px;
+  line-height: 1;
+  color: #f8fafc;
+  text-shadow: 0 0 44px rgba(255, 214, 10, 0.65), 0 14px 0 rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+  transform: translateX(-50%);
+}
+.sg-proto-impact-ring {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  border-radius: 50%;
+  border: 5px solid color-mix(in srgb, var(--accent) 85%, #fff);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}

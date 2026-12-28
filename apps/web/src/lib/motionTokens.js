@@ -1,0 +1,158 @@
+/**
+ * Single-source Motion Tokens — Sports Ghuru Premium Animation Pack.
+ * Zero magic durations/easings inside celebration or toss components.
+ */
+export const MOTION_EASING = {
+    outExpo: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    inOutQuart: 'cubic-bezier(0.76, 0, 0.24, 1)',
+    spring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+};
+export const MOTION_DURATION_MS = {
+    micro: 140,
+    standard: 280,
+    slam: 420,
+    settle: 600,
+    celebrationPublic: 2400,
+    celebrationScorer: 1800,
+    tossFlip: 1600,
+    skipExit: 220, // < 300ms acceptance budget
+    stagger: 50,
+};
+export const MOTION_PHYSICS = {
+    overshootScale: 1.06,
+    shakeMaxPx: 6,
+    shakeCycles: 2,
+    shakeDurationMs: 180,
+    dprCap: 2,
+    cameraPushScale: 1.04,
+};
+export const PARTICLE_BUDGET_BY_TIER = {
+    high: 120,
+    mid: 70,
+    low: 0,
+};
+export const CELEBRATION_EVENT_PRIORITY = {
+    SERIES_WIN: 100,
+    MATCH_WIN: 98,
+    MVP_ANNOUNCED: 95,
+    HUNDRED: 90,
+    HAT_TRICK: 88,
+    FIVE_WICKET: 80,
+    FIFTY: 75,
+    SIX: 60,
+    WICKET: 60,
+    FOUR: 40,
+    MAIDEN: 20,
+};
+export const SIX_STORYBOARD_TIMELINE_MS = {
+    public: {
+        total: 2400,
+        anticipationEnd: 180,
+        flightEnd: 650,
+        slamEnd: 1070,
+        heroStart: 900,
+        heroEnd: 1400,
+        particlesEnd: 1700,
+        settleEnd: 2100,
+        shareStart: 2100,
+    },
+    scorer: {
+        total: 1800,
+        anticipationEnd: 140,
+        flightEnd: 480,
+        slamEnd: 820,
+        heroStart: 680,
+        heroEnd: 1120,
+        particlesEnd: 1350,
+        settleEnd: 1580,
+        shareStart: 1580,
+    },
+};
+export const TEAM_COLOR_PRESETS = {
+    yellow: {
+        key: 'yellow',
+        label: 'Yellow (CSK)',
+        primary: '#facc15',
+        secondary: '#fde047',
+        glow: 'rgba(250, 204, 21, 0.45)',
+        gradientFrom: '#fef08a',
+        gradientTo: '#eab308',
+        onPrimary: '#060b19',
+    },
+    red: {
+        key: 'red',
+        label: 'Red (RCB)',
+        primary: '#ef4444',
+        secondary: '#fca5a5',
+        glow: 'rgba(239, 68, 68, 0.45)',
+        gradientFrom: '#fecaca',
+        gradientTo: '#ef4444',
+        onPrimary: '#ffffff',
+    },
+    blue: {
+        key: 'blue',
+        label: 'Blue (MI)',
+        primary: '#3b82f6',
+        secondary: '#93c5fd',
+        glow: 'rgba(59, 130, 246, 0.45)',
+        gradientFrom: '#bfdbfe',
+        gradientTo: '#3b82f6',
+        onPrimary: '#ffffff',
+    },
+    purple: {
+        key: 'purple',
+        label: 'Purple (KKR)',
+        primary: '#a855f7',
+        secondary: '#e9d5ff',
+        glow: 'rgba(168, 85, 247, 0.45)',
+        gradientFrom: '#e9d5ff',
+        gradientTo: '#a855f7',
+        onPrimary: '#ffffff',
+    },
+};
+export function isDataSaverActive() {
+    if (typeof navigator === 'undefined')
+        return false;
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!conn)
+        return false;
+    if (conn.saveData === true)
+        return true;
+    const eff = String(conn.effectiveType || '').toLowerCase();
+    return eff === 'slow-2g' || eff === '2g';
+}
+const AUTO_TIER_KEY = 'sg_motion_auto_tier_v1';
+export function recordSlowFrameDowngrade() {
+    try {
+        sessionStorage.setItem(AUTO_TIER_KEY, 'low');
+    }
+    catch { }
+}
+export function detectDeviceMotionTier() {
+    if (typeof window !== 'undefined') {
+        try {
+            if (sessionStorage.getItem(AUTO_TIER_KEY) === 'low')
+                return 'low';
+        }
+        catch { }
+    }
+    if (isDataSaverActive())
+        return 'low';
+    if (typeof navigator === 'undefined')
+        return 'mid';
+    const cores = Number(navigator.hardwareConcurrency || 4);
+    const mem = Number(navigator.deviceMemory || 4);
+    if (cores <= 2 || mem <= 2)
+        return 'low';
+    if (cores >= 8 && mem >= 6)
+        return 'high';
+    return 'mid';
+}
+export function resolveHeroNameSizeClass(name) {
+    const len = String(name || '').trim().length;
+    if (len <= 14)
+        return 'text-2xl sm:text-3xl';
+    if (len <= 24)
+        return 'text-xl sm:text-2xl';
+    return 'text-base sm:text-xl leading-snug';
+}

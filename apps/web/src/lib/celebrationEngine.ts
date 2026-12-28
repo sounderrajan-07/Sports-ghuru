@@ -16,11 +16,50 @@ export type CelebrationEventType =
   | 'MAIDEN'
   | 'MATCH_WIN'
   | 'SERIES_WIN'
-  | 'MVP_ANNOUNCED';
+  | 'MVP_ANNOUNCED'
+  // Kabaddi
+  | 'SUPER_RAID'
+  | 'SUPER_TACKLE'
+  | 'ALL_OUT'
+  // Football / Hockey
+  | 'GOAL'
+  | 'SAVED'
+  | 'HOCKEY_GOAL'
+  | 'HOCKEY_HAT_TRICK'
+  | 'HOCKEY_SAVED'
+  // Badminton / Volleyball / Tennis / Table Tennis
+  | 'SMASH'
+  | 'MATCH_POINT'
+  | 'COMEBACK'
+  | 'SUPER_SPIKE'
+  | 'ACE'
+  | 'BLOCK'
+  | 'TENNIS_ACE'
+  | 'BREAK_POINT'
+  | 'TENNIS_MATCH_POINT'
+  | 'TT_SMASH'
+  | 'DEUCE'
+  | 'TT_MATCH_POINT'
+  // Basketball
+  | 'SLAM_DUNK'
+  | 'THREE_POINTER'
+  | 'BUZZER_BEATER'
+  // Athletics / Swimming
+  | 'GOLD'
+  | 'NEW_RECORD'
+  | 'PHOTO_FINISH'
+  | 'SWIM_GOLD'
+  | 'SWIM_RECORD'
+  | 'FINAL_TOUCH'
+  // Chess
+  | 'CHECKMATE'
+  | 'CHECK'
+  | 'BRILLIANT_MOVE';
 
 export interface CelebrationEventPayload {
   eventId: string;
   matchId: string;
+  sport?: string;
   ballRef?: string;
   eventType: CelebrationEventType;
   playerName: string;
@@ -284,7 +323,91 @@ export function buildCelebrationPayloadFromMatchEvent(
     };
   }
 
-  if (match.sport !== 'Cricket' || latest.eventType !== 'BALL') return null;
+  // All non-cricket sports (11 sports wired directly to real engine events!)
+  if (match.sport !== 'Cricket') {
+    const evType = String(latest.eventType || '').toUpperCase();
+    const sportName = String(match.sport || '');
+    const sp = sportName.toLowerCase();
+    const actor = String(latest.actorName || latest.teamName || match.team1Name || 'Player');
+    const team = String(latest.teamName || match.team1Name || 'Team');
+    const short = team === match.team1Name ? match.team1Short || team.slice(0, 3).toUpperCase() : match.team2Short || team.slice(0, 3).toUpperCase();
+    const teamColor = team === match.team1Name ? match.team1Color : match.team2Color;
+    const pl =
+      latest.payload && typeof latest.payload === 'object'
+        ? latest.payload
+        : typeof latest.payloadJson === 'string'
+          ? (() => { try { return JSON.parse(latest.payloadJson); } catch { return {}; } })()
+          : {};
+    const t1Pts = Number(match.state?.team1Score ?? match.state?.team1Total ?? match.state?.score?.team1 ?? 0);
+    const t2Pts = Number(match.state?.team2Score ?? match.state?.team2Total ?? match.state?.score?.team2 ?? 0);
+    const isT1 = team === match.team1Name;
+    const scoreAfter = isT1 ? t1Pts : t2Pts;
+    const scoreBefore = Math.max(0, scoreAfter - Math.max(0, Number(latest.value || 1)));
+
+    let mapped: CelebrationEventType | null = null;
+    if (sp.includes('kabaddi')) {
+      if (evType === 'ALL_OUT') mapped = 'ALL_OUT';
+      else if (evType === 'SUPER_TACKLE') mapped = 'SUPER_TACKLE';
+      else if (evType === 'SUPER_RAID' || (evType === 'RAID_RESULT' && Number(latest.value || pl.points || 0) >= 3)) mapped = 'SUPER_RAID';
+    } else if (sp.includes('football') || sp.includes('soccer')) {
+      if (evType === 'GOAL' || evType === 'PENALTY_GOAL') mapped = 'GOAL';
+      else if (evType === 'PENALTY_SAVED' || evType === 'SAVE') mapped = 'SAVED';
+    } else if (sp.includes('hockey')) {
+      if (evType === 'GOAL' || evType === 'PC_GOAL' || evType === 'PENALTY_STROKE_GOAL' || evType === 'SHOOTOUT_GOAL') mapped = 'HOCKEY_GOAL';
+      else if (evType === 'PC_SAVED' || evType === 'PS_SAVED') mapped = 'HOCKEY_SAVED';
+    } else if (sp.includes('basketball')) {
+      if (evType === 'BUZZER_BEATER') mapped = 'BUZZER_BEATER';
+      else if (evType === 'THREE_POINTER') mapped = 'THREE_POINTER';
+      else if (evType === 'SLAM_DUNK' || evType === 'DUNK' || pl.isDunk) mapped = 'SLAM_DUNK';
+    } else if (sp.includes('badminton')) {
+      if (evType === 'SMASH_WINNER' || evType === 'SMASH') mapped = 'SMASH';
+      else if (evType === 'MATCH_POINT') mapped = 'MATCH_POINT';
+      else if (evType === 'COMEBACK') mapped = 'COMEBACK';
+    } else if (sp.includes('volleyball')) {
+      if (evType === 'SPIKE' || evType === 'SUPER_SPIKE' || pl.isSpike) mapped = 'SUPER_SPIKE';
+      else if (evType === 'ACE') mapped = 'ACE';
+      else if (evType === 'BLOCK') mapped = 'BLOCK';
+    } else if (sp.includes('table')) {
+      if (evType === 'SMASH' || evType === 'SMASH_WINNER') mapped = 'TT_SMASH';
+      else if (evType === 'DEUCE') mapped = 'DEUCE';
+      else if (evType === 'MATCH_POINT') mapped = 'TT_MATCH_POINT';
+    } else if (sp.includes('tennis')) {
+      if (evType === 'ACE') mapped = 'TENNIS_ACE';
+      else if (evType === 'BREAK_POINT') mapped = 'BREAK_POINT';
+      else if (evType === 'MATCH_POINT') mapped = 'TENNIS_MATCH_POINT';
+    } else if (sp.includes('athletic')) {
+      if (evType === 'CLAIM_RECORD' || pl.isRecord) mapped = 'NEW_RECORD';
+      else if (evType === 'TRACK_RESULT' && Number(pl.position || pl.rank || 0) === 1) mapped = 'GOLD';
+      else if (pl.isPhotoFinish) mapped = 'PHOTO_FINISH';
+    } else if (sp.includes('swim')) {
+      if (evType === 'CLAIM_RECORD' || pl.isRecord) mapped = 'SWIM_RECORD';
+      else if (evType === 'SWIM_RESULT' && Number(pl.position || pl.rank || 0) === 1) mapped = 'SWIM_GOLD';
+      else if (pl.isFinalTouch) mapped = 'FINAL_TOUCH';
+    } else if (sp.includes('chess')) {
+      if (evType === 'RESULT' && /mate/i.test(String(pl.reason || pl.result || ''))) mapped = 'CHECKMATE';
+      else if (evType === 'FLAG_FALL') mapped = 'CHECK';
+      else if (pl.isBrilliant) mapped = 'BRILLIANT_MOVE';
+    }
+
+    if (!mapped) return null;
+    return {
+      eventId: String(latest.id || `${mapped}-${Date.now()}`),
+      matchId: match.id,
+      sport: sportName,
+      eventType: mapped,
+      playerName: actor,
+      teamName: team,
+      teamShort: short,
+      teamColor,
+      playerScore: latest.commentary || pl.detail || undefined,
+      teamScoreBefore: scoreBefore,
+      teamScoreAfter: scoreAfter,
+      wicketsAfter: 0,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  if (latest.eventType !== 'BALL') return null;
   const p =
     latest.payload && typeof latest.payload === 'object'
       ? latest.payload

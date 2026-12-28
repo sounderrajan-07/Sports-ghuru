@@ -17,6 +17,11 @@ import {
   type CelebrationEventPayload,
   type CelebrationSettings,
 } from '../../lib/celebrationEngine.js';
+import { resolveKindForEvent } from '../../lib/sportCelebrationSpecs.js';
+import {
+  getSportMomentConfig,
+  runMultiSportCelebration,
+} from '../../lib/multiSportCelebrationRunner.js';
 
 interface CelebrationStageProps {
   event: CelebrationEventPayload | null;
@@ -25,137 +30,13 @@ interface CelebrationStageProps {
   onShareMoment?: (event: CelebrationEventPayload) => void;
 }
 
-interface MomentTheme {
-  accent: string;
-  accent2: string;
-  heroEn: string;
-  heroTa: string;
-  shareTitle: string;
-  confetti: string[];
-  confettiCount: number;
-  vibrate: number[];
-}
-
-const THEMES: Record<string, MomentTheme> = {
-  SIX: {
-    accent: '#ffd60a',
-    accent2: '#ff8a00',
-    heroEn: 'Six!',
-    heroTa: 'ஆறு!',
-    shareTitle: 'Share this moment',
-    confetti: ['#ffd60a', '#ffffff', '#22d3ee', '#ff8a00'],
-    confettiCount: 72,
-    vibrate: [30, 40, 70],
-  },
-  FOUR: {
-    accent: '#00e5a0',
-    accent2: '#22d3ee',
-    heroEn: 'Four!',
-    heroTa: 'நான்கு!',
-    shareTitle: 'Share this moment',
-    confetti: ['#00e5a0', '#22d3ee', '#ffffff'],
-    confettiCount: 40,
-    vibrate: [25],
-  },
-  WICKET: {
-    accent: '#ff5a2e',
-    accent2: '#ff8a00',
-    heroEn: 'Wicket!',
-    heroTa: 'விக்கெட்!',
-    shareTitle: 'Share this moment',
-    confetti: ['#ff5a2e', '#ff8a00', '#ffffff'],
-    confettiCount: 34,
-    vibrate: [55, 35, 85],
-  },
-  FIFTY: {
-    accent: '#ffc21c',
-    accent2: '#ffe45c',
-    heroEn: 'Fifty!',
-    heroTa: 'ஐம்பது!',
-    shareTitle: 'Download milestone poster',
-    confetti: ['#ffc21c', '#ffe45c', '#ffffff', '#ff8a00'],
-    confettiCount: 110,
-    vibrate: [40, 50, 40, 50, 90],
-  },
-  HUNDRED: {
-    accent: '#ffc21c',
-    accent2: '#ffe45c',
-    heroEn: 'Hundred!',
-    heroTa: 'சதம்!',
-    shareTitle: 'Download century poster',
-    confetti: ['#ffc21c', '#ffe45c', '#ffffff', '#00e5a0', '#22d3ee'],
-    confettiCount: 120,
-    vibrate: [40, 50, 40, 50, 100],
-  },
-  FIVE_WICKET: {
-    accent: '#ffc21c',
-    accent2: '#ff5a2e',
-    heroEn: 'Five-for!',
-    heroTa: '5 விக்கெட்!',
-    shareTitle: 'Download 5-for poster',
-    confetti: ['#ffc21c', '#ff5a2e', '#ffffff', '#ff8a00'],
-    confettiCount: 90,
-    vibrate: [55, 35, 55, 35, 90],
-  },
-  HAT_TRICK: {
-    accent: '#ffc21c',
-    accent2: '#22d3ee',
-    heroEn: 'Hat-trick!',
-    heroTa: 'ஹாட்ரிக்!',
-    shareTitle: 'Share hat-trick poster',
-    confetti: ['#ffc21c', '#ff5a2e', '#22d3ee', '#ffffff'],
-    confettiCount: 100,
-    vibrate: [45, 30, 45, 30, 90],
-  },
-  MATCH_WIN: {
-    accent: '#00e5a0',
-    accent2: '#ffc21c',
-    heroEn: 'Victory!',
-    heroTa: 'வெற்றி!',
-    shareTitle: 'Share victory poster',
-    confetti: ['#ffc21c', '#00e5a0', '#22d3ee', '#ffffff'],
-    confettiCount: 115,
-    vibrate: [40, 40, 60, 40, 100],
-  },
-  SERIES_WIN: {
-    accent: '#ffc21c',
-    accent2: '#00e5a0',
-    heroEn: 'Series Won!',
-    heroTa: 'தொடர் வெற்றி!',
-    shareTitle: 'Share series poster',
-    confetti: ['#ffc21c', '#ffe45c', '#00e5a0', '#22d3ee', '#ffffff'],
-    confettiCount: 120,
-    vibrate: [50, 40, 50, 40, 110],
-  },
-  MVP_ANNOUNCED: {
-    accent: '#ffc21c',
-    accent2: '#22d3ee',
-    heroEn: 'MVP!',
-    heroTa: 'ஆட்டநாயகன்!',
-    shareTitle: 'Share MVP card',
-    confetti: ['#ffc21c', '#22d3ee', '#00e5a0', '#ffffff'],
-    confettiCount: 96,
-    vibrate: [40, 40, 80],
-  },
-  MAIDEN: {
-    accent: '#00e5a0',
-    accent2: '#22d3ee',
-    heroEn: 'Maiden!',
-    heroTa: 'மெய்டன்!',
-    shareTitle: 'Share this moment',
-    confetti: [],
-    confettiCount: 0,
-    vibrate: [],
-  },
-};
-
-function playOptionalTone(enabled: boolean, isWicket: boolean) {
+function playOptionalTone(enabled: boolean, isWicketOrDefense: boolean) {
   if (!enabled) return;
   try {
     const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const notes = isWicket ? [392, 294] : [523.25, 659.25];
+    const notes = isWicketOrDefense ? [392, 294] : [523.25, 659.25];
     notes.forEach((f, idx) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -169,10 +50,6 @@ function playOptionalTone(enabled: boolean, isWicket: boolean) {
       osc.stop(ctx.currentTime + idx * 0.09 + 0.22);
     });
   } catch {}
-}
-
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
 }
 
 const WaIcon = () => (
@@ -194,9 +71,9 @@ const DlIcon = () => (
 );
 
 /**
- * Production Celebration Stage — powered by the Sports Ghuru WAAPI prototype choreography.
- * Portal layer above controls & bottom nav; restores focus on exit; tap-anywhere skip <300ms;
- * respects Full/Subtle/Off, data-saver, device tier, reduced-motion, and sound-off default.
+ * Unified Live Celebration Stage for ALL 12 Sports.
+ * Uses the exact shared WAAPI choreography engine from the prototype;
+ * preserves queue dedup, Full/Subtle/Off, data-saver, sound-off default, focus restore, and <300ms skip.
  */
 export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   event,
@@ -212,8 +89,8 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const shakeRef = useRef<HTMLDivElement | null>(null);
   const raysRef = useRef<HTMLDivElement | null>(null);
-  const flashRef = useRef<HTMLDivElement | null>(null);
   const darkenRef = useRef<HTMLDivElement | null>(null);
+  const flashRef = useRef<HTMLDivElement | null>(null);
   const groundRef = useRef<HTMLDivElement | null>(null);
   const ropeRef = useRef<HTMLDivElement | null>(null);
   const stumpsRef = useRef<HTMLDivElement | null>(null);
@@ -227,6 +104,17 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   const ghost0Ref = useRef<HTMLDivElement | null>(null);
   const ghost1Ref = useRef<HTMLDivElement | null>(null);
   const ghost2Ref = useRef<HTMLDivElement | null>(null);
+  const goalNetRef = useRef<HTMLDivElement | null>(null);
+  const hoopRef = useRef<HTMLDivElement | null>(null);
+  const courtNetRef = useRef<HTMLDivElement | null>(null);
+  const raidCourtRef = useRef<HTMLDivElement | null>(null);
+  const shuttleRef = useRef<HTMLDivElement | null>(null);
+  const trackLinesRef = useRef<HTMLDivElement | null>(null);
+  const finishTapeRef = useRef<HTMLDivElement | null>(null);
+  const poolLanesRef = useRef<HTMLDivElement | null>(null);
+  const chessBoardRef = useRef<HTMLDivElement | null>(null);
+  const chessPieceRef = useRef<HTMLDivElement | null>(null);
+  const impactRingRef = useRef<HTMLDivElement | null>(null);
   const confettiRef = useRef<HTMLDivElement | null>(null);
   const bigCountRef = useRef<HTMLDivElement | null>(null);
   const heroWordRef = useRef<HTMLHeadingElement | null>(null);
@@ -261,17 +149,19 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
     settings.tierOverride === 'auto' ? detectDeviceMotionTier() : settings.tierOverride;
 
   const evType = event?.eventType || 'SIX';
-  const theme = THEMES[evType] || THEMES.SIX;
+  const kind = resolveKindForEvent(evType, event?.sport);
+  const cfg = getSportMomentConfig(kind);
   const isWicket = evType === 'WICKET';
-  const isFour = evType === 'FOUR';
   const isMaiden = evType === 'MAIDEN';
-  const isFifty = evType === 'FIFTY';
-  const isHundred = evType === 'HUNDRED';
+  const isMilestone = evType === 'FIFTY' || evType === 'HUNDRED';
+  const isHatTrickCount = evType === 'HAT_TRICK' && (kind === 'hattrick' || kind === 'hockeyhat');
+  const isBuzzer = kind === 'buzzer';
+  const isBigCount = isMilestone || isHatTrickCount || isBuzzer;
   const isFiveFor = evType === 'FIVE_WICKET';
   const isHatTrick = evType === 'HAT_TRICK';
   const isWin = evType === 'MATCH_WIN' || evType === 'SERIES_WIN';
   const isMvp = evType === 'MVP_ANNOUNCED';
-  const isMilestone = isFifty || isHundred;
+  const isCricket = !event?.sport || /cricket/i.test(event.sport);
 
   const cleanupAnimations = () => {
     timersRef.current.forEach((t) => window.clearTimeout(t));
@@ -325,200 +215,24 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
     setShowSettings(false);
     setIsExiting(false);
 
-    // Subtle / Maiden non-blocking top banner
     if (isMaiden || effectiveIntensity === 'Subtle') {
-      timersRef.current.push(
-        window.setTimeout(() => handleSkip(), isMaiden ? 1400 : 1800)
-      );
+      timersRef.current.push(window.setTimeout(handleSkip, isMaiden ? 1400 : 1800));
       return cleanupAnimations;
     }
 
-    // Full WAAPI choreography
     const later = (fn: () => void, ms: number) => {
       const t = window.setTimeout(fn, ms);
       timersRef.current.push(t);
       return t;
     };
-    const runAnim = (el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+    const anim = (el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
       if (!el || typeof (el as HTMLElement).animate !== 'function') return null;
       const a = (el as HTMLElement).animate(frames, opts);
       animsRef.current.push(a);
       return a;
     };
-    const countUp = (el: HTMLElement | null, from: number, to: number, duration: number, delay: number) => {
-      if (!el) return;
-      if (from === to) {
-        el.textContent = String(to);
-        return;
-      }
-      later(() => {
-        let start: number | null = null;
-        const step = (ts: number) => {
-          if (start === null) start = ts;
-          const p = Math.min(1, (ts - start) / duration);
-          el.textContent = String(Math.round(from + (to - from) * easeOutCubic(p)));
-          if (p < 1) rafsRef.current.push(window.requestAnimationFrame(step));
-        };
-        rafsRef.current.push(window.requestAnimationFrame(step));
-      }, delay);
-    };
 
-    const spawnConfetti = (colors: string[], requestedCount: number) => {
-      if (reducedMotion || !confettiRef.current || tier === 'low') return;
-      const budget = Math.min(requestedCount, PARTICLE_BUDGET_BY_TIER[tier]);
-      if (budget <= 0) return;
-      const h = rootRef.current?.clientHeight || window.innerHeight;
-      for (let i = 0; i < budget; i++) {
-        const p = document.createElement('span');
-        p.className = 'sg-proto-confetti';
-        const size = 7 + Math.random() * 7;
-        p.style.left = `${Math.random() * 100}%`;
-        p.style.width = `${size}px`;
-        p.style.height = `${size * (0.45 + Math.random() * 0.9)}px`;
-        p.style.background = colors[i % colors.length];
-        if (Math.random() > 0.72) p.style.borderRadius = '50%';
-        confettiRef.current.appendChild(p);
-        const drift = (Math.random() - 0.5) * 150;
-        const spin = (Math.random() - 0.5) * 900;
-        runAnim(
-          p,
-          [
-            { transform: 'translate3d(0,-6vh,0) rotate(0deg)', opacity: 1 },
-            { transform: `translate3d(${drift}px,${h + 90}px,0) rotate(${spin}deg)`, opacity: 0.9 },
-          ],
-          {
-            duration: 1650 + Math.random() * 1050,
-            delay: Math.random() * 380,
-            easing: 'cubic-bezier(.22,.61,.36,1)',
-            fill: 'both',
-          }
-        );
-      }
-    };
-
-    const ballFlight = (frames: Keyframe[], duration: number, delay: number) => {
-      runAnim(ballRef.current, frames, { duration, delay, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'both' });
-      if (reducedMotion) return;
-      [ghost0Ref.current, ghost1Ref.current, ghost2Ref.current].forEach((g, i) => {
-        const gf: Keyframe[] = frames.map((f, idx) => ({
-          transform: f.transform,
-          opacity: idx === 0 || idx === frames.length - 1 ? 0 : 0.42 - i * 0.12,
-          offset: f.offset,
-        }));
-        runAnim(g, gf, {
-          duration,
-          delay: delay + 55 * (i + 1),
-          easing: 'cubic-bezier(.3,.6,.4,1)',
-          fill: 'both',
-        });
-      });
-    };
-
-    const rise = (el: Element | null, delay: number, fromY = 30) => {
-      runAnim(
-        el,
-        [
-          { transform: `translateY(${fromY}px)`, opacity: 0 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        { duration: reducedMotion ? 360 : 520, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-    };
-
-    const slam = (delay: number) => {
-      runAnim(
-        raysRef.current,
-        [
-          { transform: 'scale(.55) rotate(0deg)', opacity: 0 },
-          { transform: 'scale(1.04) rotate(9deg)', opacity: 0.95, offset: 0.55 },
-          { transform: 'scale(1.12) rotate(20deg)', opacity: 0.75 },
-        ],
-        { duration: 2400, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-
-      if (reducedMotion) {
-        runAnim(
-          heroWordRef.current,
-          [
-            { transform: 'scale(1.05)', opacity: 0 },
-            { transform: 'scale(1)', opacity: 1 },
-          ],
-          { duration: 400, delay, easing: 'ease-out', fill: 'both' }
-        );
-      } else {
-        runAnim(
-          heroWordRef.current,
-          [
-            { transform: 'translateY(-34px) scale(2.55)', opacity: 0 },
-            { transform: 'translateY(0) scale(.93)', opacity: 1, offset: 0.52 },
-            { transform: 'translateY(-5px) scale(1.045)', opacity: 1, offset: 0.74 },
-            { transform: 'translateY(0) scale(1)', opacity: 1 },
-          ],
-          { duration: 560, delay, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }
-        );
-        runAnim(
-          flashRef.current,
-          [{ opacity: 0 }, { opacity: 0.34, offset: 0.3 }, { opacity: 0 }],
-          { duration: 340, delay: delay + 120, easing: 'ease-out', fill: 'both' }
-        );
-        if (tier !== 'low') {
-          runAnim(
-            shakeRef.current,
-            [
-              { transform: 'translate(0,0)' },
-              { transform: 'translate(-7px,4px)', offset: 0.25 },
-              { transform: 'translate(6px,-4px)', offset: 0.5 },
-              { transform: 'translate(-3px,2px)', offset: 0.75 },
-              { transform: 'translate(0,0)' },
-            ],
-            { duration: 320, delay: delay + 130, easing: 'ease-out', fill: 'both' }
-          );
-        }
-      }
-
-      runAnim(
-        heroTamilRef.current,
-        [
-          { transform: 'translateY(18px) scale(.85)', opacity: 0 },
-          { transform: 'translateY(0) scale(1)', opacity: 1 },
-        ],
-        { duration: 460, delay: delay + 190, easing: 'cubic-bezier(.2,.9,.3,1.25)', fill: 'both' }
-      );
-
-      later(() => {
-        playOptionalTone(settings.soundEnabled, isWicket);
-        if (settings.hapticsEnabled && !reducedMotion && tier !== 'low' && navigator.vibrate) {
-          try { navigator.vibrate(theme.vibrate); } catch {}
-        }
-        spawnConfetti(theme.confetti, theme.confettiCount);
-      }, delay + (reducedMotion ? 60 : 170));
-    };
-
-    const runsBefore = Number(event.teamScoreBefore ?? event.teamScoreAfter ?? 0);
-    const runsAfter = Number(event.teamScoreAfter ?? runsBefore);
-    const settle = (delay: number) => {
-      if (isWicket) rise(dismissalRef.current, delay - 60, 22);
-      if (extrasRef.current) rise(extrasRef.current, delay - 30, 20);
-      rise(playerRef.current, delay, 34);
-      rise(statsRef.current, delay + 110, 24);
-      rise(scoreChipRef.current, delay + 220, 24);
-      countUp(scoreNumRef.current, runsBefore, runsAfter, 720, delay + 260);
-    };
-
-    const shareIn = (delay: number) => {
-      if (variant !== 'public') return;
-      runAnim(
-        sharePillRef.current,
-        [
-          { transform: 'translateY(130%)', opacity: 0 },
-          { transform: 'translateY(-6px)', opacity: 1, offset: 0.72 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        { duration: reducedMotion ? 380 : 620, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-    };
-
-    // Simple frame-rate monitor to degrade particles smoothly if struggling
+    // Frame-rate guard
     let slowFrames = 0;
     let lastTs = performance.now();
     const probe = (ts: number) => {
@@ -536,141 +250,78 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
     };
     rafsRef.current.push(window.requestAnimationFrame(probe));
 
-    const w = rootRef.current?.clientWidth || window.innerWidth;
-    const h = rootRef.current?.clientHeight || window.innerHeight;
-    const speedScale = variant === 'scorer' ? 0.76 : 1;
+    const defenders = raidCourtRef.current
+      ? Array.from(raidCourtRef.current.querySelectorAll<HTMLElement>('.defender'))
+      : [];
 
-    if (evType === 'SIX') {
-      runAnim(darkenRef.current, [{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0 }], {
-        duration: 700,
-        easing: 'ease-out',
-        fill: 'both',
-      });
-      ballFlight(
-        [
-          { transform: `translate(-70px,${h * 0.66}px) scale(.75)`, opacity: 0 },
-          { transform: `translate(${w * 0.26}px,${h * 0.34}px) scale(1.05)`, opacity: 1, offset: 0.38 },
-          { transform: `translate(${w * 0.58}px,${h * 0.15}px) scale(1.3)`, opacity: 1, offset: 0.68 },
-          { transform: `translate(${w + 80}px,${h * 0.3}px) scale(1.45)`, opacity: 0 },
-        ],
-        reducedMotion ? 700 : 640,
-        20
-      );
-      slam(Math.round(270 * speedScale));
-      settle(Math.round(760 * speedScale));
-      shareIn(1500);
-      later(handleSkip, variant === 'scorer' ? 2100 : 3100);
-    } else if (isFour) {
-      const y = h * 0.63 - 17;
-      runAnim(groundRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: 'both' });
-      ballFlight(
-        [
-          { transform: `translate(-70px,${y}px) scale(.9)`, opacity: 0 },
-          { transform: `translate(${w * 0.3}px,${y - 16}px) scale(1)`, opacity: 1, offset: 0.34 },
-          { transform: `translate(${w * 0.62}px,${y}px) scale(1.05)`, opacity: 1, offset: 0.64 },
-          { transform: `translate(${w + 80}px,${y - 8}px) scale(1.1)`, opacity: 0 },
-        ],
-        reducedMotion ? 700 : 540,
-        10
-      );
-      runAnim(
-        ropeRef.current,
-        [
-          { transform: 'scaleX(0)', opacity: 0 },
-          { transform: 'scaleX(1)', opacity: 1, offset: 0.55 },
-          { transform: 'scaleX(1)', opacity: 0.85 },
-        ],
-        { duration: 900, delay: 300, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      slam(Math.round(430 * speedScale));
-      settle(Math.round(880 * speedScale));
-      shareIn(1450);
-      later(handleSkip, variant === 'scorer' ? 1850 : 2700);
-    } else if (isWicket) {
-      runAnim(
-        stumpsRef.current,
-        [
-          { transform: 'translateY(46px) scale(.92)', opacity: 0 },
-          { transform: 'translateY(0) scale(1)', opacity: 1 },
-        ],
-        { duration: 380, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      ballFlight(
-        [
-          { transform: `translate(-70px,${h * 0.58}px) scale(.85)`, opacity: 0 },
-          { transform: `translate(${w * 0.3}px,${h * 0.47}px) scale(1)`, opacity: 1, offset: 0.55 },
-          { transform: `translate(${w / 2 - 17}px,${h * 0.28 + 66}px) scale(1.12)`, opacity: 1, offset: 0.92 },
-          { transform: `translate(${w / 2 + 60}px,${h * 0.28 + 30}px) scale(1)`, opacity: 0 },
-        ],
-        reducedMotion ? 650 : 560,
-        140
-      );
-      const hit = Math.round((reducedMotion ? 620 : 640) * speedScale);
-      const parts: [Element | null, string][] = [
-        [s2Ref.current, 'translate(52px,-118px) rotate(138deg)'],
-        [s1Ref.current, 'translate(-38px,14px) rotate(-52deg)'],
-        [s3Ref.current, 'translate(44px,10px) rotate(46deg)'],
-        [b1Ref.current, 'translate(-86px,-132px) rotate(-260deg)'],
-        [b2Ref.current, 'translate(96px,-156px) rotate(320deg)'],
-      ];
-      parts.forEach(([el, tf]) => {
-        runAnim(
-          el,
-          [
-            { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
-            { transform: tf, opacity: reducedMotion ? 0.4 : 1 },
-          ],
-          { duration: reducedMotion ? 500 : 780, delay: hit, easing: 'cubic-bezier(.18,.7,.3,1)', fill: 'both' }
-        );
-      });
-      runAnim(stumpsRef.current, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: 420,
-        delay: hit + 760,
-        easing: 'ease-out',
-        fill: 'both',
-      });
-      slam(hit + 90);
-      settle(hit + 560);
-      shareIn(1750);
-      later(handleSkip, variant === 'scorer' ? 2300 : 3300);
-    } else if (isMilestone) {
-      const target = event.milestoneCountTarget || (isHundred ? 100 : 50);
-      if (bigCountRef.current) bigCountRef.current.textContent = '0';
-      runAnim(
-        batRef.current,
-        [
-          { transform: 'translateY(70px) rotate(26deg)', opacity: 0 },
-          { transform: 'translateY(0) rotate(-14deg)', opacity: 0.95, offset: 0.62 },
-          { transform: 'translateY(-16px) rotate(-34deg)', opacity: 0.95 },
-        ],
-        { duration: reducedMotion ? 700 : 1250, delay: 120, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      runAnim(
-        bigCountRef.current,
-        [
-          { transform: 'scale(.6)', opacity: 0 },
-          { transform: 'scale(1)', opacity: 1, offset: 0.3 },
-          { transform: 'scale(.72)', opacity: 1 },
-        ],
-        { duration: 1250, delay: 60, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      countUp(bigCountRef.current, 0, target, reducedMotion ? 500 : 950, 140);
-      slam(1120);
-      settle(1620);
-      shareIn(2150);
-      later(handleSkip, variant === 'scorer' ? 2900 : 3800);
-    } else {
-      // FIVE_WICKET / HAT_TRICK / MATCH_WIN / SERIES_WIN / MVP_ANNOUNCED
-      runAnim(darkenRef.current, [{ opacity: 0 }, { opacity: 0.48, offset: 0.45 }, { opacity: 0 }], {
-        duration: 650,
-        easing: 'ease-out',
-        fill: 'both',
-      });
-      slam(220);
-      settle(680);
-      shareIn(1550);
-      later(handleSkip, variant === 'scorer' ? 2500 : evType === 'SERIES_WIN' ? 3900 : 3500);
-    }
+    const runsBefore = Number(event.teamScoreBefore ?? event.teamScoreAfter ?? 0);
+    const runsAfter = Number(event.teamScoreAfter ?? runsBefore);
+
+    runMultiSportCelebration(
+      {
+        stage: rootRef.current,
+        shake: shakeRef.current,
+        rays: raysRef.current,
+        darken: darkenRef.current,
+        flash: flashRef.current,
+        ground: groundRef.current,
+        rope: ropeRef.current,
+        stumps: stumpsRef.current,
+        s1: s1Ref.current,
+        s2: s2Ref.current,
+        s3: s3Ref.current,
+        b1: b1Ref.current,
+        b2: b2Ref.current,
+        bat: batRef.current,
+        ball: ballRef.current,
+        ghosts: [ghost0Ref.current, ghost1Ref.current, ghost2Ref.current],
+        goalNet: goalNetRef.current,
+        hoop: hoopRef.current,
+        courtNet: courtNetRef.current,
+        raidCourt: raidCourtRef.current,
+        defenders,
+        shuttle: shuttleRef.current,
+        trackLines: trackLinesRef.current,
+        finishTape: finishTapeRef.current,
+        poolLanes: poolLanesRef.current,
+        chessBoard: chessBoardRef.current,
+        chessPiece: chessPieceRef.current,
+        impactRing: impactRingRef.current,
+        confettiLayer: confettiRef.current,
+        bigCount: bigCountRef.current,
+        heroWord: heroWordRef.current,
+        heroTamil: heroTamilRef.current,
+        dismissal: dismissalRef.current,
+        extras: extrasRef.current,
+        player: playerRef.current,
+        stats: statsRef.current,
+        scoreChip: scoreChipRef.current,
+        scoreNum: scoreNumRef.current,
+        sharePill: sharePillRef.current,
+      },
+      {
+        kind,
+        cfg,
+        reducedMotion,
+        allowShake: tier !== 'low',
+        confettiCap: tier === 'low' ? 0 : PARTICLE_BUDGET_BY_TIER[tier],
+        speedScale: variant === 'scorer' ? 0.78 : 1,
+        scoreFrom: runsBefore,
+        scoreTo: runsAfter,
+        milestoneTarget: event.milestoneCountTarget || (evType === 'HUNDRED' ? 100 : 50),
+        showShare: variant === 'public',
+        onImpact: () => playOptionalTone(settings.soundEnabled, isWicket || kind === 'tackle' || kind === 'block' || kind === 'saved'),
+        onFinish: handleSkip,
+        later,
+        anim,
+        rafPush: (id) => rafsRef.current.push(id),
+        vibrate: (pat) => {
+          if (settings.hapticsEnabled && !reducedMotion && tier !== 'low' && navigator.vibrate) {
+            try { navigator.vibrate(pat); } catch {}
+          }
+        },
+      }
+    );
 
     rootRef.current?.focus({ preventScroll: true });
     return cleanupAnimations;
@@ -684,7 +335,6 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
     saveCelebrationSettings(next);
   };
 
-  // MAIDEN or Subtle intensity: compact non-blocking top banner
   if (isMaiden || effectiveIntensity === 'Subtle') {
     return createPortal(
       <div
@@ -694,14 +344,14 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         className="fixed top-4 inset-x-3 mx-auto max-w-md z-[9999] rounded-2xl border px-4 py-3 shadow-2xl flex items-center justify-between gap-3 cursor-pointer"
         style={{
           backgroundColor: '#07122b',
-          borderColor: theme.accent,
+          borderColor: cfg.accent,
           opacity: isExiting ? 0 : 1,
           transition: `opacity ${MOTION_DURATION_MS.skipExit}ms ${MOTION_EASING.inOutQuart}`,
         }}
       >
         <div className="min-w-0">
-          <div className="text-lg font-black leading-none uppercase" style={{ color: theme.accent, fontFamily: 'var(--sgp-display)' }}>
-            {lang === 'ta' ? theme.heroTa : theme.heroEn}
+          <div className="text-lg font-black leading-none uppercase" style={{ color: cfg.accent, fontFamily: 'var(--sgp-display)' }}>
+            {lang === 'ta' ? cfg.tamil : cfg.hero}
           </div>
           <div className="text-xs font-bold text-white mt-1 break-words">
             {event.playerName}
@@ -710,7 +360,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         </div>
         <div className="text-right shrink-0 tabular-nums">
           <div className="text-sm font-black" style={{ color: '#00e5a0' }}>
-            {event.teamScoreAfter ?? 0}/{event.wicketsAfter ?? 0}
+            {event.teamScoreAfter ?? 0}{isCricket ? `/${event.wicketsAfter ?? 0}` : ''}
           </div>
           <div className="text-[11px] text-slate-400">Tap to dismiss</div>
         </div>
@@ -722,7 +372,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   const displayTeam = event.teamShort || event.teamName || 'TEAM';
   const statsLine = isWicket
     ? [event.bowlerName ? `${event.bowlerName} strikes!` : '', event.bowlerFigures || ''].filter(Boolean).join(' • ')
-    : event.playerScore || event.resultSummary || '';
+    : event.playerScore || event.resultSummary || cfg.stats;
 
   return createPortal(
     <div
@@ -731,8 +381,8 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
       role="dialog"
       aria-modal="true"
       aria-live="polite"
-      aria-label={`${theme.heroEn} ${event.playerName}. Tap to skip.`}
-      data-kind={evType.toLowerCase()}
+      aria-label={`${cfg.hero} ${event.playerName}. Tap to skip.`}
+      data-kind={kind}
       onClick={() => {
         if (!showSettings) handleSkip();
       }}
@@ -745,8 +395,8 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
       className="sg-proto-takeover"
       style={
         {
-          '--accent': theme.accent,
-          '--accent-2': theme.accent2,
+          '--accent': cfg.accent,
+          '--accent-2': cfg.accent2,
           ...(variant === 'broadcast' ? { background: 'transparent' } : {}),
         } as React.CSSProperties
       }
@@ -756,23 +406,43 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         <div ref={groundRef} className="sg-proto-ground" aria-hidden="true" />
         <div ref={ropeRef} className="sg-proto-rope" aria-hidden="true" />
 
-        {isWicket && (
-          <div ref={stumpsRef} className="sg-proto-stumps" aria-hidden="true">
-            <span ref={s1Ref} className="sg-proto-stump s1" />
-            <span ref={s2Ref} className="sg-proto-stump s2" />
-            <span ref={s3Ref} className="sg-proto-stump s3" />
-            <span ref={b1Ref} className="sg-proto-bail b1" />
-            <span ref={b2Ref} className="sg-proto-bail b2" />
-          </div>
-        )}
+        {/* Cricket stumps & bat */}
+        <div ref={stumpsRef} className="sg-proto-stumps" aria-hidden="true">
+          <span ref={s1Ref} className="sg-proto-stump s1" />
+          <span ref={s2Ref} className="sg-proto-stump s2" />
+          <span ref={s3Ref} className="sg-proto-stump s3" />
+          <span ref={b1Ref} className="sg-proto-bail b1" />
+          <span ref={b2Ref} className="sg-proto-bail b2" />
+        </div>
+        <div ref={batRef} className="sg-proto-bat-wrap" aria-hidden="true">
+          <span className="sg-proto-bat-blade" />
+          <span className="sg-proto-bat-handle" />
+        </div>
 
-        {isMilestone && (
-          <div ref={batRef} className="sg-proto-bat-wrap" aria-hidden="true">
-            <span className="sg-proto-bat-blade" />
-            <span className="sg-proto-bat-handle" />
-          </div>
-        )}
+        {/* Multi-sport props */}
+        <div ref={goalNetRef} className="sg-proto-goal-net" aria-hidden="true" />
+        <div ref={hoopRef} className="sg-proto-hoop" aria-hidden="true">
+          <span className="board" /><span className="net" /><span className="rim" />
+        </div>
+        <div ref={courtNetRef} className="sg-proto-court-net" aria-hidden="true" />
+        <div ref={raidCourtRef} className="sg-proto-raid-court" aria-hidden="true">
+          <span className="midline" /><span className="bonus-line" />
+          <span className="defender" style={{ left: '58%', top: '26%' }} />
+          <span className="defender" style={{ left: '70%', top: '42%' }} />
+          <span className="defender" style={{ left: '60%', top: '58%' }} />
+          <span className="defender" style={{ left: '80%', top: '32%' }} />
+        </div>
+        <div ref={trackLinesRef} className="sg-proto-track-lines" aria-hidden="true" />
+        <div ref={finishTapeRef} className="sg-proto-finish-tape" aria-hidden="true" />
+        <div ref={poolLanesRef} className="sg-proto-pool-lanes" aria-hidden="true" />
+        <div ref={chessBoardRef} className="sg-proto-chess-board" aria-hidden="true" />
+        <div ref={chessPieceRef} className="sg-proto-chess-piece" aria-hidden="true">♞</div>
+        <div ref={impactRingRef} className="sg-proto-impact-ring" aria-hidden="true" />
+        <div ref={shuttleRef} className="sg-proto-shuttle" aria-hidden="true">
+          <span className="skirt" /><span className="cork" />
+        </div>
 
+        {/* Ball + 3 comet ghost trails */}
         <div ref={ghost0Ref} className="sg-proto-ball-ghost" aria-hidden="true" />
         <div ref={ghost1Ref} className="sg-proto-ball-ghost" aria-hidden="true" />
         <div ref={ghost2Ref} className="sg-proto-ball-ghost" aria-hidden="true" />
@@ -782,7 +452,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         <div ref={darkenRef} className="sg-proto-darken" aria-hidden="true" />
         <div ref={flashRef} className="sg-proto-flash" aria-hidden="true" />
 
-        {/* Top controls (hidden in broadcast mode) */}
+        {/* Top controls */}
         {variant !== 'broadcast' && (
           <div
             className="absolute top-0 inset-x-0 px-4 pt-4 pb-2 flex items-center justify-between gap-2 z-20"
@@ -856,17 +526,17 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         )}
 
         <div className="sg-proto-content">
-          {isMilestone && (
+          {isBigCount && (
             <div ref={bigCountRef} className="sg-proto-big-count">
-              0
+              {isBuzzer ? '3' : '0'}
             </div>
           )}
 
           <h2 ref={heroWordRef} className="sg-proto-hero-word">
-            {lang === 'ta' ? theme.heroTa : theme.heroEn}
+            {lang === 'ta' ? cfg.tamil : cfg.hero}
           </h2>
           <div ref={heroTamilRef} className="sg-proto-hero-tamil" lang="ta">
-            {lang === 'ta' ? theme.heroEn : theme.heroTa}
+            {lang === 'ta' ? cfg.hero : cfg.tamil}
           </div>
 
           {isWicket && (
@@ -941,7 +611,8 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
           {statsLine && <div ref={statsRef} className="sg-proto-stats">{statsLine}</div>}
 
           <div ref={scoreChipRef} className="sg-proto-score-chip">
-            {displayTeam} <span ref={scoreNumRef} className="num">{event.teamScoreAfter ?? 0}</span>/{event.wicketsAfter ?? 0}
+            {displayTeam} <span ref={scoreNumRef} className="num">{event.teamScoreAfter ?? 0}</span>
+            {isCricket ? `/${event.wicketsAfter ?? 0}` : ''}
             {event.oversDisplay ? <span className="text-sm text-slate-300 ml-2">({event.oversDisplay} ov)</span> : null}
           </div>
         </div>
@@ -960,7 +631,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
             }}
           >
             <span className="text-left">
-              <span className="block font-extrabold text-[15.5px] leading-tight text-white">{theme.shareTitle}</span>
+              <span className="block font-extrabold text-[15.5px] leading-tight text-white">{cfg.share}</span>
               <span className="block text-[12.5px] font-bold text-[#a9bce0] mt-0.5">Poster ready — one tap</span>
             </span>
             <span className="ml-auto flex gap-2 flex-none">

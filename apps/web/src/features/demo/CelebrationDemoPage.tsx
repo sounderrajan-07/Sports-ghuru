@@ -1,93 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
+import { ALL_SPORTS_DEMO } from '../../lib/sportCelebrationSpecs.js';
+import {
+  getSportMomentConfig,
+  runMultiSportCelebration,
+} from '../../lib/multiSportCelebrationRunner.js';
 
-type DemoKind = 'six' | 'four' | 'wicket' | 'fifty' | 'coin';
 type CoinPhase = 'call' | 'called' | 'spinning' | 'choice' | 'confirmed';
 type CoinFace = 'heads' | 'tails';
-
-interface MomentCfg {
-  accent: string;
-  accent2: string;
-  hero: string;
-  tamil: string;
-  player: string;
-  stats: string;
-  chipBefore: string;
-  chipAfter: string;
-  from: number;
-  to: number;
-  share: string;
-  confetti: string[];
-  vibrate: number[];
-}
-
-const CONFIG: Record<Exclude<DemoKind, 'coin'>, MomentCfg> = {
-  six: {
-    accent: '#ffd60a',
-    accent2: '#ff8a00',
-    hero: 'Six!',
-    tamil: 'ஆறு!',
-    player: 'R. Gaikwad',
-    stats: '34* (18) • 2 fours • 1 six',
-    chipBefore: 'CSK ',
-    chipAfter: '/1',
-    from: 53,
-    to: 59,
-    share: 'Share this moment',
-    confetti: ['#ffd60a', '#ffffff', '#22d3ee', '#ff8a00'],
-    vibrate: [30, 40, 70],
-  },
-  four: {
-    accent: '#00e5a0',
-    accent2: '#22d3ee',
-    hero: 'Four!',
-    tamil: 'நான்கு!',
-    player: 'R. Gaikwad',
-    stats: '30* (17) • 3 fours • 1 six',
-    chipBefore: 'CSK ',
-    chipAfter: '/1',
-    from: 53,
-    to: 57,
-    share: 'Share this moment',
-    confetti: ['#00e5a0', '#22d3ee', '#ffffff'],
-    vibrate: [25],
-  },
-  wicket: {
-    accent: '#ff5a2e',
-    accent2: '#ff8a00',
-    hero: 'Wicket!',
-    tamil: 'விக்கெட்!',
-    player: 'M. Siraj strikes!',
-    stats: '2/14 (2.3 ov) • RCB innings',
-    chipBefore: 'RCB 35/',
-    chipAfter: '',
-    from: 5,
-    to: 6,
-    share: 'Share this moment',
-    confetti: ['#ff5a2e', '#ff8a00', '#ffffff'],
-    vibrate: [55, 35, 85],
-  },
-  fifty: {
-    accent: '#ffc21c',
-    accent2: '#ffe45c',
-    hero: 'Fifty!',
-    tamil: 'ஐம்பது!',
-    player: 'R. Gaikwad',
-    stats: '50* (32) • 6 fours • 2 sixes',
-    chipBefore: 'CSK ',
-    chipAfter: '/1',
-    from: 87,
-    to: 87,
-    share: 'Download milestone poster',
-    confetti: ['#ffc21c', '#ffe45c', '#ffffff', '#ff8a00'],
-    vibrate: [40, 50, 40, 50, 90],
-  },
-};
-
-function easeOut(t: number) {
-  return 1 - Math.pow(1 - t, 3);
-}
 
 function vibrate(pattern: number[]) {
   try {
@@ -114,7 +35,8 @@ const DlIcon = () => (
 );
 
 export const CelebrationDemoPage: React.FC = () => {
-  const [activeKind, setActiveKind] = useState<DemoKind | null>(null);
+  const [sportKey, setSportKey] = useState<string>('cricket');
+  const [activeKind, setActiveKind] = useState<string | null>(null);
   const [coinPhase, setCoinPhase] = useState<CoinPhase>('call');
   const [coinCall, setCoinCall] = useState<CoinFace | null>(null);
   const [coinResult, setCoinResult] = useState<CoinFace | null>(null);
@@ -123,7 +45,11 @@ export const CelebrationDemoPage: React.FC = () => {
   const [proofCode, setProofCode] = useState('SG-0000');
   const [tapHint, setTapHint] = useState('');
 
+  const sportSpec = ALL_SPORTS_DEMO.find((s) => s.key === sportKey) || ALL_SPORTS_DEMO[0];
+
   const stageRef = useRef<HTMLElement | null>(null);
+  const scorerRef = useRef<HTMLDivElement | null>(null);
+  const momentsRef = useRef<HTMLDivElement | null>(null);
   const momentRef = useRef<HTMLElement | null>(null);
   const shakeRef = useRef<HTMLDivElement | null>(null);
   const raysRef = useRef<HTMLDivElement | null>(null);
@@ -140,6 +66,17 @@ export const CelebrationDemoPage: React.FC = () => {
   const ghost0Ref = useRef<HTMLDivElement | null>(null);
   const ghost1Ref = useRef<HTMLDivElement | null>(null);
   const ghost2Ref = useRef<HTMLDivElement | null>(null);
+  const goalNetRef = useRef<HTMLDivElement | null>(null);
+  const hoopRef = useRef<HTMLDivElement | null>(null);
+  const courtNetRef = useRef<HTMLDivElement | null>(null);
+  const raidCourtRef = useRef<HTMLDivElement | null>(null);
+  const shuttleRef = useRef<HTMLDivElement | null>(null);
+  const trackLinesRef = useRef<HTMLDivElement | null>(null);
+  const finishTapeRef = useRef<HTMLDivElement | null>(null);
+  const poolLanesRef = useRef<HTMLDivElement | null>(null);
+  const chessBoardRef = useRef<HTMLDivElement | null>(null);
+  const chessPieceRef = useRef<HTMLDivElement | null>(null);
+  const impactRingRef = useRef<HTMLDivElement | null>(null);
   const confettiRef = useRef<HTMLDivElement | null>(null);
   const darkenRef = useRef<HTMLDivElement | null>(null);
   const flashRef = useRef<HTMLDivElement | null>(null);
@@ -164,7 +101,6 @@ export const CelebrationDemoPage: React.FC = () => {
   const callBannerRef = useRef<HTMLDivElement | null>(null);
   const landedWordRef = useRef<HTMLDivElement | null>(null);
   const callPanelRef = useRef<HTMLElement | null>(null);
-  const resultPanelRef = useRef<HTMLElement | null>(null);
   const tossResultRef = useRef<HTMLDivElement | null>(null);
   const tossDetailRef = useRef<HTMLDivElement | null>(null);
   const proofRef = useRef<HTMLDivElement | null>(null);
@@ -210,7 +146,7 @@ export const CelebrationDemoPage: React.FC = () => {
     if (confettiRef.current) confettiRef.current.innerHTML = '';
   };
 
-  const spawnConfetti = (colors: string[], count: number) => {
+  const spawnCoinConfetti = (colors: string[], count: number) => {
     if (isRM || !confettiRef.current) return;
     const h = stageRef.current?.clientHeight || 820;
     for (let i = 0; i < count; i++) {
@@ -223,51 +159,45 @@ export const CelebrationDemoPage: React.FC = () => {
       p.style.background = colors[i % colors.length];
       if (Math.random() > 0.72) p.style.borderRadius = '50%';
       confettiRef.current.appendChild(p);
-      const drift = (Math.random() - 0.5) * 150;
-      const spin = (Math.random() - 0.5) * 900;
       runAnim(
         p,
         [
           { transform: 'translate3d(0,-6vh,0) rotate(0deg)', opacity: 1 },
-          { transform: `translate3d(${drift}px,${h + 90}px,0) rotate(${spin}deg)`, opacity: 0.9 },
+          { transform: `translate3d(${(Math.random() - 0.5) * 150}px,${h + 90}px,0) rotate(${(Math.random() - 0.5) * 900}deg)`, opacity: 0.9 },
         ],
-        {
-          duration: 1650 + Math.random() * 1050,
-          delay: Math.random() * 380,
-          easing: 'cubic-bezier(.22,.61,.36,1)',
-          fill: 'both',
-        }
+        { duration: 1650 + Math.random() * 1050, delay: Math.random() * 380, easing: 'cubic-bezier(.22,.61,.36,1)', fill: 'both' }
       );
     }
   };
 
   const rise = (el: Element | null, delay: number, fromY = 30) => {
-    runAnim(
-      el,
-      [
-        { transform: `translateY(${fromY}px)`, opacity: 0 },
-        { transform: 'translateY(0)', opacity: 1 },
-      ],
-      { duration: isRM ? 380 : 540, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-    );
+    runAnim(el, [{ transform: `translateY(${fromY}px)`, opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }], {
+      duration: isRM ? 380 : 540, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both',
+    });
   };
 
-  const countUp = (el: HTMLElement | null, from: number, to: number, duration: number, delay: number) => {
-    if (!el) return;
-    if (from === to) {
-      el.textContent = String(to);
-      return;
+  const handleSelectSport = (nextKey: string) => {
+    if (nextKey === sportKey || activeKind) return;
+    vibrate([12]);
+    setSportKey(nextKey);
+    if (!isRM) {
+      window.requestAnimationFrame(() => {
+        if (scorerRef.current) {
+          scorerRef.current.animate(
+            [{ transform: 'translateY(-8px)', opacity: 0.4 }, { transform: 'translateY(0)', opacity: 1 }],
+            { duration: 340, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
+          );
+        }
+        if (momentsRef.current) {
+          Array.from(momentsRef.current.children).forEach((child, idx) => {
+            (child as HTMLElement).animate(
+              [{ transform: 'translateY(20px)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }],
+              { duration: 400, delay: idx * 65, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
+            );
+          });
+        }
+      });
     }
-    later(() => {
-      let start: number | null = null;
-      const step = (ts: number) => {
-        if (start === null) start = ts;
-        const p = Math.min(1, (ts - start) / duration);
-        el.textContent = String(Math.round(from + (to - from) * easeOut(p)));
-        if (p < 1) rafsRef.current.push(window.requestAnimationFrame(step));
-      };
-      rafsRef.current.push(window.requestAnimationFrame(step));
-    }, delay);
   };
 
   const finish = () => {
@@ -282,11 +212,7 @@ export const CelebrationDemoPage: React.FC = () => {
       lastBtnRef.current?.focus({ preventScroll: true });
     };
     if (m && typeof m.animate === 'function') {
-      const a = m.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: isRM ? 160 : 250,
-        easing: 'ease-out',
-        fill: 'both',
-      });
+      const a = m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: isRM ? 160 : 250, easing: 'ease-out', fill: 'both' });
       animsRef.current.push(a);
       a.onfinish = done;
       later(done, 280);
@@ -300,39 +226,26 @@ export const CelebrationDemoPage: React.FC = () => {
     coinAnimsRef.current = [];
     if (!coinRef.current || !coinShadowRef.current) return;
     if (isRM) {
-      coinAnimsRef.current.push(
-        coinRef.current.animate([{ transform: 'translateY(24px) rotateX(0deg)' }], { duration: 1, fill: 'both' })
-      );
+      coinAnimsRef.current.push(coinRef.current.animate([{ transform: 'translateY(24px) rotateX(0deg)' }], { duration: 1, fill: 'both' }));
       return;
     }
     coinAnimsRef.current.push(
       coinRef.current.animate(
-        [
-          { transform: 'translateY(30px) rotateX(-9deg) rotateY(-7deg)' },
-          { transform: 'translateY(8px) rotateX(9deg) rotateY(7deg)' },
-        ],
+        [{ transform: 'translateY(30px) rotateX(-9deg) rotateY(-7deg)' }, { transform: 'translateY(8px) rotateX(9deg) rotateY(7deg)' }],
         { duration: 1900, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
       )
     );
     coinAnimsRef.current.push(
-      coinShadowRef.current.animate(
-        [
-          { transform: 'scale(1)', opacity: 0.85 },
-          { transform: 'scale(0.82)', opacity: 0.6 },
-        ],
-        { duration: 1900, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
-      )
+      coinShadowRef.current.animate([{ transform: 'scale(1)', opacity: 0.85 }, { transform: 'scale(0.82)', opacity: 0.6 }], {
+        duration: 1900, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out',
+      })
     );
     [shineFrontRef.current, shineBackRef.current].forEach((s, i) => {
       if (!s) return;
       coinAnimsRef.current.push(
-        s.animate(
-          [
-            { transform: 'translateX(-170%) skewX(-18deg)' },
-            { transform: 'translateX(310%) skewX(-18deg)' },
-          ],
-          { duration: 1100, delay: 500 + i * 2600, iterations: Infinity, easing: 'ease-in-out' }
-        )
+        s.animate([{ transform: 'translateX(-170%) skewX(-18deg)' }, { transform: 'translateX(310%) skewX(-18deg)' }], {
+          duration: 1100, delay: 500 + i * 2600, iterations: Infinity, easing: 'ease-in-out',
+        })
       );
     });
   };
@@ -363,202 +276,66 @@ export const CelebrationDemoPage: React.FC = () => {
       return clearAll;
     }
 
-    const cfg = CONFIG[activeKind];
+    const cfg = getSportMomentConfig(activeKind);
     setTapHint('Tap to skip');
-    const w = stageRef.current?.clientWidth || 410;
-    const h = stageRef.current?.clientHeight || 820;
+    const defenders = raidCourtRef.current
+      ? Array.from(raidCourtRef.current.querySelectorAll<HTMLElement>('.defender'))
+      : [];
 
-    const ballFlight = (frames: Keyframe[], duration: number, delay: number) => {
-      runAnim(ballRef.current, frames, { duration, delay, easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'both' });
-      if (isRM) return;
-      [ghost0Ref.current, ghost1Ref.current, ghost2Ref.current].forEach((g, i) => {
-        runAnim(
-          g,
-          frames.map((f, idx) => ({
-            transform: f.transform,
-            opacity: idx === 0 || idx === frames.length - 1 ? 0 : 0.42 - i * 0.12,
-            offset: f.offset,
-          })),
-          { duration, delay: delay + 55 * (i + 1), easing: 'cubic-bezier(.3,.6,.4,1)', fill: 'both' }
-        );
-      });
-    };
-
-    const slam = (delay: number, confettiCount: number) => {
-      runAnim(
-        raysRef.current,
-        [
-          { transform: 'scale(.55) rotate(0deg)', opacity: 0 },
-          { transform: 'scale(1.04) rotate(9deg)', opacity: 0.95, offset: 0.55 },
-          { transform: 'scale(1.12) rotate(20deg)', opacity: 0.75 },
-        ],
-        { duration: 2400, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      if (isRM) {
-        runAnim(heroWordRef.current, [{ transform: 'scale(1.05)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], {
-          duration: 420, delay, easing: 'ease-out', fill: 'both',
-        });
-      } else {
-        runAnim(
-          heroWordRef.current,
-          [
-            { transform: 'translateY(-34px) scale(2.55)', opacity: 0 },
-            { transform: 'translateY(0) scale(.93)', opacity: 1, offset: 0.52 },
-            { transform: 'translateY(-5px) scale(1.045)', opacity: 1, offset: 0.74 },
-            { transform: 'translateY(0) scale(1)', opacity: 1 },
-          ],
-          { duration: 560, delay, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }
-        );
-        runAnim(flashRef.current, [{ opacity: 0 }, { opacity: 0.34, offset: 0.3 }, { opacity: 0 }], {
-          duration: 340, delay: delay + 120, easing: 'ease-out', fill: 'both',
-        });
-        runAnim(
-          shakeRef.current,
-          [
-            { transform: 'translate(0,0)' },
-            { transform: 'translate(-7px,4px)', offset: 0.25 },
-            { transform: 'translate(6px,-4px)', offset: 0.5 },
-            { transform: 'translate(-3px,2px)', offset: 0.75 },
-            { transform: 'translate(0,0)' },
-          ],
-          { duration: 320, delay: delay + 130, easing: 'ease-out', fill: 'both' }
-        );
+    runMultiSportCelebration(
+      {
+        stage: stageRef.current,
+        shake: shakeRef.current,
+        rays: raysRef.current,
+        darken: darkenRef.current,
+        flash: flashRef.current,
+        ground: groundRef.current,
+        rope: ropeRef.current,
+        stumps: stumpsRef.current,
+        s1: s1Ref.current,
+        s2: s2Ref.current,
+        s3: s3Ref.current,
+        b1: b1Ref.current,
+        b2: b2Ref.current,
+        bat: batRef.current,
+        ball: ballRef.current,
+        ghosts: [ghost0Ref.current, ghost1Ref.current, ghost2Ref.current],
+        goalNet: goalNetRef.current,
+        hoop: hoopRef.current,
+        courtNet: courtNetRef.current,
+        raidCourt: raidCourtRef.current,
+        defenders,
+        shuttle: shuttleRef.current,
+        trackLines: trackLinesRef.current,
+        finishTape: finishTapeRef.current,
+        poolLanes: poolLanesRef.current,
+        chessBoard: chessBoardRef.current,
+        chessPiece: chessPieceRef.current,
+        impactRing: impactRingRef.current,
+        confettiLayer: confettiRef.current,
+        bigCount: bigCountRef.current,
+        heroWord: heroWordRef.current,
+        heroTamil: heroTamilRef.current,
+        dismissal: dismissalRef.current,
+        extras: null,
+        player: playerRef.current,
+        stats: statsRef.current,
+        scoreChip: scoreChipRef.current,
+        scoreNum: scoreNumRef.current,
+        sharePill: sharePillRef.current,
+      },
+      {
+        kind: activeKind,
+        cfg,
+        reducedMotion: isRM,
+        milestoneTarget: activeKind === 'hundred' ? 100 : 50,
+        onFinish: finish,
+        later,
+        anim: runAnim,
+        rafPush: (id) => rafsRef.current.push(id),
+        vibrate,
       }
-      runAnim(
-        heroTamilRef.current,
-        [
-          { transform: 'translateY(18px) scale(.85)', opacity: 0 },
-          { transform: 'translateY(0) scale(1)', opacity: 1 },
-        ],
-        { duration: 460, delay: delay + 190, easing: 'cubic-bezier(.2,.9,.3,1.25)', fill: 'both' }
-      );
-      later(() => {
-        vibrate(cfg.vibrate);
-        spawnConfetti(cfg.confetti, confettiCount);
-      }, delay + (isRM ? 60 : 170));
-    };
-
-    const settle = (delay: number) => {
-      if (activeKind === 'wicket') rise(dismissalRef.current, delay - 60, 22);
-      rise(playerRef.current, delay, 34);
-      rise(statsRef.current, delay + 110, 24);
-      rise(scoreChipRef.current, delay + 220, 24);
-      countUp(scoreNumRef.current, cfg.from, cfg.to, 720, delay + 260);
-    };
-
-    const shareIn = (delay: number) => {
-      runAnim(
-        sharePillRef.current,
-        [
-          { transform: 'translateY(130%)', opacity: 0 },
-          { transform: 'translateY(-6px)', opacity: 1, offset: 0.72 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        { duration: isRM ? 380 : 620, delay, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-    };
-
-    if (activeKind === 'six') {
-      runAnim(darkenRef.current, [{ opacity: 0 }, { opacity: 0.55, offset: 0.5 }, { opacity: 0 }], {
-        duration: 700, easing: 'ease-out', fill: 'both',
-      });
-      ballFlight(
-        [
-          { transform: `translate(-70px,${h * 0.66}px) scale(.75)`, opacity: 0 },
-          { transform: `translate(${w * 0.26}px,${h * 0.34}px) scale(1.05)`, opacity: 1, offset: 0.38 },
-          { transform: `translate(${w * 0.58}px,${h * 0.15}px) scale(1.3)`, opacity: 1, offset: 0.68 },
-          { transform: `translate(${w + 80}px,${h * 0.3}px) scale(1.45)`, opacity: 0 },
-        ],
-        isRM ? 700 : 640, 20
-      );
-      slam(270, 72);
-      settle(760);
-      shareIn(1500);
-      later(finish, 3100);
-    } else if (activeKind === 'four') {
-      const y = h * 0.63 - 17;
-      runAnim(groundRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: 'both' });
-      ballFlight(
-        [
-          { transform: `translate(-70px,${y}px) scale(.9)`, opacity: 0 },
-          { transform: `translate(${w * 0.3}px,${y - 16}px) scale(1)`, opacity: 1, offset: 0.34 },
-          { transform: `translate(${w * 0.62}px,${y}px) scale(1.05)`, opacity: 1, offset: 0.64 },
-          { transform: `translate(${w + 80}px,${y - 8}px) scale(1.1)`, opacity: 0 },
-        ],
-        isRM ? 700 : 540, 10
-      );
-      runAnim(
-        ropeRef.current,
-        [
-          { transform: 'scaleX(0)', opacity: 0 },
-          { transform: 'scaleX(1)', opacity: 1, offset: 0.55 },
-          { transform: 'scaleX(1)', opacity: 0.85 },
-        ],
-        { duration: 900, delay: 300, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      slam(430, 40);
-      settle(880);
-      shareIn(1450);
-      later(finish, 2700);
-    } else if (activeKind === 'wicket') {
-      runAnim(
-        stumpsRef.current,
-        [{ transform: 'translateY(46px) scale(.92)', opacity: 0 }, { transform: 'translateY(0) scale(1)', opacity: 1 }],
-        { duration: 380, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      ballFlight(
-        [
-          { transform: `translate(-70px,${h * 0.58}px) scale(.85)`, opacity: 0 },
-          { transform: `translate(${w * 0.3}px,${h * 0.47}px) scale(1)`, opacity: 1, offset: 0.55 },
-          { transform: `translate(${w / 2 - 17}px,${h * 0.28 + 66}px) scale(1.12)`, opacity: 1, offset: 0.92 },
-          { transform: `translate(${w / 2 + 60}px,${h * 0.28 + 30}px) scale(1)`, opacity: 0 },
-        ],
-        isRM ? 650 : 560, 140
-      );
-      const hit = isRM ? 620 : 640;
-      const parts: [Element | null, string][] = [
-        [s2Ref.current, 'translate(52px,-118px) rotate(138deg)'],
-        [s1Ref.current, 'translate(-38px,14px) rotate(-52deg)'],
-        [s3Ref.current, 'translate(44px,10px) rotate(46deg)'],
-        [b1Ref.current, 'translate(-86px,-132px) rotate(-260deg)'],
-        [b2Ref.current, 'translate(96px,-156px) rotate(320deg)'],
-      ];
-      parts.forEach(([el, tf]) => {
-        runAnim(el, [{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: tf, opacity: isRM ? 0.4 : 1 }], {
-          duration: isRM ? 500 : 780, delay: hit, easing: 'cubic-bezier(.18,.7,.3,1)', fill: 'both',
-        });
-      });
-      runAnim(stumpsRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: hit + 760, easing: 'ease-out', fill: 'both' });
-      slam(hit + 90, 34);
-      settle(hit + 560);
-      shareIn(1750);
-      later(finish, 3300);
-    } else if (activeKind === 'fifty') {
-      if (bigCountRef.current) bigCountRef.current.textContent = '0';
-      runAnim(
-        batRef.current,
-        [
-          { transform: 'translateY(70px) rotate(26deg)', opacity: 0 },
-          { transform: 'translateY(0) rotate(-14deg)', opacity: 0.95, offset: 0.62 },
-          { transform: 'translateY(-16px) rotate(-34deg)', opacity: 0.95 },
-        ],
-        { duration: isRM ? 700 : 1250, delay: 120, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      runAnim(
-        bigCountRef.current,
-        [
-          { transform: 'scale(.6)', opacity: 0 },
-          { transform: 'scale(1)', opacity: 1, offset: 0.3 },
-          { transform: 'scale(.72)', opacity: 1 },
-        ],
-        { duration: 1250, delay: 60, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
-      );
-      countUp(bigCountRef.current, 0, 50, isRM ? 500 : 950, 140);
-      slam(1120, 110);
-      settle(1620);
-      shareIn(2150);
-      later(finish, 3800);
-    }
+    );
 
     momentRef.current?.focus({ preventScroll: true });
     return clearAll;
@@ -577,16 +354,12 @@ export const CelebrationDemoPage: React.FC = () => {
     runAnim(flashRef.current, [{ opacity: 0 }, { opacity: 0.16, offset: 0.3 }, { opacity: 0 }], {
       duration: 300, easing: 'ease-out', fill: 'both',
     });
-    runAnim(
-      shakeRef.current,
-      [
-        { transform: 'translate(0,0)' },
-        { transform: 'translate(-4px,3px)', offset: 0.3 },
-        { transform: 'translate(3px,-2px)', offset: 0.6 },
-        { transform: 'translate(0,0)' },
-      ],
-      { duration: 280, easing: 'ease-out', fill: 'both' }
-    );
+    runAnim(shakeRef.current, [
+      { transform: 'translate(0,0)' },
+      { transform: 'translate(-4px,3px)', offset: 0.3 },
+      { transform: 'translate(3px,-2px)', offset: 0.6 },
+      { transform: 'translate(0,0)' },
+    ], { duration: 280, easing: 'ease-out', fill: 'both' });
   };
 
   const revealCoin = () => {
@@ -595,7 +368,6 @@ export const CelebrationDemoPage: React.FC = () => {
     setCoinPhase('choice');
     setTapHint('');
     landCoin();
-    const landed = resultRef.current;
     runAnim(callBannerRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: 'both' });
     runAnim(
       landedWordRef.current,
@@ -611,14 +383,10 @@ export const CelebrationDemoPage: React.FC = () => {
     );
     runAnim(
       raysRef.current,
-      [
-        { transform: 'scale(.6) rotate(0deg)', opacity: 0 },
-        { transform: 'scale(1.05) rotate(10deg)', opacity: 0.9, offset: 0.55 },
-        { transform: 'scale(1.12) rotate(20deg)', opacity: 0.7 },
-      ],
+      [{ transform: 'scale(.6) rotate(0deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(10deg)', opacity: 0.9, offset: 0.55 }, { transform: 'scale(1.12) rotate(20deg)', opacity: 0.7 }],
       { duration: 2300, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
     );
-    later(() => spawnConfetti(['#ffd60a', '#ffffff', '#22d3ee', '#00e5a0'], 44), isRM ? 80 : 220);
+    later(() => spawnCoinConfetti(['#ffd60a', '#ffffff', '#22d3ee', '#00e5a0'], 44), isRM ? 80 : 220);
     later(() => {
       rise(tossResultRef.current, 60, 28);
       rise(tossDetailRef.current, 180, 18);
@@ -626,7 +394,6 @@ export const CelebrationDemoPage: React.FC = () => {
       rise(choiceLabelRef.current, 360, 16);
       rise(choiceRowRef.current, 460, 30);
     }, 60);
-    void landed;
   };
 
   const makeCall = (face: CoinFace) => {
@@ -641,11 +408,7 @@ export const CelebrationDemoPage: React.FC = () => {
         callBannerRef.current,
         isRM
           ? [{ transform: 'scale(1.04)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }]
-          : [
-              { transform: 'translateY(-26px) scale(1.7)', opacity: 0 },
-              { transform: 'translateY(0) scale(.94)', opacity: 1, offset: 0.55 },
-              { transform: 'translateY(0) scale(1)', opacity: 1 },
-            ],
+          : [{ transform: 'translateY(-26px) scale(1.7)', opacity: 0 }, { transform: 'translateY(0) scale(.94)', opacity: 1, offset: 0.55 }, { transform: 'translateY(0) scale(1)', opacity: 1 }],
         { duration: isRM ? 360 : 480, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }
       );
     }, 20);
@@ -655,11 +418,7 @@ export const CelebrationDemoPage: React.FC = () => {
     if (coinRef.current) {
       coinAnimsRef.current.push(
         coinRef.current.animate(
-          [
-            { transform: 'translateY(18px) scale(1) rotateX(0deg)' },
-            { transform: 'translateY(44px) scale(.94,.88) rotateX(0deg)', offset: 0.7 },
-            { transform: 'translateY(46px) scale(.93,.87) rotateX(0deg)' },
-          ],
+          [{ transform: 'translateY(18px) scale(1) rotateX(0deg)' }, { transform: 'translateY(44px) scale(.94,.88) rotateX(0deg)', offset: 0.7 }, { transform: 'translateY(46px) scale(.93,.87) rotateX(0deg)' }],
           { duration: isRM ? 300 : 640, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' }
         )
       );
@@ -680,42 +439,21 @@ export const CelebrationDemoPage: React.FC = () => {
       const duration = isRM ? 1150 : 3050;
       const total = (isRM ? 360 : 360 * 8) + (res === 'tails' ? 180 : 0);
       const stops: [number, number, number, number][] = isRM
-        ? [
-            [0, 46, 0, 0.95],
-            [0.5, -70, 0.55, 1.03],
-            [0.88, 34, 1, 1],
-            [1, 30, 1, 1],
-          ]
+        ? [[0, 46, 0, 0.95], [0.5, -70, 0.55, 1.03], [0.88, 34, 1, 1], [1, 30, 1, 1]]
         : [
-            [0, 46, 0, 0.94],
-            [0.07, -40, 0.1, 1.0],
-            [0.22, -168, 0.34, 1.07],
-            [0.42, -212, 0.56, 1.09],
-            [0.6, -168, 0.74, 1.05],
-            [0.76, -72, 0.9, 1.02],
-            [0.88, 36, 1, 1.0],
-            [0.93, -4, 1, 1.01],
-            [0.97, 30, 1, 1.0],
-            [1, 30, 1, 1.0],
+            [0, 46, 0, 0.94], [0.07, -40, 0.1, 1.0], [0.22, -168, 0.34, 1.07],
+            [0.42, -212, 0.56, 1.09], [0.6, -168, 0.74, 1.05], [0.76, -72, 0.9, 1.02],
+            [0.88, 36, 1, 1.0], [0.93, -4, 1, 1.01], [0.97, 30, 1, 1.0], [1, 30, 1, 1.0],
           ];
       const frames: Keyframe[] = stops.map((s, i) => {
-        let wobble = 0;
-        if (!isRM && i === stops.length - 3) wobble = 16;
-        if (!isRM && i === stops.length - 2) wobble = -7;
+        const wobble = !isRM && i === stops.length - 3 ? 16 : !isRM && i === stops.length - 2 ? -7 : 0;
         const squash = !isRM && i === stops.length - 4 ? ' scale(1.07,.9)' : ` scale(${s[3]})`;
-        return {
-          transform: `translateY(${s[1]}px)${squash} rotateX(${total * s[2] + wobble}deg)`,
-          offset: s[0],
-        };
+        return { transform: `translateY(${s[1]}px)${squash} rotateX(${total * s[2] + wobble}deg)`, offset: s[0] };
       });
 
       coinAnimsRef.current.forEach((a) => { try { a.cancel(); } catch {} });
       coinAnimsRef.current = [];
-      if (coinRef.current) {
-        coinAnimsRef.current.push(
-          coinRef.current.animate(frames, { duration, easing: 'linear', fill: 'both' })
-        );
-      }
+      if (coinRef.current) coinAnimsRef.current.push(coinRef.current.animate(frames, { duration, easing: 'linear', fill: 'both' }));
       if (coinShadowRef.current) {
         coinAnimsRef.current.push(
           coinShadowRef.current.animate(
@@ -745,13 +483,9 @@ export const CelebrationDemoPage: React.FC = () => {
         [shineFrontRef.current, shineBackRef.current].forEach((s) => {
           if (!s) return;
           coinAnimsRef.current.push(
-            s.animate(
-              [
-                { transform: 'translateX(-170%) skewX(-18deg)' },
-                { transform: 'translateX(310%) skewX(-18deg)' },
-              ],
-              { duration: 620, delay: 200, iterations: 4, easing: 'ease-in-out' }
-            )
+            s.animate([{ transform: 'translateX(-170%) skewX(-18deg)' }, { transform: 'translateX(310%) skewX(-18deg)' }], {
+              duration: 620, delay: 200, iterations: 4, easing: 'ease-in-out',
+            })
           );
         });
       }
@@ -764,18 +498,8 @@ export const CelebrationDemoPage: React.FC = () => {
     coinAnimsRef.current.forEach((a) => { try { a.cancel(); } catch {} });
     coinAnimsRef.current = [];
     const total = resultRef.current === 'tails' ? 180 : 0;
-    if (coinRef.current) {
-      coinAnimsRef.current.push(
-        coinRef.current.animate([{ transform: `translateY(30px) scale(1) rotateX(${total}deg)` }], {
-          duration: 1, fill: 'both',
-        })
-      );
-    }
-    if (coinShadowRef.current) {
-      coinAnimsRef.current.push(
-        coinShadowRef.current.animate([{ transform: 'scale(1)', opacity: 0.88 }], { duration: 1, fill: 'both' })
-      );
-    }
+    if (coinRef.current) coinAnimsRef.current.push(coinRef.current.animate([{ transform: `translateY(30px) scale(1) rotateX(${total}deg)` }], { duration: 1, fill: 'both' }));
+    if (coinShadowRef.current) coinAnimsRef.current.push(coinShadowRef.current.animate([{ transform: 'scale(1)', opacity: 0.88 }], { duration: 1, fill: 'both' }));
     revealCoin();
   };
 
@@ -788,11 +512,7 @@ export const CelebrationDemoPage: React.FC = () => {
     later(() => {
       runAnim(
         tossPosterRef.current,
-        [
-          { transform: 'translateY(44px) scale(.94)', opacity: 0 },
-          { transform: 'translateY(-5px) scale(1.015)', opacity: 1, offset: 0.7 },
-          { transform: 'translateY(0) scale(1)', opacity: 1 },
-        ],
+        [{ transform: 'translateY(44px) scale(.94)', opacity: 0 }, { transform: 'translateY(-5px) scale(1.015)', opacity: 1, offset: 0.7 }, { transform: 'translateY(0) scale(1)', opacity: 1 }],
         { duration: isRM ? 400 : 600, delay: 120, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
       );
       rise(posterActionsRef.current, 420, 24);
@@ -809,12 +529,34 @@ export const CelebrationDemoPage: React.FC = () => {
     finish();
   };
 
-  const openMoment = (kind: DemoKind, e: React.MouseEvent<HTMLButtonElement>) => {
+  const openMoment = (kind: string, e: React.MouseEvent<HTMLButtonElement>) => {
     lastBtnRef.current = e.currentTarget;
     setActiveKind(kind);
   };
 
-  const activeCfg = activeKind && activeKind !== 'coin' ? CONFIG[activeKind] : null;
+  const renderSportBtn = (spec: (typeof sportSpec.buttons)[number]) => (
+    <button
+      key={spec.kind}
+      type="button"
+      className={`sg-proto-btn ${spec.cls || ''}`}
+      style={{
+        ...(spec.bg ? { background: spec.bg } : {}),
+        ...(spec.color ? { color: spec.color } : {}),
+        ...(spec.border ? { border: spec.border } : {}),
+      }}
+      onClick={(e) => openMoment(spec.kind, e)}
+      aria-label={`Play the ${spec.word.replace('!', '')} celebration`}
+    >
+      {spec.coin && <span className="sg-proto-mini-coin" aria-hidden="true">SG</span>}
+      <span className={`sg-proto-word ${spec.word.length > 9 ? 'long' : ''}`}>{spec.word}</span>
+      <span className="meta">
+        <span className="tamil" lang="ta">{spec.tamil}</span>
+        <span className="tag">{spec.tag}</span>
+      </span>
+    </button>
+  );
+
+  const activeCfg = activeKind && activeKind !== 'coin' ? getSportMomentConfig(activeKind) : null;
 
   return (
     <div
@@ -825,79 +567,65 @@ export const CelebrationDemoPage: React.FC = () => {
       }}
     >
       <main ref={stageRef} className="sg-proto-stage">
-        {/* Home screen */}
         <section className={`sg-proto-home ${activeKind ? 'is-hidden' : ''}`}>
-          <div className="mb-2.5">
-            <Link
-              to="/matches"
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#a9bce0] hover:text-white"
-            >
+          <div className="mb-2">
+            <Link to="/matches" className="inline-flex items-center gap-1 text-xs font-bold text-[#a9bce0] hover:text-white">
               <ChevronLeft className="w-4 h-4" /> Back to Matches
             </Link>
           </div>
 
-          <div className="sg-proto-scorer" aria-label="Mock score: CSK 53 for 1 versus RCB 35 for 5, 6.2 overs">
+          <div ref={scorerRef} className="sg-proto-scorer">
             <span className="sg-proto-live-dot" aria-hidden="true" />
             <span>
-              <span className="team-a">CSK 53/1</span> <span className="vs">vs</span>{' '}
-              <span className="team-b">RCB 35/5</span>
+              <span className="team-a">{sportSpec.scorerA}</span>{' '}
+              <span className="vs">{sportSpec.scorerVs}</span>{' '}
+              <span className="team-b">{sportSpec.scorerB}</span>
             </span>
-            <span className="ov">6.2 ov</span>
+            <span className="ov">{sportSpec.scorerOv}</span>
           </div>
 
-          <h1 className="sg-proto-h1">
-            Feel the
-            <br />
-            <span className="speed-word">moment.</span>
+          <h1 className="sg-proto-h1" style={{ fontSize: 'clamp(28px, 8.6cqw, 40px)', whiteSpace: 'nowrap', marginTop: 14 }}>
+            Feel the <span className="speed-word">moment.</span>
           </h1>
-          <p className="sg-proto-lede">Tap a moment. Feel it full-screen. Tap again to skip.</p>
+          <p className="sg-proto-lede" style={{ margin: '5px 0 12px', fontSize: 14.5 }}>
+            Every sport, same goosebumps. Tap a moment.
+          </p>
 
-          <div className="sg-proto-moments">
-            <button type="button" className="sg-proto-btn sg-proto-six" onClick={(e) => openMoment('six', e)}>
-              <span className="sg-proto-word">Six!</span>
-              <span className="meta">
-                <span className="tamil" lang="ta">ஆறு!</span>
-                <span className="tag">Hero moment</span>
-              </span>
-            </button>
-
-            <div className="sg-proto-btn-row">
-              <button type="button" className="sg-proto-btn sg-proto-four" onClick={(e) => openMoment('four', e)}>
-                <span className="sg-proto-word">Four</span>
-                <span className="meta">
-                  <span className="tamil" lang="ta">நான்கு!</span>
-                  <span className="tag">Boundary</span>
-                </span>
+          {/* All 12 Sports Tab Switcher */}
+          <div className="sg-proto-sport-tabs" role="group" aria-label="Choose a sport">
+            {ALL_SPORTS_DEMO.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                className="sg-proto-sport-tab"
+                aria-pressed={sportKey === s.key}
+                style={{ '--tab': s.dot } as React.CSSProperties}
+                onClick={() => handleSelectSport(s.key)}
+              >
+                <span className="dot" aria-hidden="true" />
+                {s.label}
               </button>
-              <button type="button" className="sg-proto-btn sg-proto-wicket" onClick={(e) => openMoment('wicket', e)}>
-                <span className="sg-proto-word">Wicket</span>
-                <span className="meta">
-                  <span className="tamil" lang="ta">விக்கெட்!</span>
-                  <span className="tag">Stumps fly</span>
-                </span>
-              </button>
-            </div>
+            ))}
+          </div>
 
-            <button type="button" className="sg-proto-btn sg-proto-fifty" onClick={(e) => openMoment('fifty', e)}>
-              <span className="sg-proto-word">Fifty</span>
-              <span className="meta">
-                <span className="tamil" lang="ta">ஐம்பது!</span>
-                <span className="tag">Golden milestone</span>
-              </span>
-            </button>
-
-            <button type="button" className="sg-proto-btn sg-proto-coin-btn" onClick={(e) => openMoment('coin', e)}>
-              <span className="sg-proto-mini-coin" aria-hidden="true">SG</span>
-              <span className="sg-proto-word">Coin toss</span>
-              <span className="meta">
-                <span className="tamil" lang="ta">டாஸ்</span>
-                <span className="tag">Call &amp; flip</span>
-              </span>
-            </button>
+          {/* Dynamic sport moment buttons */}
+          <div ref={momentsRef} className="sg-proto-moments">
+            {sportSpec.buttons.length > 3 ? (
+              <>
+                {renderSportBtn(sportSpec.buttons[0])}
+                <div className="sg-proto-btn-row">
+                  {renderSportBtn(sportSpec.buttons[1])}
+                  {renderSportBtn(sportSpec.buttons[2])}
+                </div>
+                {sportSpec.buttons.slice(3).map(renderSportBtn)}
+              </>
+            ) : (
+              sportSpec.buttons.map(renderSportBtn)
+            )}
           </div>
 
           <p className="sg-proto-footer-note">
-            Live match scoring-la idhe animations auto-play aagum — scoring block aagadhu.
+            Ovvoru sport-kum adhe feel — real app-la scorer controls hide aagum, scoring block aagadhu.
           </p>
         </section>
 
@@ -930,22 +658,40 @@ export const CelebrationDemoPage: React.FC = () => {
               <div ref={groundRef} className="sg-proto-ground" aria-hidden="true" />
               <div ref={ropeRef} className="sg-proto-rope" aria-hidden="true" />
 
-              {activeKind === 'wicket' && (
-                <div ref={stumpsRef} className="sg-proto-stumps" aria-hidden="true">
-                  <span ref={s1Ref} className="sg-proto-stump s1" />
-                  <span ref={s2Ref} className="sg-proto-stump s2" />
-                  <span ref={s3Ref} className="sg-proto-stump s3" />
-                  <span ref={b1Ref} className="sg-proto-bail b1" />
-                  <span ref={b2Ref} className="sg-proto-bail b2" />
-                </div>
-              )}
+              <div ref={stumpsRef} className="sg-proto-stumps" aria-hidden="true">
+                <span ref={s1Ref} className="sg-proto-stump s1" />
+                <span ref={s2Ref} className="sg-proto-stump s2" />
+                <span ref={s3Ref} className="sg-proto-stump s3" />
+                <span ref={b1Ref} className="sg-proto-bail b1" />
+                <span ref={b2Ref} className="sg-proto-bail b2" />
+              </div>
 
-              {activeKind === 'fifty' && (
-                <div ref={batRef} className="sg-proto-bat-wrap" aria-hidden="true">
-                  <span className="sg-proto-bat-blade" />
-                  <span className="sg-proto-bat-handle" />
-                </div>
-              )}
+              <div ref={batRef} className="sg-proto-bat-wrap" aria-hidden="true">
+                <span className="sg-proto-bat-blade" />
+                <span className="sg-proto-bat-handle" />
+              </div>
+
+              <div ref={goalNetRef} className="sg-proto-goal-net" aria-hidden="true" />
+              <div ref={hoopRef} className="sg-proto-hoop" aria-hidden="true">
+                <span className="board" /><span className="net" /><span className="rim" />
+              </div>
+              <div ref={courtNetRef} className="sg-proto-court-net" aria-hidden="true" />
+              <div ref={raidCourtRef} className="sg-proto-raid-court" aria-hidden="true">
+                <span className="midline" /><span className="bonus-line" />
+                <span className="defender" style={{ left: '58%', top: '26%' }} />
+                <span className="defender" style={{ left: '70%', top: '42%' }} />
+                <span className="defender" style={{ left: '60%', top: '58%' }} />
+                <span className="defender" style={{ left: '80%', top: '32%' }} />
+              </div>
+              <div ref={trackLinesRef} className="sg-proto-track-lines" aria-hidden="true" />
+              <div ref={finishTapeRef} className="sg-proto-finish-tape" aria-hidden="true" />
+              <div ref={poolLanesRef} className="sg-proto-pool-lanes" aria-hidden="true" />
+              <div ref={chessBoardRef} className="sg-proto-chess-board" aria-hidden="true" />
+              <div ref={chessPieceRef} className="sg-proto-chess-piece" aria-hidden="true">♞</div>
+              <div ref={impactRingRef} className="sg-proto-impact-ring" aria-hidden="true" />
+              <div ref={shuttleRef} className="sg-proto-shuttle" aria-hidden="true">
+                <span className="skirt" /><span className="cork" />
+              </div>
 
               <div ref={ghost0Ref} className="sg-proto-ball-ghost" aria-hidden="true" />
               <div ref={ghost1Ref} className="sg-proto-ball-ghost" aria-hidden="true" />
@@ -959,14 +705,12 @@ export const CelebrationDemoPage: React.FC = () => {
               {activeKind !== 'coin' && activeCfg && (
                 <>
                   <div className="sg-proto-content">
-                    {activeKind === 'fifty' && (
-                      <div ref={bigCountRef} className="sg-proto-big-count">0</div>
+                    {(activeKind === 'fifty' || activeKind === 'hattrick' || activeKind === 'hockeyhat' || activeKind === 'buzzer') && (
+                      <div ref={bigCountRef} className="sg-proto-big-count">
+                        {activeKind === 'buzzer' ? '3' : '0'}
+                      </div>
                     )}
-                    <h2
-                      ref={heroWordRef}
-                      className="sg-proto-hero-word"
-                      style={activeKind === 'wicket' ? { fontSize: 'clamp(64px, 20.5cqw, 96px)' } : undefined}
-                    >
+                    <h2 ref={heroWordRef} className="sg-proto-hero-word">
                       {activeCfg.hero}
                     </h2>
                     <div ref={heroTamilRef} className="sg-proto-hero-tamil" lang="ta">
@@ -1007,31 +751,19 @@ export const CelebrationDemoPage: React.FC = () => {
                   <div className="sg-proto-coin-tamil" lang="ta">டாஸ் போடலாமா?</div>
 
                   <div className="sg-proto-captains" aria-hidden="true">
-                    <div
-                      className={`sg-proto-captain csk ${
-                        coinWinner ? (coinWinner === 'CSK' ? 'is-winner' : 'is-loser') : 'is-calling'
-                      }`}
-                    >
+                    <div className={`sg-proto-captain csk ${coinWinner ? (coinWinner === 'CSK' ? 'is-winner' : 'is-loser') : 'is-calling'}`}>
                       <span className="cap-badge">CSK</span>
                       <span>
                         <span className="cap-name">CSK</span>
-                        <span className="cap-role">
-                          {coinWinner ? (coinWinner === 'CSK' ? 'Won the toss' : 'Lost the toss') : 'Captain calls'}
-                        </span>
+                        <span className="cap-role">{coinWinner ? (coinWinner === 'CSK' ? 'Won the toss' : 'Lost the toss') : 'Captain calls'}</span>
                       </span>
                     </div>
                     <span className="sg-proto-vs-dot">VS</span>
-                    <div
-                      className={`sg-proto-captain rcb ${
-                        coinWinner ? (coinWinner === 'RCB' ? 'is-winner' : 'is-loser') : ''
-                      }`}
-                    >
+                    <div className={`sg-proto-captain rcb ${coinWinner ? (coinWinner === 'RCB' ? 'is-winner' : 'is-loser') : ''}`}>
                       <span className="cap-badge">RCB</span>
                       <span>
                         <span className="cap-name">RCB</span>
-                        <span className="cap-role">
-                          {coinWinner ? (coinWinner === 'RCB' ? 'Won the toss' : 'Lost the toss') : 'Waiting'}
-                        </span>
+                        <span className="cap-role">{coinWinner ? (coinWinner === 'RCB' ? 'Won the toss' : 'Lost the toss') : 'Waiting'}</span>
                       </span>
                     </div>
                   </div>
@@ -1075,15 +807,9 @@ export const CelebrationDemoPage: React.FC = () => {
                     </div>
 
                     <div ref={callBannerRef} className="sg-proto-call-banner" aria-hidden="true">
-                      {coinCall && (
-                        <>CSK calls <span className="call-face">{coinCall}!</span></>
-                      )}
+                      {coinCall && <>CSK calls <span className="call-face">{coinCall}!</span></>}
                     </div>
-                    <div
-                      ref={landedWordRef}
-                      className={`sg-proto-landed-word ${coinResult === 'tails' ? 'is-tails' : ''}`}
-                      aria-hidden="true"
-                    >
+                    <div ref={landedWordRef} className={`sg-proto-landed-word ${coinResult === 'tails' ? 'is-tails' : ''}`} aria-hidden="true">
                       {coinResult ? `${coinResult}!` : ''}
                     </div>
                   </div>
@@ -1091,17 +817,13 @@ export const CelebrationDemoPage: React.FC = () => {
                   <div className="sg-proto-coin-panel">
                     {(coinPhase === 'call' || coinPhase === 'called') && (
                       <section ref={callPanelRef}>
-                        <div className="sg-proto-call-prompt">
-                          <span className="who">CSK captain</span> — call it!
-                        </div>
+                        <div className="sg-proto-call-prompt"><span className="who">CSK captain</span> — call it!</div>
                         <div className="sg-proto-call-sub" lang="ta">ஹெட்ஸா, டெய்ல்ஸா?</div>
                         <div className="sg-proto-call-row">
                           <button
                             type="button"
                             disabled={coinPhase !== 'call'}
-                            className={`sg-proto-call-btn sg-proto-call-heads ${
-                              coinCall === 'heads' ? 'is-picked' : coinCall ? 'is-dimmed' : ''
-                            }`}
+                            className={`sg-proto-call-btn sg-proto-call-heads ${coinCall === 'heads' ? 'is-picked' : coinCall ? 'is-dimmed' : ''}`}
                             onClick={(e) => { e.stopPropagation(); makeCall('heads'); }}
                           >
                             Heads<small lang="ta">கிரீடம்</small>
@@ -1109,9 +831,7 @@ export const CelebrationDemoPage: React.FC = () => {
                           <button
                             type="button"
                             disabled={coinPhase !== 'call'}
-                            className={`sg-proto-call-btn sg-proto-call-tails ${
-                              coinCall === 'tails' ? 'is-picked' : coinCall ? 'is-dimmed' : ''
-                            }`}
+                            className={`sg-proto-call-btn sg-proto-call-tails ${coinCall === 'tails' ? 'is-picked' : coinCall ? 'is-dimmed' : ''}`}
                             onClick={(e) => { e.stopPropagation(); makeCall('tails'); }}
                           >
                             Tails<small lang="ta">பந்து</small>
@@ -1121,42 +841,20 @@ export const CelebrationDemoPage: React.FC = () => {
                     )}
 
                     {coinPhase === 'choice' && coinWinner && (
-                      <section ref={resultPanelRef}>
+                      <section>
                         <div ref={tossResultRef} className="sg-proto-toss-result">
-                          <span className={coinWinner === 'CSK' ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>
-                            {coinWinner}
-                          </span>{' '}
-                          won the toss
+                          <span className={coinWinner === 'CSK' ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>{coinWinner}</span> won the toss
                         </div>
                         <div ref={tossDetailRef} className="sg-proto-toss-detail">
-                          Called <b>{coinCall}</b> • Landed <b>{coinResult}</b>
-                          {coinCall === coinResult ? ' — call correct!' : ' — call missed'}
+                          Called <b>{coinCall}</b> • Landed <b>{coinResult}</b>{coinCall === coinResult ? ' — call correct!' : ' — call missed'}
                         </div>
                         <div ref={proofRef} className="sg-proto-proof">Proof code: {proofCode}</div>
                         <div ref={choiceLabelRef} className="sg-proto-choice-label">{coinWinner} elects to</div>
                         <div ref={choiceRowRef} className="sg-proto-choice-row">
-                          <button
-                            type="button"
-                            className="sg-proto-choice-btn sg-proto-choice-bat"
-                            onClick={(e) => { e.stopPropagation(); choose('bat'); }}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <g transform="rotate(38 12 12)" fill="currentColor">
-                                <rect x="8.6" y="1.6" width="6.8" height="13.4" rx="3.2" />
-                                <rect x="10.7" y="14.6" width="2.6" height="7.6" rx="1.3" />
-                              </g>
-                            </svg>
+                          <button type="button" className="sg-proto-choice-btn sg-proto-choice-bat" onClick={(e) => { e.stopPropagation(); choose('bat'); }}>
                             Bat first
                           </button>
-                          <button
-                            type="button"
-                            className="sg-proto-choice-btn sg-proto-choice-bowl"
-                            onClick={(e) => { e.stopPropagation(); choose('bowl'); }}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.4" />
-                              <path d="M7 4.5 Q12 12 7 19.5M17 4.5 Q12 12 17 19.5" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="2.6 2.2" />
-                            </svg>
+                          <button type="button" className="sg-proto-choice-btn sg-proto-choice-bowl" onClick={(e) => { e.stopPropagation(); choose('bowl'); }}>
                             Bowl first
                           </button>
                         </div>
@@ -1168,10 +866,7 @@ export const CelebrationDemoPage: React.FC = () => {
                         <div ref={tossPosterRef} className="sg-proto-toss-poster">
                           <div className="sg-proto-poster-kicker">Official toss result</div>
                           <div className="sg-proto-poster-line">
-                            <span className={coinWinner === 'CSK' ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>
-                              {coinWinner}
-                            </span>{' '}
-                            won the toss &amp; elected to {coinChoice} first
+                            <span className={coinWinner === 'CSK' ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>{coinWinner}</span> won the toss &amp; elected to {coinChoice} first
                           </div>
                           <div className="sg-proto-poster-meta">
                             Called {coinCall} • Landed {coinResult} • Proof {proofCode} • CSK vs RCB
@@ -1184,25 +879,10 @@ export const CelebrationDemoPage: React.FC = () => {
                           </div>
                         </div>
                         <div ref={posterActionsRef} className="sg-proto-poster-actions">
-                          <button
-                            type="button"
-                            className="sg-proto-poster-btn sg-proto-btn-again"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              clearAll();
-                              resetCoin();
-                            }}
-                          >
+                          <button type="button" className="sg-proto-poster-btn sg-proto-btn-again" onClick={(e) => { e.stopPropagation(); clearAll(); resetCoin(); }}>
                             Toss again
                           </button>
-                          <button
-                            type="button"
-                            className="sg-proto-poster-btn sg-proto-btn-done"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              finish();
-                            }}
-                          >
+                          <button type="button" className="sg-proto-poster-btn sg-proto-btn-done" onClick={(e) => { e.stopPropagation(); finish(); }}>
                             Done
                           </button>
                         </div>
