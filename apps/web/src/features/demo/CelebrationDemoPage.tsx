@@ -6,6 +6,8 @@ import {
   getSportMomentConfig,
   runMultiSportCelebration,
 } from '../../lib/multiSportCelebrationRunner.js';
+import { FINALE_DEMO_BY_SPORT } from '../../lib/finaleData.js';
+import { AfterMatchFinaleModal } from '../../components/animation/AfterMatchFinaleModal.js';
 
 type CoinPhase = 'call' | 'called' | 'spinning' | 'choice' | 'confirmed';
 type CoinFace = 'heads' | 'tails';
@@ -44,6 +46,7 @@ export const CelebrationDemoPage: React.FC = () => {
   const [coinChoice, setCoinChoice] = useState<'bat' | 'bowl' | null>(null);
   const [proofCode, setProofCode] = useState('SG-0000');
   const [tapHint, setTapHint] = useState('');
+  const [finaleOpen, setFinaleOpen] = useState(false);
 
   const sportSpec = ALL_SPORTS_DEMO.find((s) => s.key === sportKey) || ALL_SPORTS_DEMO[0];
 
@@ -567,7 +570,7 @@ export const CelebrationDemoPage: React.FC = () => {
       }}
     >
       <main ref={stageRef} className="sg-proto-stage">
-        <section className={`sg-proto-home ${activeKind ? 'is-hidden' : ''}`}>
+        <section className={`sg-proto-home ${activeKind || finaleOpen ? 'is-hidden' : ''}`}>
           <div className="mb-2">
             <Link to="/matches" className="inline-flex items-center gap-1 text-xs font-bold text-[#a9bce0] hover:text-white">
               <ChevronLeft className="w-4 h-4" /> Back to Matches
@@ -624,10 +627,42 @@ export const CelebrationDemoPage: React.FC = () => {
             )}
           </div>
 
+          <button
+            type="button"
+            className="sg-proto-finale-btn"
+            aria-label="Play the after-match celebration with MVP player and scorecard download"
+            onClick={(e) => {
+              lastBtnRef.current = e.currentTarget;
+              setFinaleOpen(true);
+            }}
+          >
+            <span className="sg-proto-trophy-medal" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M5 3h14v2h3v3a5 5 0 0 1-5 5h-.42A6 6 0 0 1 13 16.92V19h4v2H7v-2h4v-2.08A6 6 0 0 1 7.42 13H7a5 5 0 0 1-5-5V5h3V3Zm0 4H4v1a3 3 0 0 0 3 3V7Zm14 0v4a3 3 0 0 0 3-3V7h-3Z" />
+              </svg>
+            </span>
+            <span className="sg-proto-finale-copy">
+              <span className="sg-proto-finale-title">After Match + MVP</span>
+              <span className="sg-proto-finale-sub">
+                <span lang="ta">வெற்றி!</span> • MVP points • Scorecard
+              </span>
+            </span>
+          </button>
+
           <p className="sg-proto-footer-note">
-            Ovvoru sport-kum adhe feel — real app-la scorer controls hide aagum, scoring block aagadhu.
+            Match mudinjadhum MVP points calculation-oda, scorecard download-um — social media-la showcase panna ready.
           </p>
         </section>
+
+        <AfterMatchFinaleModal
+          open={finaleOpen}
+          embedded
+          data={FINALE_DEMO_BY_SPORT[sportKey] || FINALE_DEMO_BY_SPORT.cricket}
+          onClose={() => {
+            setFinaleOpen(false);
+            lastBtnRef.current?.focus({ preventScroll: true });
+          }}
+        />
 
         {/* Full-screen moment takeover embedded inside phone stage */}
         {activeKind && (

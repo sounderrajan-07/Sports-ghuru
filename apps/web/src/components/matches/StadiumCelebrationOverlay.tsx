@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Award, Flame, HeartHandshake, Sparkles, Trophy, X, Zap } from 'lucide-react';
+import { buildFinaleDataFromMatch } from '../../lib/finaleData.js';
+import { AfterMatchFinaleModal } from '../animation/AfterMatchFinaleModal.js';
 
 export interface CelebrationTrigger {
   id: string;
@@ -290,22 +292,18 @@ export const EventCelebrationStage: React.FC<{
 export const MatchOutcomeCelebrationBanner: React.FC<{
   match: any;
 }> = ({ match }) => {
-  const mvp = useMemo(() => {
-    const active = (match?.events || []).filter((e: any) => !e.isReverted);
-    const scoreByActor = new Map<string, number>();
-    for (const ev of active) {
-      if (ev.actorName && ev.actorName !== match.team1Name && ev.actorName !== match.team2Name) {
-        scoreByActor.set(ev.actorName, (scoreByActor.get(ev.actorName) || 0) + Math.max(1, Number(ev.value || 0)));
-      }
-      if (ev.payload?.isWicket && ev.secondaryActorName) {
-        scoreByActor.set(ev.secondaryActorName, (scoreByActor.get(ev.secondaryActorName) || 0) + 10);
-      }
-    }
-    const sorted = Array.from(scoreByActor.entries()).sort((a, b) => b[1] - a[1]);
-    return sorted[0]?.[0] || null;
+  const [finaleOpen, setFinaleOpen] = useState(false);
+
+  const finaleData = useMemo(() => {
+    if (!match || (match.status !== 'COMPLETED' && match.status !== 'VERIFIED')) return null;
+    return buildFinaleDataFromMatch(match);
   }, [match]);
 
-  if (!match || (match.status !== 'COMPLETED' && match.status !== 'VERIFIED')) {
+  const mvp = useMemo(() => {
+    return finaleData?.mvpName || null;
+  }, [finaleData]);
+
+  if (!match || (match.status !== 'COMPLETED' && match.status !== 'VERIFIED') || !finaleData) {
     return null;
   }
 
@@ -317,63 +315,90 @@ export const MatchOutcomeCelebrationBanner: React.FC<{
     : null;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* Winner Trophy Celebration Card */}
-      <div className="lg:col-span-7 relative overflow-hidden rounded-3xl border border-amber-400/50 bg-gradient-to-br from-amber-950/85 via-emerald-950/70 to-slate-950 p-5 shadow-2xl">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {CONFETTI_PIECES.map((c, idx) => (
-            <span
-              key={idx}
-              style={{ left: c.left, backgroundColor: c.color, animationDelay: c.delay }}
-              className="animate-confetti-drop absolute top-0 w-2 h-2.5 rounded-sm"
-            />
-          ))}
-        </div>
-        <div className="relative z-10 flex items-start gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-500 text-slate-950 flex items-center justify-center shadow-lg shrink-0 animate-bounce">
-            <Trophy className="w-7 h-7" />
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Winner Trophy Celebration Card */}
+        <div className="lg:col-span-7 relative overflow-hidden rounded-3xl border border-amber-400/50 bg-gradient-to-br from-amber-950/85 via-emerald-950/70 to-slate-950 p-5 shadow-2xl">
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {CONFETTI_PIECES.map((c, idx) => (
+              <span
+                key={idx}
+                style={{ left: c.left, backgroundColor: c.color, animationDelay: c.delay }}
+                className="animate-confetti-drop absolute top-0 w-2 h-2.5 rounded-sm"
+              />
+            ))}
           </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black uppercase">
-              <Sparkles className="w-3 h-3" /> {winnerName ? 'VICTORY CELEBRATION' : 'HARD-FOUGHT DRAW / TIE'}
+          <div className="relative z-10 flex items-start gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 to-yellow-500 text-slate-950 flex items-center justify-center shadow-lg shrink-0 animate-bounce">
+              <Trophy className="w-7 h-7" />
             </div>
-            <h3 className="text-lg sm:text-xl font-black text-white truncate">
-              {winnerName ? `🏆 Congratulations ${winnerName}!` : `${match.team1Name} & ${match.team2Name} Share Honors!`}
-            </h3>
-            <p className="text-xs text-emerald-200 font-bold">
-              {match.resultSummary || 'Official Match Completed'}
-            </p>
-            {mvp && (
-              <div className="pt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950/80 border border-amber-400/40 text-amber-300 text-xs font-black">
-                  <Award className="w-3.5 h-3.5" /> Match MVP Impact: {mvp}
-                </span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-black uppercase">
+                <Sparkles className="w-3 h-3" /> {winnerName ? 'VICTORY CELEBRATION' : 'HARD-FOUGHT DRAW / TIE'}
               </div>
-            )}
+              <h3 className="text-lg sm:text-xl font-black text-white break-words">
+                {winnerName ? `🏆 Congratulations ${winnerName}!` : `${match.team1Name} & ${match.team2Name} Share Honors!`}
+              </h3>
+              <p className="text-xs text-emerald-200 font-bold">
+                {match.resultSummary || 'Official Match Completed'}
+              </p>
+              {mvp && (
+                <div className="pt-1 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950/80 border border-amber-400/40 text-amber-300 text-xs font-black">
+                    <Award className="w-3.5 h-3.5" /> Match MVP Impact: {mvp}
+                  </span>
+                </div>
+              )}
+
+              {/* Prototype Golden After Match + MVP + Download Scorecard Trigger */}
+              <button
+                type="button"
+                className="sg-proto-finale-btn"
+                onClick={() => setFinaleOpen(true)}
+              >
+                <span className="sg-proto-trophy-medal" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M5 3h14v2h3v3a5 5 0 0 1-5 5h-.42A6 6 0 0 1 13 16.92V19h4v2H7v-2h4v-2.08A6 6 0 0 1 7.42 13H7a5 5 0 0 1-5-5V5h3V3Zm0 4H4v1a3 3 0 0 0 3 3V7Zm14 0v4a3 3 0 0 0 3-3V7h-3Z" />
+                  </svg>
+                </span>
+                <span className="sg-proto-finale-copy">
+                  <span className="sg-proto-finale-title">After Match + MVP</span>
+                  <span className="sg-proto-finale-sub">
+                    <span lang="ta">வெற்றி!</span> • MVP points • Download PNG
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Losing Team Grit & Motivation Card */}
+        <div className="lg:col-span-5 rounded-3xl border border-cyan-500/35 bg-gradient-to-br from-slate-900 via-blue-950/40 to-slate-950 p-5 flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0">
+            <HeartHandshake className="w-5 h-5" />
+          </div>
+          <div className="space-y-1 text-xs">
+            <div className="text-xs font-black uppercase text-cyan-300 flex items-center gap-1">
+              <Flame className="w-3.5 h-3.5 text-amber-400" /> Sportsmanship &amp; Comeback Motivation
+            </div>
+            <h4 className="font-black text-white text-sm">
+              {loserName ? `Heads Up, ${loserName}!` : 'Resilience & Sportsmanship'}
+            </h4>
+            <p className="text-slate-300 leading-relaxed">
+              Every contest sharpens championship temperament. Review your Match Analysis, build on key partnerships, and come back stronger next fixture!
+            </p>
+            <div className="pt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+              <Zap className="w-3.5 h-3.5" /> Official stats synced to Sports Ghuru Athlete Profiles
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Losing Team Grit & Motivation Card */}
-      <div className="lg:col-span-5 rounded-3xl border border-cyan-500/35 bg-gradient-to-br from-slate-900 via-blue-950/40 to-slate-950 p-5 flex items-start gap-3.5">
-        <div className="w-11 h-11 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shrink-0">
-          <HeartHandshake className="w-5 h-5" />
-        </div>
-        <div className="space-y-1 text-xs">
-          <div className="text-xs font-black uppercase text-cyan-300 flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 text-amber-400" /> Sportsmanship &amp; Comeback Motivation
-          </div>
-          <h4 className="font-black text-white text-sm">
-            {loserName ? `Heads Up, ${loserName}!` : 'Resilience & Sportsmanship'}
-          </h4>
-          <p className="text-slate-300 leading-relaxed">
-            Every contest sharpens championship temperament. Review your Match Analysis, build on key partnerships, and come back stronger next fixture!
-          </p>
-          <div className="pt-1 flex items-center gap-1.5 text-xs font-bold text-emerald-300">
-            <Zap className="w-3.5 h-3.5" /> Official stats synced to Sports Ghuru Athlete Profiles
-          </div>
-        </div>
-      </div>
-    </div>
+      <AfterMatchFinaleModal
+        open={finaleOpen}
+        data={finaleData}
+        onClose={() => setFinaleOpen(false)}
+      />
+    </>
   );
 };
