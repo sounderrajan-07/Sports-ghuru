@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Lock, RotateCw, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Lock, RotateCw } from 'lucide-react';
 import { tossOptionsForSport, tossDecisionLabel } from '../../lib/toss.js';
-import { MOTION_DURATION_MS, MOTION_EASING } from '../../lib/motionTokens.js';
 
 interface Props {
   sport: string;
@@ -17,130 +16,71 @@ interface Props {
   initialLockedWinner?: string | null;
 }
 
-function getSecureOutcome(): 'CROWN' | 'SHIELD' {
+type CoinFace = 'heads' | 'tails';
+type TossPhase = 'call' | 'called' | 'spinning' | 'choice' | 'confirmed';
+
+function getSecureOutcome(): CoinFace {
   if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
     const arr = new Uint32Array(1);
     window.crypto.getRandomValues(arr);
-    return (arr[0] & 1) === 0 ? 'CROWN' : 'SHIELD';
+    return (arr[0] & 1) === 0 ? 'heads' : 'tails';
   }
-  return Math.random() < 0.5 ? 'CROWN' : 'SHIELD';
+  return Math.random() < 0.5 ? 'heads' : 'tails';
 }
 
-const CoinCrownFaceSVG: React.FC = () => (
-  <svg viewBox="0 0 120 120" className="w-full h-full drop-shadow-xl">
-    <defs>
-      <radialGradient id="sgGoldRim" cx="32%" cy="28%" r="75%">
-        <stop offset="0%" stopColor="#fef9c3" />
-        <stop offset="40%" stopColor="#f59e0b" />
-        <stop offset="82%" stopColor="#b45309" />
-        <stop offset="100%" stopColor="#78350f" />
-      </radialGradient>
-      <radialGradient id="sgGoldCore" cx="38%" cy="32%" r="72%">
-        <stop offset="0%" stopColor="#fef08a" />
-        <stop offset="58%" stopColor="#eab308" />
-        <stop offset="100%" stopColor="#a16207" />
-      </radialGradient>
-      <path id="sgTopArcC" d="M 22,60 A 38,38 0 1,1 98,60" />
-      <path id="sgBotArcC" d="M 96,64 A 36,36 0 1,1 24,64" />
-    </defs>
-    <circle cx="60" cy="60" r="58" fill="url(#sgGoldRim)" />
-    {Array.from({ length: 48 }).map((_, i) => (
-      <line
-        key={i}
-        x1="60"
-        y1="2"
-        x2="60"
-        y2="6"
-        stroke="#fef9c3"
-        strokeOpacity="0.7"
-        strokeWidth="1.2"
-        transform={`rotate(${i * 7.5} 60 60)`}
-      />
-    ))}
-    <circle cx="60" cy="60" r="51" fill="url(#sgGoldCore)" stroke="#78350f" strokeWidth="1.6" />
-    <circle cx="60" cy="60" r="46" fill="none" stroke="#fef9c3" strokeOpacity="0.55" strokeWidth="1" strokeDasharray="2 3" />
-    <text fill="#451a03" fontSize="6.6" fontWeight="900" letterSpacing="1.3" textAnchor="middle">
-      <textPath href="#sgTopArcC" startOffset="50%">
-        SPORTS GHURU
-      </textPath>
-    </text>
-    <text fill="#451a03" fontSize="6.6" fontWeight="900" letterSpacing="1.4" textAnchor="middle">
-      <textPath href="#sgBotArcC" startOffset="50%">
-        KING CROWN
-      </textPath>
-    </text>
-    <g transform="translate(34, 37) scale(1.08)">
-      <path
-        d="M5 31 L2 11 L15 20 L24 4 L33 20 L46 11 L43 31 Z"
-        fill="#451a03"
-        stroke="#fef3c7"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <rect x="5" y="34" width="38" height="5" rx="2" fill="#451a03" stroke="#fef3c7" strokeWidth="1" />
-      <circle cx="24" cy="4" r="2.8" fill="#fef08a" />
-      <circle cx="2" cy="11" r="2.3" fill="#fef08a" />
-      <circle cx="46" cy="11" r="2.3" fill="#fef08a" />
+function vibrate(pattern: number[]) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern);
+  } catch {}
+}
+
+const WaIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.4 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.1Z" />
+  </svg>
+);
+
+const IgIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.2c3.2 0 3.6 0 4.9.1 3.3.1 4.8 1.7 4.9 4.9.1 1.3.1 1.6.1 4.8s0 3.6-.1 4.8c-.1 3.2-1.7 4.8-4.9 4.9-1.3.1-1.6.1-4.9.1s-3.6 0-4.8-.1c-3.3-.1-4.8-1.7-4.9-4.9-.1-1.3-.1-1.6-.1-4.8s0-3.6.1-4.8C2.4 4 4 2.4 7.2 2.3 8.4 2.2 8.8 2.2 12 2.2Zm0 3.6a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4Zm0 10.2a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm6.4-11.8a1.4 1.4 0 1 0 0 2.9 1.4 1.4 0 0 0 0-2.9Z" />
+  </svg>
+);
+
+const DlIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3v10.6l3.6-3.6L17 11.4l-5 5-5-5 1.4-1.4L12 13.6V3h0ZM5 19h14v2.5H5V19Z" transform="translate(0,-1)" />
+  </svg>
+);
+
+const BatIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <g transform="rotate(38 12 12)" fill="currentColor">
+      <rect x="8.6" y="1.6" width="6.8" height="13.4" rx="3.2" />
+      <rect x="10.7" y="14.6" width="2.6" height="7.6" rx="1.3" />
     </g>
   </svg>
 );
 
-const CoinShieldFaceSVG: React.FC = () => (
-  <svg viewBox="0 0 120 120" className="w-full h-full drop-shadow-xl">
-    <defs>
-      <radialGradient id="sgSilverOuter" cx="32%" cy="28%" r="75%">
-        <stop offset="0%" stopColor="#fef9c3" />
-        <stop offset="52%" stopColor="#d97706" />
-        <stop offset="100%" stopColor="#78350f" />
-      </radialGradient>
-      <radialGradient id="sgSilverCore" cx="38%" cy="32%" r="72%">
-        <stop offset="0%" stopColor="#f8fafc" />
-        <stop offset="55%" stopColor="#cbd5e1" />
-        <stop offset="100%" stopColor="#64748b" />
-      </radialGradient>
-      <path id="sgTopArcS" d="M 22,60 A 38,38 0 1,1 98,60" />
-      <path id="sgBotArcS" d="M 96,64 A 36,36 0 1,1 24,64" />
-    </defs>
-    <circle cx="60" cy="60" r="58" fill="url(#sgSilverOuter)" />
-    {Array.from({ length: 48 }).map((_, i) => (
-      <line
-        key={i}
-        x1="60"
-        y1="2"
-        x2="60"
-        y2="6"
-        stroke="#fef9c3"
-        strokeOpacity="0.7"
-        strokeWidth="1.2"
-        transform={`rotate(${i * 7.5} 60 60)`}
-      />
-    ))}
-    <circle cx="60" cy="60" r="46" fill="url(#sgSilverCore)" stroke="#334155" strokeWidth="1.6" />
-    <circle cx="60" cy="60" r="42" fill="none" stroke="#ffffff" strokeOpacity="0.65" strokeWidth="1" strokeDasharray="2 3" />
-    <text fill="#1e293b" fontSize="6.4" fontWeight="900" letterSpacing="1.3" textAnchor="middle">
-      <textPath href="#sgTopArcS" startOffset="50%">
-        SPORTS GHURU
-      </textPath>
-    </text>
-    <text fill="#1e293b" fontSize="6.4" fontWeight="900" letterSpacing="1.3" textAnchor="middle">
-      <textPath href="#sgBotArcS" startOffset="50%">
-        SHIELD CREST
-      </textPath>
-    </text>
-    <g transform="translate(38, 35)">
-      <path
-        d="M22 3 L40 10 V24 C40 36 31 44 22 48 C13 44 4 36 4 24 V10 Z"
-        fill="#0f172a"
-        stroke="#f59e0b"
-        strokeWidth="2.1"
-      />
-      <path
-        d="M22 14 L24.8 20.4 L31.6 21.1 L26.4 25.6 L28 32.3 L22 28.7 L16 32.3 L17.6 25.6 L12.4 21.1 L19.2 20.4 Z"
-        fill="#fbbf24"
-      />
-    </g>
+const BallIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2.4" />
+    <path
+      d="M7 4.5 Q12 12 7 19.5M17 4.5 Q12 12 17 19.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeDasharray="2.6 2.2"
+    />
   </svg>
 );
+
+function initialsBadge(short?: string, name?: string): string {
+  const s = String(short || '').trim();
+  if (s && s.length <= 4) return s.toUpperCase();
+  const words = String(name || 'TM').trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return words.slice(0, 3).map((w) => w[0]).join('').toUpperCase();
+  return (words[0] || 'TM').slice(0, 3).toUpperCase();
+}
 
 export const TossAnimationStudio: React.FC<Props> = ({
   sport,
@@ -158,416 +98,924 @@ export const TossAnimationStudio: React.FC<Props> = ({
   const [lang, setLang] = useState<'en' | 'ta'>('en');
   const [tossMode, setTossMode] = useState<'DIGITAL' | 'PHYSICAL'>('DIGITAL');
   const [callingTeam, setCallingTeam] = useState<'TEAM1' | 'TEAM2'>('TEAM1');
-  const [coinCall, setCoinCall] = useState<'CROWN' | 'SHIELD'>('CROWN');
-  const [isFlipping, setIsFlipping] = useState(false);
+  const [coinCall, setCoinCall] = useState<CoinFace | null>(null);
+  const [phase, setPhase] = useState<TossPhase>(() => {
+    if (initialLockedWinner) return tossDecision ? 'confirmed' : 'choice';
+    return 'call';
+  });
   const [isReplay, setIsReplay] = useState(false);
-  const [flipDegX, setFlipDegX] = useState(0);
-  const [liftY, setLiftY] = useState(0);
-  const [landedPulse, setLandedPulse] = useState(false);
-  const [choiceSlammed, setChoiceSlammed] = useState(false);
+  const [copiedPoster, setCopiedPoster] = useState(false);
   const [lockedResult, setLockedResult] = useState<{
-    outcome: 'CROWN' | 'SHIELD';
+    outcome: CoinFace;
     winnerSide: 'TEAM1' | 'TEAM2';
     winnerName: string;
     proofCode: string;
     mode: 'DIGITAL' | 'PHYSICAL';
+    calledFace: CoinFace | null;
+    callerSide: 'TEAM1' | 'TEAM2';
   } | null>(() =>
     initialLockedWinner
       ? {
-          outcome: 'CROWN',
+          outcome: 'heads',
           winnerSide: initialLockedWinner === team2Name ? 'TEAM2' : 'TEAM1',
           winnerName: initialLockedWinner,
-          proofCode: 'TOSS-SAVED',
+          proofCode: 'SG-SAVED',
           mode: 'DIGITAL',
+          calledFace: null,
+          callerSide: 'TEAM1',
         }
       : null
   );
 
-  const reducedMotion =
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const shakeRef = useRef<HTMLDivElement | null>(null);
+  const raysRef = useRef<HTMLDivElement | null>(null);
+  const flashRef = useRef<HTMLDivElement | null>(null);
+  const confettiRef = useRef<HTMLDivElement | null>(null);
+  const coinRef = useRef<HTMLDivElement | null>(null);
+  const coinShadowRef = useRef<HTMLDivElement | null>(null);
+  const landRingRef = useRef<HTMLDivElement | null>(null);
+  const landRing2Ref = useRef<HTMLDivElement | null>(null);
+  const coinStreaksRef = useRef<HTMLDivElement | null>(null);
+  const shineFrontRef = useRef<HTMLSpanElement | null>(null);
+  const shineBackRef = useRef<HTMLSpanElement | null>(null);
+  const callBannerRef = useRef<HTMLDivElement | null>(null);
+  const landedWordRef = useRef<HTMLDivElement | null>(null);
+  const resultPanelRef = useRef<HTMLDivElement | null>(null);
+  const tossPosterRef = useRef<HTMLDivElement | null>(null);
+
+  const timersRef = useRef<number[]>([]);
+  const animsRef = useRef<Animation[]>([]);
+  const coinAnimsRef = useRef<Animation[]>([]);
+  const landedRef = useRef(false);
+  const phaseRef = useRef<TossPhase>(phase);
+  const outcomeRef = useRef<CoinFace>(lockedResult?.outcome || 'heads');
+
+  phaseRef.current = phase;
+
+  const isRM =
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  const t1Label = team1Short || team1Name || 'Team 1';
-  const t2Label = team2Short || team2Name || 'Team 2';
-  const t1Val = useTeamSideTokens ? 'TEAM1' : team1Name;
-  const t2Val = useTeamSideTokens ? 'TEAM2' : team2Name;
+  const t1Name = team1Name || 'Home Team';
+  const t2Name = team2Name || 'Away Team';
+  const t1Label = team1Short || t1Name;
+  const t2Label = team2Short || t2Name;
+  const t1Badge = initialsBadge(team1Short, t1Name);
+  const t2Badge = initialsBadge(team2Short, t2Name);
+  const t1Val = useTeamSideTokens ? 'TEAM1' : t1Name;
+  const t2Val = useTeamSideTokens ? 'TEAM2' : t2Name;
   const tossOptions = tossOptionsForSport(sport);
 
-  const runFlipAnimation = (outcome: 'CROWN' | 'SHIELD', onDone: () => void) => {
-    setIsFlipping(true);
-    setLandedPulse(false);
+  const later = (fn: () => void, ms: number) => {
+    const t = window.setTimeout(fn, ms);
+    timersRef.current.push(t);
+    return t;
+  };
+  const runAnim = (el: Element | null, frames: Keyframe[], opts: KeyframeAnimationOptions) => {
+    if (!el || typeof (el as HTMLElement).animate !== 'function') return null;
+    const a = (el as HTMLElement).animate(frames, opts);
+    animsRef.current.push(a);
+    return a;
+  };
+  const clearCoinAnims = () => {
+    coinAnimsRef.current.forEach((a) => { try { a.cancel(); } catch {} });
+    coinAnimsRef.current = [];
+  };
+  const clearAll = () => {
+    timersRef.current.forEach((t) => window.clearTimeout(t));
+    timersRef.current = [];
+    animsRef.current.forEach((a) => { try { a.cancel(); } catch {} });
+    animsRef.current = [];
+    clearCoinAnims();
+    if (confettiRef.current) confettiRef.current.innerHTML = '';
+  };
 
-    if (reducedMotion) {
-      setFlipDegX(outcome === 'CROWN' ? 0 : 180);
-      window.setTimeout(() => {
-        setIsFlipping(false);
-        setLandedPulse(true);
-        onDone();
-      }, 320);
+  const spawnConfetti = (colors: string[], count: number) => {
+    if (isRM || !confettiRef.current) return;
+    const h = rootRef.current?.clientHeight || 520;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement('span');
+      p.className = 'sg-proto-confetti';
+      const size = 6 + Math.random() * 6;
+      p.style.left = `${Math.random() * 100}%`;
+      p.style.width = `${size}px`;
+      p.style.height = `${size * (0.45 + Math.random() * 0.9)}px`;
+      p.style.background = colors[i % colors.length];
+      if (Math.random() > 0.72) p.style.borderRadius = '50%';
+      confettiRef.current.appendChild(p);
+      const drift = (Math.random() - 0.5) * 140;
+      const spin = (Math.random() - 0.5) * 900;
+      runAnim(
+        p,
+        [
+          { transform: 'translate3d(0,-6%,0) rotate(0deg)', opacity: 1 },
+          { transform: `translate3d(${drift}px,${h + 40}px,0) rotate(${spin}deg)`, opacity: 0.9 },
+        ],
+        {
+          duration: 1450 + Math.random() * 900,
+          delay: Math.random() * 300,
+          easing: 'cubic-bezier(.22,.61,.36,1)',
+          fill: 'both',
+        }
+      );
+    }
+  };
+
+  const startCoinIdle = () => {
+    clearCoinAnims();
+    if (!coinRef.current || !coinShadowRef.current) return;
+    if (isRM) {
+      const deg = outcomeRef.current === 'tails' && lockedResult ? 180 : 0;
+      coinAnimsRef.current.push(
+        coinRef.current.animate([{ transform: `translateY(14px) rotateX(${deg}deg)` }], { duration: 1, fill: 'both' })
+      );
       return;
     }
-
-    // Minimum 6 full turns (2160deg) with ease-in-out-quart deceleration
-    setFlipDegX((prev) => {
-      const nextBase = Math.ceil(prev / 360) * 360 + 2160;
-      return outcome === 'CROWN' ? nextBase : nextBase + 180;
-    });
-    setLiftY(-120);
-
-    // Peak then slow-motion landing
-    window.setTimeout(() => setLiftY(0), Math.round(MOTION_DURATION_MS.tossFlip * 0.56));
-    window.setTimeout(() => {
-      setIsFlipping(false);
-      setLandedPulse(true);
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(20); } catch {}
-      }
-      onDone();
-    }, MOTION_DURATION_MS.tossFlip + 220);
-  };
-
-  const handleDigitalToss = () => {
-    if (isFlipping || lockedResult) return;
-    setIsReplay(false);
-    const outcome = getSecureOutcome();
-    runFlipAnimation(outcome, () => {
-      const callerWon = outcome === coinCall;
-      const winnerSide: 'TEAM1' | 'TEAM2' = callerWon ? callingTeam : callingTeam === 'TEAM1' ? 'TEAM2' : 'TEAM1';
-      const winnerName = winnerSide === 'TEAM1' ? team1Name || 'Team 1' : team2Name || 'Team 2';
-      onChangeWinner(winnerSide === 'TEAM1' ? t1Val : t2Val);
-      if (!tossDecision && tossOptions[0]) onChangeDecision(tossOptions[0].value);
-      setLockedResult({
-        outcome,
-        winnerSide,
-        winnerName,
-        proofCode: `TOSS-${Date.now().toString(36).slice(-4).toUpperCase()}`,
-        mode: 'DIGITAL',
-      });
-    });
-  };
-
-  const handleReplay = () => {
-    if (!lockedResult || isFlipping || lockedResult.mode === 'PHYSICAL') return;
-    setIsReplay(true);
-    runFlipAnimation(lockedResult.outcome, () => {
-      // Replay NEVER changes the locked result!
-    });
-  };
-
-  const handlePhysicalSelect = (side: 'TEAM1' | 'TEAM2') => {
-    if (lockedResult) return;
-    const winnerName = side === 'TEAM1' ? team1Name || 'Team 1' : team2Name || 'Team 2';
-    onChangeWinner(side === 'TEAM1' ? t1Val : t2Val);
-    if (!tossDecision && tossOptions[0]) onChangeDecision(tossOptions[0].value);
-    setLandedPulse(true);
-    setLockedResult({
-      outcome: 'CROWN',
-      winnerSide: side,
-      winnerName,
-      proofCode: `GRND-${Date.now().toString(36).slice(-4).toUpperCase()}`,
-      mode: 'PHYSICAL',
+    const baseDeg = lockedResult?.outcome === 'tails' ? 180 : 0;
+    coinAnimsRef.current.push(
+      coinRef.current.animate(
+        [
+          { transform: `translateY(18px) rotateX(${baseDeg - 8}deg) rotateY(-6deg)` },
+          { transform: `translateY(4px) rotateX(${baseDeg + 8}deg) rotateY(6deg)` },
+        ],
+        { duration: 1900, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
+      )
+    );
+    coinAnimsRef.current.push(
+      coinShadowRef.current.animate(
+        [
+          { transform: 'scale(1)', opacity: 0.85 },
+          { transform: 'scale(0.82)', opacity: 0.58 },
+        ],
+        { duration: 1900, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
+      )
+    );
+    [shineFrontRef.current, shineBackRef.current].forEach((s, i) => {
+      if (!s) return;
+      coinAnimsRef.current.push(
+        s.animate(
+          [
+            { transform: 'translateX(-170%) skewX(-18deg)' },
+            { transform: 'translateX(310%) skewX(-18deg)' },
+          ],
+          { duration: 1100, delay: 450 + i * 2400, iterations: Infinity, easing: 'ease-in-out' }
+        )
+      );
     });
   };
 
   useEffect(() => {
-    if (tossDecision && lockedResult) {
-      setChoiceSlammed(true);
-      const t = window.setTimeout(() => setChoiceSlammed(false), 320);
-      return () => window.clearTimeout(t);
+    if (tossMode === 'DIGITAL' && phase === 'call') {
+      later(startCoinIdle, 30);
+    } else if (tossMode === 'DIGITAL' && lockedResult && (phase === 'choice' || phase === 'confirmed')) {
+      const deg = lockedResult.outcome === 'tails' ? 180 : 0;
+      clearCoinAnims();
+      if (coinRef.current) {
+        coinAnimsRef.current.push(
+          coinRef.current.animate([{ transform: `translateY(14px) scale(1) rotateX(${deg}deg)` }], {
+            duration: 1,
+            fill: 'both',
+          })
+        );
+      }
     }
-  }, [tossDecision]);
+    return clearAll;
+  }, [tossMode]);
 
-  const faceLabel = (f: 'CROWN' | 'SHIELD') =>
-    f === 'CROWN'
-      ? lang === 'ta' ? 'கிரீடம் (Heads)' : 'King Crown (Heads)'
-      : lang === 'ta' ? 'கேடயம் (Tails)' : 'Shield Crest (Tails)';
+  useEffect(() => {
+    if (lockedResult && tossDecision && phase === 'choice') {
+      // Keep choice highlighted briefly then allow viewing poster
+      return;
+    }
+    if (phase === 'confirmed' && tossPosterRef.current) {
+      runAnim(
+        tossPosterRef.current,
+        [
+          { transform: 'translateY(32px) scale(.95)', opacity: 0 },
+          { transform: 'translateY(-4px) scale(1.012)', opacity: 1, offset: 0.72 },
+          { transform: 'translateY(0) scale(1)', opacity: 1 },
+        ],
+        { duration: isRM ? 360 : 540, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
+      );
+    }
+  }, [phase]);
+
+  const landCoin = () => {
+    if (landedRef.current) return;
+    landedRef.current = true;
+    vibrate([65, 30, 45]);
+    if (isRM) return;
+    [landRingRef.current, landRing2Ref.current].forEach((ring, i) => {
+      runAnim(ring, [{ transform: 'scale(.35)', opacity: 0.9 }, { transform: 'scale(1.55)', opacity: 0 }], {
+        duration: 720,
+        delay: i * 180,
+        easing: 'cubic-bezier(.16,.84,.3,1)',
+        fill: 'both',
+      });
+    });
+    runAnim(flashRef.current, [{ opacity: 0 }, { opacity: 0.16, offset: 0.3 }, { opacity: 0 }], {
+      duration: 280,
+      easing: 'ease-out',
+      fill: 'both',
+    });
+    runAnim(
+      shakeRef.current,
+      [
+        { transform: 'translate(0,0)' },
+        { transform: 'translate(-4px,3px)', offset: 0.3 },
+        { transform: 'translate(3px,-2px)', offset: 0.6 },
+        { transform: 'translate(0,0)' },
+      ],
+      { duration: 260, easing: 'ease-out', fill: 'both' }
+    );
+  };
+
+  const revealOutcome = (res: CoinFace, winnerSide: 'TEAM1' | 'TEAM2', winnerName: string, code: string, callerSide: 'TEAM1' | 'TEAM2', calledFace: CoinFace, replayOnly: boolean) => {
+    landCoin();
+    setPhase(replayOnly && tossDecision ? 'confirmed' : 'choice');
+    phaseRef.current = replayOnly && tossDecision ? 'confirmed' : 'choice';
+
+    runAnim(callBannerRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'both' });
+    runAnim(
+      landedWordRef.current,
+      isRM
+        ? [{ transform: 'scale(1.04)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }]
+        : [
+            { transform: 'translateY(-24px) scale(2)', opacity: 0 },
+            { transform: 'translateY(0) scale(.94)', opacity: 1, offset: 0.52 },
+            { transform: 'translateY(-4px) scale(1.04)', opacity: 1, offset: 0.74 },
+            { transform: 'translateY(0) scale(1)', opacity: 1 },
+          ],
+      { duration: isRM ? 360 : 500, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }
+    );
+    runAnim(
+      raysRef.current,
+      [
+        { transform: 'scale(.6) rotate(0deg)', opacity: 0 },
+        { transform: 'scale(1.05) rotate(10deg)', opacity: 0.9, offset: 0.55 },
+        { transform: 'scale(1.12) rotate(20deg)', opacity: 0.68 },
+      ],
+      { duration: 2200, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
+    );
+
+    if (!replayOnly) {
+      onChangeWinner(winnerSide === 'TEAM1' ? t1Val : t2Val);
+      if (!tossDecision && tossOptions[0]) onChangeDecision(tossOptions[0].value);
+      setLockedResult({
+        outcome: res,
+        winnerSide,
+        winnerName,
+        proofCode: code,
+        mode: 'DIGITAL',
+        calledFace,
+        callerSide,
+      });
+      later(() => spawnConfetti(['#ffd60a', '#ffffff', '#22d3ee', '#00e5a0'], 40), isRM ? 60 : 200);
+    }
+
+    later(() => {
+      if (resultPanelRef.current) {
+        runAnim(
+          resultPanelRef.current,
+          [
+            { transform: 'translateY(22px)', opacity: 0 },
+            { transform: 'translateY(0)', opacity: 1 },
+          ],
+          { duration: isRM ? 320 : 480, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'both' }
+        );
+      }
+    }, 50);
+  };
+
+  const launchPhysicsSpin = (res: CoinFace, onDone: () => void) => {
+    landedRef.current = false;
+    outcomeRef.current = res;
+    setPhase('spinning');
+    phaseRef.current = 'spinning';
+    vibrate([35]);
+
+    const duration = isRM ? 1050 : 2750;
+    const total = (isRM ? 360 : 360 * 8) + (res === 'tails' ? 180 : 0);
+    const stops: [number, number, number, number][] = isRM
+      ? [
+          [0, 26, 0, 0.95],
+          [0.5, -52, 0.55, 1.03],
+          [0.88, 16, 1, 1],
+          [1, 14, 1, 1],
+        ]
+      : [
+          [0, 30, 0, 0.93],
+          [0.08, -28, 0.11, 1.0],
+          [0.24, -108, 0.36, 1.06],
+          [0.42, -138, 0.57, 1.08],
+          [0.6, -104, 0.74, 1.05],
+          [0.76, -42, 0.9, 1.02],
+          [0.88, 18, 1, 1.0],
+          [0.93, -6, 1, 1.01],
+          [0.97, 15, 1, 1.0],
+          [1, 14, 1, 1.0],
+        ];
+    const frames: Keyframe[] = stops.map((s, i) => {
+      let wobble = 0;
+      if (!isRM && i === stops.length - 3) wobble = 16;
+      if (!isRM && i === stops.length - 2) wobble = -7;
+      const squash = !isRM && i === stops.length - 4 ? ' scale(1.07,.9)' : ` scale(${s[3]})`;
+      return {
+        transform: `translateY(${s[1]}px)${squash} rotateX(${total * s[2] + wobble}deg)`,
+        offset: s[0],
+      };
+    });
+
+    clearCoinAnims();
+    if (coinRef.current) {
+      coinAnimsRef.current.push(
+        coinRef.current.animate(frames, { duration, easing: 'linear', fill: 'both' })
+      );
+    }
+    if (coinShadowRef.current) {
+      coinAnimsRef.current.push(
+        coinShadowRef.current.animate(
+          [
+            { transform: 'scale(.95)', opacity: 0.85, offset: 0 },
+            { transform: 'scale(.42)', opacity: 0.25, offset: 0.42 },
+            { transform: 'scale(.7)', opacity: 0.55, offset: 0.76 },
+            { transform: 'scale(1.08)', opacity: 0.95, offset: 0.88 },
+            { transform: 'scale(.9)', opacity: 0.75, offset: 0.93 },
+            { transform: 'scale(1)', opacity: 0.88, offset: 1 },
+          ],
+          { duration, easing: 'linear', fill: 'both' }
+        )
+      );
+    }
+    if (!isRM) {
+      runAnim(
+        coinStreaksRef.current,
+        [
+          { transform: 'translateY(16px) rotate(0deg)', opacity: 0 },
+          { transform: 'translateY(-78px) rotate(130deg)', opacity: 0.8, offset: 0.3 },
+          { transform: 'translateY(-116px) rotate(260deg)', opacity: 0.65, offset: 0.55 },
+          { transform: 'translateY(-18px) rotate(360deg)', opacity: 0 },
+        ],
+        { duration: duration * 0.82, easing: 'cubic-bezier(.25,.6,.35,1)', fill: 'both' }
+      );
+      [shineFrontRef.current, shineBackRef.current].forEach((s) => {
+        if (!s) return;
+        coinAnimsRef.current.push(
+          s.animate(
+            [
+              { transform: 'translateX(-170%) skewX(-18deg)' },
+              { transform: 'translateX(310%) skewX(-18deg)' },
+            ],
+            { duration: 600, delay: 180, iterations: 4, easing: 'ease-in-out' }
+          )
+        );
+      });
+    }
+    later(landCoin, duration * 0.88);
+    later(onDone, duration + 140);
+  };
+
+  const pendingRevealRef = useRef<(() => void) | null>(null);
+
+  const handleCallAndFlip = (face: CoinFace) => {
+    if (phaseRef.current !== 'call' || lockedResult) return;
+    setIsReplay(false);
+    setCoinCall(face);
+    setPhase('called');
+    phaseRef.current = 'called';
+    vibrate([25]);
+
+    later(() => {
+      runAnim(
+        callBannerRef.current,
+        isRM
+          ? [{ transform: 'scale(1.04)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }]
+          : [
+              { transform: 'translateY(-20px) scale(1.6)', opacity: 0 },
+              { transform: 'translateY(0) scale(.94)', opacity: 1, offset: 0.55 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ],
+        { duration: isRM ? 320 : 440, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'both' }
+      );
+    }, 20);
+
+    clearCoinAnims();
+    if (coinRef.current) {
+      coinAnimsRef.current.push(
+        coinRef.current.animate(
+          [
+            { transform: 'translateY(14px) scale(1) rotateX(0deg)' },
+            { transform: 'translateY(30px) scale(.94,.88) rotateX(0deg)', offset: 0.7 },
+            { transform: 'translateY(32px) scale(.93,.87) rotateX(0deg)' },
+          ],
+          { duration: isRM ? 280 : 580, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' }
+        )
+      );
+    }
+
+    const res = getSecureOutcome();
+    const callerSide = callingTeam;
+    const winnerSide: 'TEAM1' | 'TEAM2' = face === res ? callerSide : callerSide === 'TEAM1' ? 'TEAM2' : 'TEAM1';
+    const winnerName = winnerSide === 'TEAM1' ? t1Name : t2Name;
+    const code = `SG-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const finishFn = () => {
+      pendingRevealRef.current = null;
+      revealOutcome(res, winnerSide, winnerName, code, callerSide, face, false);
+    };
+    pendingRevealRef.current = finishFn;
+    later(() => launchPhysicsSpin(res, finishFn), isRM ? 310 : 620);
+  };
+
+  const handleReplay = () => {
+    if (!lockedResult || lockedResult.mode !== 'DIGITAL' || phaseRef.current === 'spinning') return;
+    setIsReplay(true);
+    setCoinCall(lockedResult.calledFace);
+    const finishFn = () => {
+      pendingRevealRef.current = null;
+      revealOutcome(
+        lockedResult.outcome,
+        lockedResult.winnerSide,
+        lockedResult.winnerName,
+        lockedResult.proofCode,
+        lockedResult.callerSide,
+        lockedResult.calledFace || lockedResult.outcome,
+        true
+      );
+    };
+    pendingRevealRef.current = finishFn;
+    launchPhysicsSpin(lockedResult.outcome, finishFn);
+  };
+
+  const handleSkipSpin = () => {
+    if (phaseRef.current !== 'spinning' || !pendingRevealRef.current) return;
+    timersRef.current.forEach((t) => window.clearTimeout(t));
+    timersRef.current = [];
+    clearCoinAnims();
+    const deg = outcomeRef.current === 'tails' ? 180 : 0;
+    if (coinRef.current) {
+      coinAnimsRef.current.push(
+        coinRef.current.animate([{ transform: `translateY(14px) scale(1) rotateX(${deg}deg)` }], {
+          duration: 1,
+          fill: 'both',
+        })
+      );
+    }
+    if (coinShadowRef.current) {
+      coinAnimsRef.current.push(
+        coinShadowRef.current.animate([{ transform: 'scale(1)', opacity: 0.88 }], { duration: 1, fill: 'both' })
+      );
+    }
+    pendingRevealRef.current();
+  };
+
+  const handlePhysicalSelect = (side: 'TEAM1' | 'TEAM2') => {
+    if (lockedResult) return;
+    const winnerName = side === 'TEAM1' ? t1Name : t2Name;
+    onChangeWinner(side === 'TEAM1' ? t1Val : t2Val);
+    if (!tossDecision && tossOptions[0]) onChangeDecision(tossOptions[0].value);
+    setLockedResult({
+      outcome: 'heads',
+      winnerSide: side,
+      winnerName,
+      proofCode: `GRND-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+      mode: 'PHYSICAL',
+      calledFace: null,
+      callerSide: side,
+    });
+    setPhase('choice');
+    phaseRef.current = 'choice';
+  };
+
+  const handleChooseDecision = (val: string) => {
+    onChangeDecision(val);
+    vibrate([25, 40, 25]);
+    setPhase('confirmed');
+    phaseRef.current = 'confirmed';
+  };
+
+  const copyTossSummary = async () => {
+    if (!lockedResult) return;
+    const decisionText = tossDecision ? tossDecisionLabel(sport, tossDecision).toLowerCase() : '';
+    const line = `${lockedResult.winnerName} won the toss${decisionText ? ` and elected to ${decisionText}` : ''} (${t1Label} vs ${t2Label} · Proof ${lockedResult.proofCode}).`;
+    try {
+      await navigator.clipboard.writeText(line);
+      setCopiedPoster(true);
+      later(() => setCopiedPoster(false), 1800);
+    } catch {}
+  };
 
   const resolvedWinnerName =
     lockedResult?.winnerName ||
-    (tossWinner === 'TEAM1' || tossWinner === team1Name
-      ? team1Name
-      : tossWinner === 'TEAM2' || tossWinner === team2Name
-        ? team2Name
+    (tossWinner === 'TEAM1' || tossWinner === t1Name
+      ? t1Name
+      : tossWinner === 'TEAM2' || tossWinner === t2Name
+        ? t2Name
         : '');
 
-  const callerName = callingTeam === 'TEAM1' ? team1Name || 'Team 1' : team2Name || 'Team 2';
+  const callerLabel = callingTeam === 'TEAM1' ? t1Label : t2Label;
+  const callerShort = callingTeam === 'TEAM1' ? t1Badge : t2Badge;
+  const winnerIsTeam1 = lockedResult?.winnerSide === 'TEAM1';
+  const showSportBatBall = /cricket/i.test(sport);
 
   return (
-    <div className="rounded-3xl bg-[#060b19] border border-slate-800 p-4 sm:p-5 space-y-4 text-xs">
-      {/* Header + Mode + EN/TA */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-black text-white text-sm sm:text-base">
-          {lang === 'ta' ? 'டாஸ் (Toss)' : 'Match Toss'}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-0.5">
-            {(['DIGITAL', 'PHYSICAL'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                disabled={isFlipping || Boolean(lockedResult)}
-                onClick={() => setTossMode(m)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                  tossMode === m ? 'bg-amber-400 text-slate-950' : 'text-slate-400'
-                } disabled:opacity-60`}
-              >
-                {m === 'DIGITAL' ? (lang === 'ta' ? 'காயின்' : 'Coin Flip') : (lang === 'ta' ? 'மைதானம்' : 'Ground Toss')}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setLang((l) => (l === 'en' ? 'ta' : 'en'))}
-            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-bold text-slate-300"
-          >
-            {lang === 'en' ? 'தமிழ்' : 'EN'}
-          </button>
-        </div>
-      </div>
+    <div
+      ref={rootRef}
+      className="relative overflow-hidden rounded-3xl border border-sky-200/30 p-4 sm:p-5 text-white shadow-2xl"
+      style={{
+        fontFamily: 'var(--sgp-body)',
+        containerType: 'inline-size',
+        background:
+          'radial-gradient(520px 340px at 85% -12%, rgba(34,211,238,.26), transparent 62%), radial-gradient(460px 360px at -20% 108%, rgba(255,214,10,.15), transparent 60%), linear-gradient(170deg, #0b1e47 0%, #07122b 52%, #050e24 100%)',
+      }}
+    >
+      {/* Diagonal pitch stripes overlay */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-70"
+        style={{
+          background:
+            'repeating-linear-gradient(115deg, transparent 0 46px, rgba(140,190,255,.05) 46px 48px, transparent 48px 110px)',
+        }}
+      />
 
-      {/* Captains Faceoff Strip (long names wrap cleanly, zero truncation) */}
-      <div className="grid grid-cols-2 gap-2.5">
-        {(['TEAM1', 'TEAM2'] as const).map((side) => {
-          const name = side === 'TEAM1' ? team1Name || 'Team 1' : team2Name || 'Team 2';
-          const short = side === 'TEAM1' ? t1Label : t2Label;
-          const isWinner = lockedResult?.winnerSide === side;
-          const isCaller = !lockedResult && callingTeam === side;
-          return (
+      {/* Stadium floodlights */}
+      <div className="sg-proto-floodlights" aria-hidden="true"><i /><i /></div>
+
+      {/* Sunburst rays & impact layers */}
+      <div ref={shakeRef} className="relative z-10 space-y-3.5">
+        <div ref={raysRef} className="sg-proto-rays" style={{ '--accent': '#ffc21c', top: '42%' } as React.CSSProperties} aria-hidden="true" />
+        <div ref={confettiRef} className="sg-proto-confetti-layer" aria-hidden="true" />
+        <div ref={flashRef} className="sg-proto-flash" aria-hidden="true" />
+
+        {/* Header bar: Mode switch + EN/TA */}
+        <div className="relative flex flex-wrap items-center justify-between gap-2">
+          <div>
             <div
-              key={side}
-              className={`rounded-2xl p-3 border text-center transition-all ${
-                isWinner
-                  ? 'bg-emerald-500/15 border-emerald-400 shadow-lg'
-                  : isCaller
-                    ? 'bg-amber-500/10 border-amber-400/50'
-                    : 'bg-slate-900/70 border-slate-800 opacity-75'
-              }`}
+              className="text-2xl sm:text-3xl font-bold uppercase leading-none text-[#ffc21c]"
+              style={{ fontFamily: 'var(--sgp-display)', textShadow: '0 0 28px rgba(255,194,28,0.45)' }}
             >
-              <div className="text-[11px] font-black uppercase text-slate-400">
-                {isWinner
-                  ? lang === 'ta' ? 'வென்றார்' : 'Winner'
-                  : isCaller
-                    ? lang === 'ta' ? 'கால்' : 'Calling'
-                    : short}
+              {lang === 'ta' ? 'டாஸ்' : 'Coin toss'}
+            </div>
+            <div className="text-xs font-bold text-[#a9bce0] mt-0.5" lang="ta">
+              {lang === 'ta' ? 'டாஸ் போடலாமா?' : `${sport} • Official Ceremony`}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex rounded-xl bg-[#081634]/90 border border-sky-200/25 p-0.5">
+              {(['DIGITAL', 'PHYSICAL'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={phase === 'spinning' || phase === 'called' || Boolean(lockedResult)}
+                  onClick={() => setTossMode(m)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition ${
+                    tossMode === m ? 'bg-[#ffd60a] text-[#07122b]' : 'text-[#a9bce0] hover:text-white'
+                  } disabled:opacity-60`}
+                >
+                  {m === 'DIGITAL' ? (lang === 'ta' ? 'காயின்' : 'Coin Flip') : (lang === 'ta' ? 'மைதானம்' : 'Ground')}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLang((l) => (l === 'en' ? 'ta' : 'en'))}
+              className="px-2.5 py-1.5 rounded-xl bg-[#081634]/90 border border-sky-200/25 text-[11px] font-extrabold text-white"
+            >
+              {lang === 'en' ? 'தமிழ்' : 'EN'}
+            </button>
+          </div>
+        </div>
+
+        {/* Captains faceoff cards */}
+        <div className="sg-proto-captains mx-auto max-w-full" style={{ marginTop: 4 }}>
+          <div
+            className={`sg-proto-captain csk min-w-0 ${
+              lockedResult
+                ? winnerIsTeam1 ? 'is-winner' : 'is-loser'
+                : callingTeam === 'TEAM1' ? 'is-calling' : ''
+            }`}
+            onClick={() => {
+              if (!lockedResult && phase === 'call') setCallingTeam('TEAM1');
+            }}
+            style={{ cursor: !lockedResult && phase === 'call' ? 'pointer' : 'default' }}
+          >
+            <span className="cap-badge">{t1Badge}</span>
+            <span className="min-w-0">
+              <span className="cap-name block break-words text-sm sm:text-base">{t1Name}</span>
+              <span className="cap-role">
+                {lockedResult
+                  ? winnerIsTeam1 ? (lang === 'ta' ? 'வென்றார்' : 'Won the toss') : (lang === 'ta' ? 'தோல்வி' : 'Lost the toss')
+                  : callingTeam === 'TEAM1' ? (lang === 'ta' ? 'கால்' : 'Captain calls') : (lang === 'ta' ? 'காத்திருப்பு' : 'Tap to call')}
+              </span>
+            </span>
+          </div>
+
+          <span className="sg-proto-vs-dot">VS</span>
+
+          <div
+            className={`sg-proto-captain rcb min-w-0 ${
+              lockedResult
+                ? !winnerIsTeam1 ? 'is-winner' : 'is-loser'
+                : callingTeam === 'TEAM2' ? 'is-calling' : ''
+            }`}
+            onClick={() => {
+              if (!lockedResult && phase === 'call') setCallingTeam('TEAM2');
+            }}
+            style={{ cursor: !lockedResult && phase === 'call' ? 'pointer' : 'default' }}
+          >
+            <span className="cap-badge">{t2Badge}</span>
+            <span className="min-w-0">
+              <span className="cap-name block break-words text-sm sm:text-base">{t2Name}</span>
+              <span className="cap-role">
+                {lockedResult
+                  ? !winnerIsTeam1 ? (lang === 'ta' ? 'வென்றார்' : 'Won the toss') : (lang === 'ta' ? 'தோல்வி' : 'Lost the toss')
+                  : callingTeam === 'TEAM2' ? (lang === 'ta' ? 'கால்' : 'Captain calls') : (lang === 'ta' ? 'காத்திருப்பு' : 'Tap to call')}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* DIGITAL 3D PROTOTYPE COIN STAGE */}
+        {tossMode === 'DIGITAL' && (
+          <div
+            className="sg-proto-coin-stage"
+            onClick={phase === 'spinning' ? handleSkipSpin : undefined}
+            style={{
+              minHeight: '268px',
+              paddingTop: '24px',
+              cursor: phase === 'spinning' ? 'pointer' : 'default',
+            }}
+          >
+            <div className="sg-proto-pitch" style={{ bottom: '4%', height: '76px' }} aria-hidden="true" />
+            <div ref={coinShadowRef} className="sg-proto-coin-shadow" style={{ bottom: '7%', width: '164px', marginLeft: '-82px' }} aria-hidden="true" />
+            <div ref={landRingRef} className="sg-proto-land-ring" style={{ bottom: '5%', width: '184px', marginLeft: '-92px' }} aria-hidden="true" />
+            <div ref={landRing2Ref} className="sg-proto-land-ring" style={{ bottom: '5%', width: '184px', marginLeft: '-92px' }} aria-hidden="true" />
+            <div ref={coinStreaksRef} className="sg-proto-coin-streaks" aria-hidden="true">
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                <i key={deg} style={{ transform: `rotate(${deg}deg)` }} />
+              ))}
+            </div>
+
+            <div
+              ref={coinRef}
+              className="sg-proto-coin"
+              style={{ width: 'clamp(146px, 42cqw, 186px)' }}
+              aria-hidden="true"
+            >
+              {/* Front: Heads / Crown */}
+              <div className="sg-proto-coin-face front">
+                <span className="coin-brand" style={{ fontSize: '9.5px' }}>Sports Ghuru</span>
+                <svg className="coin-emblem" viewBox="0 0 100 62" aria-hidden="true">
+                  <path d="M6 54 L14 16 L36 36 L50 8 L64 36 L86 16 L94 54 Z" fill="#7a5200" />
+                  <rect x="6" y="54" width="88" height="7" rx="3.5" fill="#7a5200" />
+                  <circle cx="14" cy="12" r="6" fill="#7a5200" />
+                  <circle cx="50" cy="6" r="6" fill="#7a5200" />
+                  <circle cx="86" cy="12" r="6" fill="#7a5200" />
+                </svg>
+                <span className="coin-word" style={{ fontSize: 'clamp(22px, 6.8cqw, 30px)' }}>Heads</span>
+                <span className="speed-lines"><i /><i /><i /></span>
+                <span ref={shineFrontRef} className="sg-proto-coin-shine" />
               </div>
-              <div className="font-black text-white text-xs sm:text-sm break-words mt-0.5 leading-snug">
-                {name}
+
+              {/* Back: Tails / Ball */}
+              <div className="sg-proto-coin-face back">
+                <span className="coin-brand" style={{ fontSize: '9.5px' }}>Sports Ghuru</span>
+                <svg className="coin-emblem" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle cx="50" cy="50" r="42" fill="none" stroke="#dbe8ff" strokeWidth="7" />
+                  <path d="M28 16 Q50 50 28 84" fill="none" stroke="#dbe8ff" strokeWidth="6" strokeDasharray="7 6" />
+                  <path d="M72 16 Q50 50 72 84" fill="none" stroke="#dbe8ff" strokeWidth="6" strokeDasharray="7 6" />
+                </svg>
+                <span className="coin-word" style={{ fontSize: 'clamp(22px, 6.8cqw, 30px)' }}>Tails</span>
+                <span className="speed-lines"><i /><i /><i /></span>
+                <span ref={shineBackRef} className="sg-proto-coin-shine" />
               </div>
             </div>
-          );
-        })}
-      </div>
 
-      {/* DIGITAL 3D COIN STAGE (160px mobile / 220px desktop) */}
-      {tossMode === 'DIGITAL' && (
-        <div className="relative rounded-2xl bg-gradient-to-b from-[#0f172a] via-[#060b19] to-[#020617] border border-slate-800 px-4 py-6 flex flex-col items-center justify-center gap-4 overflow-hidden">
-          {/* Plain call line */}
-          {!lockedResult && (
-            <div className="text-xs font-bold text-amber-300 text-center">
-              {callerName} {lang === 'ta' ? 'கால்:' : 'calls'} {faceLabel(coinCall)}
+            <div
+              ref={callBannerRef}
+              className="sg-proto-call-banner text-center"
+              style={{ top: '0%', fontSize: 'clamp(22px, 6.8cqw, 30px)' }}
+              aria-hidden="true"
+            >
+              {coinCall && (
+                <>
+                  {callerShort} calls <span className="call-face">{coinCall}!</span>
+                </>
+              )}
             </div>
-          )}
 
-          {/* Coin Container with Perspective */}
-          <div className="relative flex flex-col items-center justify-center min-h-[190px] sm:min-h-[248px]">
-            {/* Landing dust / light ring */}
-            {landedPulse && !reducedMotion && (
-              <span
-                aria-hidden="true"
-                className="sg-coin-ring-land pointer-events-none absolute w-36 h-36 sm:w-48 sm:h-48 rounded-full border-4 border-amber-300"
-              />
+            <div
+              ref={landedWordRef}
+              className={`sg-proto-landed-word text-center ${lockedResult?.outcome === 'tails' ? 'is-tails' : ''}`}
+              style={{ top: '-2%', fontSize: 'clamp(42px, 13cqw, 62px)' }}
+              aria-hidden="true"
+            >
+              {lockedResult && phase !== 'spinning' && phase !== 'call' && phase !== 'called'
+                ? `${lockedResult.outcome}!`
+                : ''}
+            </div>
+
+            {phase === 'spinning' && (
+              <div className="absolute bottom-1 right-1 text-[11px] font-extrabold uppercase tracking-wider text-sky-200/80">
+                Tap to reveal
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PANEL 1: Call Heads / Tails (Digital) */}
+        {tossMode === 'DIGITAL' && (phase === 'call' || phase === 'called') && !lockedResult && (
+          <div className="space-y-2 text-center">
+            <div className="sg-proto-call-prompt text-sm sm:text-base">
+              <span className="who">{callerLabel}</span> — {lang === 'ta' ? 'அழைக்கவும்!' : 'call it!'}
+            </div>
+            <div className="sg-proto-call-sub" lang="ta">
+              {lang === 'ta' ? 'ஹெட்ஸா, டெய்ல்ஸா? (மேலே அணி மாற்றலாம்)' : 'Tap Heads or Tails to launch flip'}
+            </div>
+            <div className="sg-proto-call-row" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                disabled={phase !== 'call'}
+                className={`sg-proto-call-btn sg-proto-call-heads ${
+                  coinCall === 'heads' ? 'is-picked' : coinCall ? 'is-dimmed' : ''
+                }`}
+                style={{ minHeight: '72px', fontSize: '23px' }}
+                onClick={() => handleCallAndFlip('heads')}
+              >
+                Heads<small lang="ta">கிரீடம்</small>
+              </button>
+              <button
+                type="button"
+                disabled={phase !== 'call'}
+                className={`sg-proto-call-btn sg-proto-call-tails ${
+                  coinCall === 'tails' ? 'is-picked' : coinCall ? 'is-dimmed' : ''
+                }`}
+                style={{ minHeight: '72px', fontSize: '23px' }}
+                onClick={() => handleCallAndFlip('tails')}
+              >
+                Tails<small lang="ta">பந்து</small>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* PANEL 2: Physical Ground Toss */}
+        {tossMode === 'PHYSICAL' && !lockedResult && (
+          <div className="rounded-2xl bg-[#081634]/85 border border-sky-200/25 p-4 space-y-3 text-center">
+            <div className="text-xs font-extrabold text-white">
+              {lang === 'ta'
+                ? 'மைதானத்தில் டாஸ் முடிந்தவுடன் வென்ற அணியைத் தேர்வு செய்யவும்:'
+                : 'Select the physical ground toss winner:'}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['TEAM1', 'TEAM2'] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => handlePhysicalSelect(side)}
+                  className="min-h-[52px] px-3 rounded-2xl border border-amber-300/60 bg-gradient-to-br from-[#ffe45c] to-[#ffb300] text-[#07122b] font-black text-xs sm:text-sm break-words shadow-lg active:scale-[0.97]"
+                >
+                  {side === 'TEAM1' ? t1Name : t2Name} won
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* PANEL 3: Winner Choice (Bat First / Bowl First or sport-specific options) */}
+        {lockedResult && phase === 'choice' && (
+          <div ref={resultPanelRef} className="space-y-2.5 text-center">
+            <div
+              className="text-2xl sm:text-3xl font-bold uppercase text-white leading-tight"
+              style={{ fontFamily: 'var(--sgp-display)' }}
+            >
+              <span className={winnerIsTeam1 ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>
+                {resolvedWinnerName}
+              </span>{' '}
+              {lang === 'ta' ? 'டாஸ் வென்றது!' : 'won the toss'}
+            </div>
+
+            {lockedResult.mode === 'DIGITAL' && (
+              <div className="text-xs font-bold text-[#a9bce0]">
+                {isReplay ? 'Replay · ' : ''}
+                {lockedResult.calledFace ? (
+                  <>
+                    Called <b className="text-white uppercase">{lockedResult.calledFace}</b> • Landed{' '}
+                    <b className="text-white uppercase">{lockedResult.outcome}</b>
+                    {lockedResult.calledFace === lockedResult.outcome ? ' — call correct!' : ' — call missed'}
+                  </>
+                ) : (
+                  <>Landed <b className="text-white uppercase">{lockedResult.outcome}</b></>
+                )}
+              </div>
             )}
 
-            <div
-              className="w-[160px] h-[160px] sm:w-[220px] sm:h-[220px]"
-              style={{ perspective: '900px' }}
-            >
-              <div
-                className="relative w-full h-full"
-                style={{
-                  transformStyle: 'preserve-3d',
-                  transform: `translate3d(0, ${liftY}px, 0) rotateX(${flipDegX}deg) scale(${landedPulse && !reducedMotion ? 1.02 : 1})`,
-                  transition: reducedMotion
-                    ? 'opacity 280ms ease-out'
-                    : isFlipping
-                      ? `transform ${MOTION_DURATION_MS.tossFlip}ms ${MOTION_EASING.inOutQuart}`
-                      : `transform 360ms ${MOTION_EASING.spring}`,
-                }}
-              >
-                {/* Face A: King Crown */}
-                <div
-                  className="absolute inset-0 rounded-full overflow-hidden"
-                  style={{ backfaceVisibility: 'hidden' }}
-                >
-                  <CoinCrownFaceSVG />
-                  {isFlipping && !reducedMotion && (
-                    <span
-                      aria-hidden="true"
-                      className="sg-coin-shine pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent"
-                    />
-                  )}
-                </div>
-                {/* Face B: Shield Crest */}
-                <div
-                  className="absolute inset-0 rounded-full overflow-hidden"
-                  style={{ backfaceVisibility: 'hidden', transform: 'rotateX(180deg)' }}
-                >
-                  <CoinShieldFaceSVG />
-                  {isFlipping && !reducedMotion && (
-                    <span
-                      aria-hidden="true"
-                      className="sg-coin-shine pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/70 to-transparent"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Dynamic contact shadow scaling with height */}
-            <div
-              aria-hidden="true"
-              className="mt-4 h-3 rounded-full bg-black/70 blur-md transition-all"
-              style={{
-                width: liftY < 0 ? '72px' : '128px',
-                opacity: liftY < 0 ? 0.35 : 0.75,
-                transitionDuration: `${MOTION_DURATION_MS.tossFlip / 2}ms`,
-              }}
-            />
-          </div>
-
-          {/* Pre-flip Controls OR Locked Result */}
-          {!lockedResult ? (
-            <div className="w-full max-w-sm space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                {(['TEAM1', 'TEAM2'] as const).map((side) => (
-                  <button
-                    key={side}
-                    type="button"
-                    disabled={isFlipping}
-                    onClick={() => setCallingTeam(side)}
-                    className={`min-h-[40px] px-2 rounded-xl border font-bold break-words ${
-                      callingTeam === side
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {side === 'TEAM1' ? t1Label : t2Label} calls
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {(['CROWN', 'SHIELD'] as const).map((face) => (
-                  <button
-                    key={face}
-                    type="button"
-                    disabled={isFlipping}
-                    onClick={() => setCoinCall(face)}
-                    className={`min-h-[42px] px-2 rounded-xl border font-bold ${
-                      coinCall === face
-                        ? 'bg-amber-400 text-slate-950 border-amber-300'
-                        : 'bg-slate-900 text-slate-200 border-slate-700'
-                    }`}
-                  >
-                    {faceLabel(face)}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={isFlipping}
-                onClick={handleDigitalToss}
-                className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-xl disabled:opacity-60"
-              >
-                <Sparkles className="w-4 h-4" />
-                {isFlipping
-                  ? lang === 'ta' ? 'காயின் சுற்றுகிறது…' : 'Flipping coin…'
-                  : lang === 'ta' ? 'காயினைச் சுழற்று' : 'Flip the Coin'}
-              </button>
-            </div>
-          ) : (
-            <div className="w-full max-w-sm text-center space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-black">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {isReplay ? 'Replay · ' : ''}
-                {faceLabel(lockedResult.outcome)} — {lockedResult.winnerName}{' '}
-                {lang === 'ta' ? 'டாஸ் வென்றது!' : 'won the toss!'}
-              </div>
-              <div className="flex items-center justify-center gap-3 text-[11px] text-slate-400">
-                <span className="inline-flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> #{lockedResult.proofCode} · Locked
-                </span>
+            <div className="inline-flex items-center justify-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-[#a9bce0]">
+              <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" /> Proof {lockedResult.proofCode}</span>
+              {lockedResult.mode === 'DIGITAL' && (
                 <button
                   type="button"
-                  disabled={isFlipping}
                   onClick={handleReplay}
-                  className="text-amber-300 hover:text-amber-200 font-bold inline-flex items-center gap-1"
+                  className="text-[#ffd60a] hover:text-yellow-200 inline-flex items-center gap-1"
                 >
                   <RotateCw className="w-3 h-3" /> Replay
                 </button>
+              )}
+            </div>
+
+            <div className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-[#a9bce0] pt-1">
+              {resolvedWinnerName} {lang === 'ta' ? 'தேர்வு:' : 'elects to'}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {tossOptions.map((opt, idx) => {
+                const label = tossDecisionLabel(sport, opt.value);
+                const isBat = /bat/i.test(opt.value) || /bat/i.test(label);
+                const isFirst = idx === 0;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleChooseDecision(opt.value)}
+                    className={`sg-proto-choice-btn ${isFirst ? 'sg-proto-choice-bat' : 'sg-proto-choice-bowl'}`}
+                    style={{ minHeight: '60px', fontSize: 'clamp(17px, 5cqw, 22px)' }}
+                  >
+                    {showSportBatBall && (isBat ? <BatIcon /> : <BallIcon />)}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* PANEL 4: Official Toss Result Poster */}
+        {lockedResult && phase === 'confirmed' && (
+          <div className="space-y-3">
+            <div ref={tossPosterRef} className="sg-proto-toss-poster text-left" style={{ opacity: 1 }}>
+              <div className="sg-proto-poster-kicker">Official toss result</div>
+              <div className="sg-proto-poster-line" style={{ fontSize: 'clamp(22px, 6.8cqw, 30px)' }}>
+                <span className={winnerIsTeam1 ? 'sg-proto-win-csk' : 'sg-proto-win-rcb'}>
+                  {resolvedWinnerName}
+                </span>{' '}
+                won the toss &amp; elected to{' '}
+                {tossDecision ? tossDecisionLabel(sport, tossDecision).toLowerCase() : 'play first'}
+              </div>
+              <div className="sg-proto-poster-meta">
+                {lockedResult.calledFace ? `Called ${lockedResult.calledFace} • ` : ''}
+                {lockedResult.mode === 'DIGITAL' ? `Landed ${lockedResult.outcome} • ` : 'Ground toss • '}
+                Proof {lockedResult.proofCode} • {t1Label} vs {t2Label}
+              </div>
+
+              <div className="sg-proto-poster-share">
+                <span className="share-label text-xs sm:text-sm">
+                  {copiedPoster ? (
+                    <span className="inline-flex items-center gap-1 text-[#00e5a0]">
+                      <Check className="w-4 h-4" /> Toss summary copied
+                    </span>
+                  ) : (
+                    'Share toss poster'
+                  )}
+                </span>
+                <button type="button" onClick={copyTossSummary} aria-label="Share on WhatsApp" className="sg-proto-share-icon sg-proto-si-wa cursor-pointer">
+                  <WaIcon />
+                </button>
+                <button type="button" onClick={copyTossSummary} aria-label="Copy for Instagram" className="sg-proto-share-icon sg-proto-si-ig cursor-pointer">
+                  <IgIcon />
+                </button>
+                <button type="button" onClick={copyTossSummary} aria-label="Copy toss result" className="sg-proto-share-icon sg-proto-si-dl cursor-pointer">
+                  <DlIcon />
+                </button>
               </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {/* PHYSICAL GROUND TOSS MODE (NO fake flip!) */}
-      {tossMode === 'PHYSICAL' && !lockedResult && (
-        <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3 text-center">
-          <div className="text-xs font-bold text-slate-200">
-            {lang === 'ta'
-              ? 'மைதானத்தில் டாஸ் முடிந்தவுடன் வென்ற அணியைத் தேர்வு செய்யவும்:'
-              : 'Enter the physical ground toss winner:'}
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            {(['TEAM1', 'TEAM2'] as const).map((side) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <button
-                key={side}
                 type="button"
-                onClick={() => handlePhysicalSelect(side)}
-                className="min-h-[48px] px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs break-words"
+                onClick={() => {
+                  setPhase('choice');
+                  phaseRef.current = 'choice';
+                }}
+                className="px-3 py-2 rounded-xl border border-sky-200/30 bg-[#081634]/85 font-bold text-slate-200 hover:text-white"
               >
-                {side === 'TEAM1' ? team1Name || 'Team 1' : team2Name || 'Team 2'} won
+                Change decision
               </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ANIMATED CHOICE MOMENT (Bat First / Bowl First consequence cards) */}
-      {lockedResult && (
-        <div className="rounded-2xl bg-slate-900/90 border border-slate-700 p-4 space-y-3">
-          <div className="text-center text-xs font-black text-white">
-            {resolvedWinnerName} {lang === 'ta' ? 'தேர்வு:' : 'choose:'}
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            {tossOptions.map((opt) => {
-              const selected = tossDecision === opt.value;
-              const label = tossDecisionLabel(sport, opt.value);
-              return (
+              {lockedResult.mode === 'DIGITAL' && (
                 <button
-                  key={opt.value}
                   type="button"
-                  onClick={() => onChangeDecision(opt.value)}
-                  className={`min-h-[56px] px-3 py-2.5 rounded-2xl border font-black text-xs sm:text-sm transition-all ${
-                    selected
-                      ? `bg-emerald-500 text-slate-950 border-emerald-300 shadow-lg ${choiceSlammed ? 'sg-choice-slam' : ''}`
-                      : 'bg-slate-950 text-slate-300 border-slate-700 opacity-75 hover:opacity-100'
-                  }`}
+                  onClick={handleReplay}
+                  className="px-3.5 py-2 rounded-xl border border-amber-300/50 bg-[#081634]/85 font-extrabold text-[#ffd60a] inline-flex items-center gap-1.5"
                 >
-                  {label}
+                  <RotateCw className="w-3.5 h-3.5" /> Replay flip
                 </button>
-              );
-            })}
-          </div>
-          {tossDecision && (
-            <div className="text-center text-xs font-bold text-emerald-300">
-              {resolvedWinnerName} will {tossDecisionLabel(sport, tossDecision).toLowerCase()}
+              )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
