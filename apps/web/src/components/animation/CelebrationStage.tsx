@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { Share2, Volume2, VolumeX, X } from 'lucide-react';
 import {
   detectDeviceMotionTier,
+  isDataSaverActive,
   MOTION_DURATION_MS,
   MOTION_EASING,
   MOTION_PHYSICS,
   PARTICLE_BUDGET_BY_TIER,
+  recordSlowFrameDowngrade,
   resolveHeroNameSizeClass,
   type CelebrationVariant,
   type DeviceMotionTier,
@@ -113,6 +115,9 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
         ? false
         : systemReduced;
 
+  const dataSaver = isDataSaverActive();
+  const effectiveIntensity = dataSaver && settings.intensity === 'Full' ? 'Subtle' : settings.intensity;
+
   const tier: DeviceMotionTier =
     settings.tierOverride === 'auto' ? detectDeviceMotionTier() : settings.tierOverride;
 
@@ -183,7 +188,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   useEffect(() => {
     if (!event) return;
     prevFocusRef.current = document.activeElement as HTMLElement | null;
-    if (settings.intensity === 'Off') {
+    if (effectiveIntensity === 'Off') {
       finishAndRestoreFocus();
       return;
     }
@@ -199,12 +204,18 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
     let particles: Particle[] = [];
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d') || null;
-    if (canvas && ctx && particleBudget > 0) {
+    const syncCanvasSize = () => {
+      if (!canvas || !ctx || particleBudget <= 0) return;
       const dpr = Math.min(MOTION_PHYSICS.dprCap, window.devicePixelRatio || 1);
       canvas.width = Math.floor(window.innerWidth * dpr);
       canvas.height = Math.floor(window.innerHeight * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+    };
+    syncCanvasSize();
+    window.addEventListener('resize', syncCanvasSize);
+
+    let lastFrameAt = performance.now();
+    let slowFrames = 0;
 
     const spawnBurst = () => {
       if (!particleBudget) return;
@@ -233,8 +244,18 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
 
     const tick = (now: number) => {
       if (document.hidden) {
+        lastFrameAt = now;
         rafRef.current = requestAnimationFrame(tick);
         return;
+      }
+      const dt = now - lastFrameAt;
+      lastFrameAt = now;
+      if (dt > 24 && dt < 200) {
+        slowFrames += 1;
+        if (slowFrames >= 8) {
+          recordSlowFrameDowngrade();
+          particles = []; // drop particles smoothly without error
+        }
       }
       const el = now - startRef.current;
       setElapsedMs(Math.min(totalMs, Math.round(el)));
@@ -284,11 +305,13 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
 
     rafRef.current = requestAnimationFrame(tick);
     return () => {
+      window.removeEventListener('resize', syncCanvasSize);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
     };
   }, [event?.eventId]);
 
-  if (!event || typeof document === 'undefined' || settings.intensity === 'Off') return null;
+  if (!event || typeof document === 'undefined' || effectiveIntensity === 'Off') return null;
 
   const heroWord = (() => {
     const map: Record<string, [string, string]> = {
@@ -315,7 +338,7 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   };
 
   // MAIDEN: non-takeover subtle top banner (1,400ms, never blocks scorer taps)
-  if (isMaiden || settings.intensity === 'Subtle') {
+  if (isMaiden || effectiveIntensity === 'Subtle') {
     return createPortal(
       <div
         role="status"

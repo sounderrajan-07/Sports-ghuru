@@ -132,7 +132,30 @@ export const TEAM_COLOR_PRESETS = {
 
 export type TeamColorPresetKey = keyof typeof TEAM_COLOR_PRESETS;
 
+export function isDataSaverActive(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+  if (!conn) return false;
+  if (conn.saveData === true) return true;
+  const eff = String(conn.effectiveType || '').toLowerCase();
+  return eff === 'slow-2g' || eff === '2g';
+}
+
+const AUTO_TIER_KEY = 'sg_motion_auto_tier_v1';
+
+export function recordSlowFrameDowngrade() {
+  try {
+    sessionStorage.setItem(AUTO_TIER_KEY, 'low');
+  } catch {}
+}
+
 export function detectDeviceMotionTier(): DeviceMotionTier {
+  if (typeof window !== 'undefined') {
+    try {
+      if (sessionStorage.getItem(AUTO_TIER_KEY) === 'low') return 'low';
+    } catch {}
+  }
+  if (isDataSaverActive()) return 'low';
   if (typeof navigator === 'undefined') return 'mid';
   const cores = Number((navigator as any).hardwareConcurrency || 4);
   const mem = Number((navigator as any).deviceMemory || 4);
