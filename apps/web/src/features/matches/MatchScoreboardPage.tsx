@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useRef, useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -17,7 +17,13 @@ import { BestMomentsStrip, extractBestMoments } from '../../components/matches/M
 import { CricketWagonWheel, PersonalPlayerCardSheet, ScorecardExportBar } from '../../components/matches/ScorecardExportCard.js';
 import { MvpRaceCard } from '../../components/matches/MvpRaceCard.js';
 import { ShareKitSheet } from '../../components/matches/ShareKitSheet.js';
-const FullScreenCelebration = React.lazy(() => import('../../components/matches/FullScreenCelebration.js'));
+import {
+  buildCelebrationPayloadFromMatchEvent,
+  CelebrationQueue,
+  saveMomentRecord,
+  type CelebrationEventPayload,
+} from '../../lib/celebrationEngine.js';
+const CelebrationStage = React.lazy(() => import('../../components/animation/CelebrationStage.js'));
 import { MatchAnalyticsPanel } from '../../components/matches/MatchAnalyticsPanel.js';
 import { CricketScorecardView } from '../../components/scoring/cricket/CricketScorecardView.js';
 import { FootballScorecardView } from '../../components/scoring/football/FootballScorecardView.js';
@@ -79,7 +85,9 @@ export const MatchScoreboardPage: React.FC = () => {
   const { isFollowed, toggleFollow } = usePreferences();
   const [match, setMatch] = useState<any | null>(null);
   const [quickProfile, setQuickProfile] = useState<{ player: any; teamName: string } | null>(null);
-  const [celebration, setCelebration] = useState<CelebrationTrigger | null>(null);
+  const [celebrationEvent, setCelebrationEvent] = useState<CelebrationEventPayload | null>(null);
+  const celQueueRef = useRef<CelebrationQueue>(new CelebrationQueue(2));
+  const initialSeenRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [liveToast, setLiveToast] = useState('');
   const [streamStatus, setStreamStatus] = useState<'CONNECTING' | 'CONNECTED' | 'RECONNECTING'>('CONNECTING');
@@ -106,7 +114,15 @@ export const MatchScoreboardPage: React.FC = () => {
   const fetchMatch = async () => {
     try {
       const res = await api.get(`/matches/${id}`);
-      if (res.data.success) setMatch(res.data.data);
+      if (res.data.success) {
+        const fetched = res.data.data;
+        setMatch(fetched);
+        // Mark existing events as seen on first load so reconnect never replays old celebrations
+        if (!initialSeenRef.current) {
+          initialSeenRef.current = true;
+          (fetched.events || []).forEach((ev: any) => celQueueRef.current.markSeen(String(ev.id)));
+        }
+      }
     } catch (err) {
       console.error('Failed to fetch match', err);
     } finally {
@@ -137,11 +153,12 @@ export const MatchScoreboardPage: React.FC = () => {
         setStreamStatus('CONNECTED');
         setMatch(updated);
         const activeEvs = (updated.events || []).filter((e: any) => !e.isReverted);
-        if (activeEvs[0]) {
-          const cel = detectCelebrationFromEvent(updated.sport, activeEvs[0], activeEvs, updated.state);
-          if (cel) {
-            setCelebration(cel);
-            setTimeout(() => setCelebration(null), 4200);
+        if (activeEvs[0] && initialSeenRef.current) {
+          const payload = buildCelebrationPayloadFromMatchEvent(updated, activeEvs[0], activeEvs);
+          if (payload) {
+            const qRes = celQueueRef.current.enqueue(payload);
+            if (qRes.accepted) saveMomentRecord(updated.id, payload);
+            if (qRes.startNow) setCelebrationEvent(qRes.startNow);
           }
         }
         setLiveToast('Score updated');
@@ -646,15 +663,13 @@ export const MatchScoreboardPage: React.FC = () => {
 
         {/* Navigation Tabs (Max 4 tabs — fits cleanly at 360px with zero clipping) */}
         <Suspense fallback={null}>
-          <FullScreenCelebration
-            trigger={celebration}
-            contextLine={
-              match.sport === 'Cricket' && currentInnings
-                ? `${currentInnings.battingTeam} ${currentInnings.runs}/${currentInnings.wickets} (${currentInnings.oversDisplay} ov)`
-                : `${match.team1ScoreDisplay} · ${match.team2ScoreDisplay}`
-            }
-            teamColor={match.team1Color || '#10b981'}
-            onDismiss={() => setCelebration(null)}
+          <CelebrationStage
+            event={celebrationEvent}
+            variant="public"
+            onComplete={() => {
+              const next = celQueueRef.current.next();
+              setCelebrationEvent(next);
+            }}
             onShareMoment={() => setShareKitOpen(true)}
           />
         </Suspense>

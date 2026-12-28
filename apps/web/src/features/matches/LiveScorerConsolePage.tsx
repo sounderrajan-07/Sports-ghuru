@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useRef, useState, useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -42,7 +42,13 @@ const HockeyScorecardView = lazyNamed(() => import('../../components/scoring/hoc
 const AthleticsScorecardView = lazyNamed(() => import('../../components/scoring/athletics/AthleticsScorecardView.js'), 'AthleticsScorecardView');
 const SwimmingScorecardView = lazyNamed(() => import('../../components/scoring/swimming/SwimmingScorecardView.js'), 'SwimmingScorecardView');
 const ChessScorecardView = lazyNamed(() => import('../../components/scoring/chess/ChessScorecardView.js'), 'ChessScorecardView');
-const FullScreenCelebration = React.lazy(() => import('../../components/matches/FullScreenCelebration.js'));
+const CelebrationStage = React.lazy(() => import('../../components/animation/CelebrationStage.js'));
+import {
+  buildCelebrationPayloadFromMatchEvent,
+  CelebrationQueue,
+  saveMomentRecord,
+  type CelebrationEventPayload,
+} from '../../lib/celebrationEngine.js';
 import {
   CelebrationTrigger,
   detectCelebrationFromEvent,
@@ -152,7 +158,8 @@ export const LiveScorerConsolePage: React.FC = () => {
   const [secondNonStriker, setSecondNonStriker] = useState('');
   const [secondBowler, setSecondBowler] = useState('');
   const [quickProfileTarget, setQuickProfileTarget] = useState<{ player: any; teamName?: string } | null>(null);
-  const [celebration, setCelebration] = useState<CelebrationTrigger | null>(null);
+  const [celebrationEvent, setCelebrationEvent] = useState<CelebrationEventPayload | null>(null);
+  const celQueueRef = useRef<CelebrationQueue>(new CelebrationQueue(2));
 
   const [regPlayers, setRegPlayers] = useState<any[]>([]);
   const [ruleError, setRuleError] = useState<{ code?: string; message: string } | null>(null);
@@ -305,8 +312,12 @@ export const LiveScorerConsolePage: React.FC = () => {
           setActiveMoment(detected);
         }
         if (evs[0]) {
-          const cel = detectCelebrationFromEvent(m.sport, evs[0], evs, m.state);
-          if (cel) setCelebration(cel);
+          const payload = buildCelebrationPayloadFromMatchEvent(m, evs[0], evs);
+          if (payload) {
+            const qRes = celQueueRef.current.enqueue(payload);
+            if (qRes.accepted) saveMomentRecord(m.id, payload);
+            if (qRes.startNow) setCelebrationEvent(qRes.startNow);
+          }
         }
         if (m.sport === 'Cricket' && Array.isArray(m.state?.innings)) {
           const cur = m.state.innings[m.state.innings.length - 1];
@@ -406,12 +417,6 @@ export const LiveScorerConsolePage: React.FC = () => {
     const t = setTimeout(() => setActiveMoment(null), 5500);
     return () => clearTimeout(t);
   }, [activeMoment]);
-
-  useEffect(() => {
-    if (!celebration) return;
-    const t = setTimeout(() => setCelebration(null), 4200);
-    return () => clearTimeout(t);
-  }, [celebration]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -671,11 +676,13 @@ export const LiveScorerConsolePage: React.FC = () => {
         {/* Live Moment Celebration & Full-Screen Mobile Overlay (lazy-loaded) */}
         <MatchMomentBanner moment={activeMoment} onDismiss={() => setActiveMoment(null)} />
         <Suspense fallback={null}>
-          <FullScreenCelebration
-            trigger={celebration}
-            contextLine={`${match.team1Name} ${match.team1ScoreDisplay || ''} · ${match.team2Name} ${match.team2ScoreDisplay || ''}`}
-            teamColor={match.team1Color || '#10b981'}
-            onDismiss={() => setCelebration(null)}
+          <CelebrationStage
+            event={celebrationEvent}
+            variant="scorer"
+            onComplete={() => {
+              const next = celQueueRef.current.next();
+              setCelebrationEvent(next);
+            }}
           />
         </Suspense>
         <MatchOutcomeCelebrationBanner match={match} />

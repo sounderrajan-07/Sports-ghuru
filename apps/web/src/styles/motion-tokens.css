@@ -1,0 +1,164 @@
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-micro: 140ms;
+  --dur-standard: 280ms;
+  --dur-slam: 420ms;
+  --dur-settle: 600ms;
+  --dur-celebration: 2400ms;
+  --dur-toss-flip: 1600ms;
+  --stagger-step: 50ms;
+}
+
+@keyframes sgSixShake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-6px, 2px, 0); }
+  50% { transform: translate3d(6px, -2px, 0); }
+  75% { transform: translate3d(-4px, 1px, 0); }
+}
+
+@keyframes sgSixStreakRise {
+  0% { transform: translate3d(0, 100%, 0) scaleY(0.4); opacity: 0; }
+  45% { opacity: 0.9; }
+  100% { transform: translate3d(0, -25%, 0) scaleY(1.2); opacity: 0; }
+}
+
+@keyframes sgSixBallArc {
+  0% { transform: translate3d(-32vw, 36vh, 0) scale(1.2); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate3d(26vw, -22vh, 0) scale(0.42); opacity: 0.95; }
+}
+
+@keyframes sgSixSlam {
+  0% { transform: scale(1.6); opacity: 0; }
+  65% { transform: scale(0.98); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes sgLimeUnderlineSweep {
+  0% { transform: scaleX(0); opacity: 0; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes sgHeroRise {
+  0% { transform: translate3d(0, 28px, 0) scale(0.94); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+@keyframes sgSingleGlowPulse {
+  0% { transform: scale(0.85); opacity: 0; }
+  45% { opacity: 0.65; }
+  100% { transform: scale(1.28); opacity: 0; }
+}
+
+.sg-six-shake {
+  animation: sgSixShake 180ms var(--ease-out-expo) 1;
+}
+
+.sg-six-streak {
+  animation: sgSixStreakRise 520ms var(--ease-out-expo) forwards;
+}
+
+.sg-six-ball {
+  animation: sgSixBallArc 470ms var(--ease-out-expo) forwards;
+}
+
+.sg-six-slam {
+  animation: sgSixSlam var(--dur-slam) var(--ease-out-expo) forwards;
+}
+
+.sg-lime-sweep {
+  transform-origin: left center;
+  animation: sgLimeUnderlineSweep var(--dur-standard) var(--ease-out-expo) forwards;
+}
+
+.sg-hero-rise {
+  animation: sgHeroRise var(--dur-standard) var(--ease-spring) forwards;
+}
+
+.sg-single-glow {
+  animation: sgSingleGlowPulse 630ms var(--ease-out-expo) 1 forwards;
+}
+
+@keyframes sgFourBallRace {
+  0% { transform: translate3d(-44vw, 0, 0) scale(0.95); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate3d(42vw, 0, 0) scale(0.85); opacity: 0.9; }
+}
+
+@keyframes sgFourRopeSweep {
+  0% { transform: scaleX(0); opacity: 0.4; }
+  60% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+@keyframes sgStumpLeftFly {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(-26px, -18px, 0) rotate(-32deg); opacity: 0.7; }
+}
+
+@keyframes sgStumpMidFly {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(4px, -30px, 0) rotate(18deg); opacity: 0.65; }
+}
+
+@keyframes sgStumpRightFly {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  100% { transform: translate3d(26px, -14px, 0) rotate(30deg); opacity: 0.7; }
+}
+
+@keyframes sgBailFly {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate3d(18px, -44px, 0) rotate(140deg); opacity: 0; }
+}
+
+@keyframes sgWhiteFlash {
+  0% { opacity: 0.75; }
+  100% { opacity: 0; }
+}
+
+.sg-four-ball {
+  animation: sgFourBallRace 440ms var(--ease-out-expo) forwards;
+}
+
+.sg-four-sweep {
+  transform-origin: left center;
+  animation: sgFourRopeSweep 560ms var(--ease-out-expo) forwards;
+}
+
+.sg-stump-l { transform-origin: bottom center; animation: sgStumpLeftFly 420ms var(--ease-out-expo) forwards; }
+.sg-stump-m { transform-origin: bottom center; animation: sgStumpMidFly 460ms var(--ease-out-expo) forwards; }
+.sg-stump-r { transform-origin: bottom center; animation: sgStumpRightFly 420ms var(--ease-out-expo) forwards; }
+.sg-bail-fly { transform-origin: center; animation: sgBailFly 500ms var(--ease-out-expo) forwards; }
+.sg-white-flash { animation: sgWhiteFlash 90ms ease-out forwards; }
+
+/* Phase 4: Premium 3D Coin Toss Keyframes */
+@keyframes sgCoinShineSweep {
+  0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  35% { opacity: 0.75; }
+  100% { transform: translateX(180%) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes sgCoinRingLand {
+  0% { transform: scale(0.5); opacity: 0.9; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+@keyframes sgChoiceSlam {
+  0% { transform: scale(0.92); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+.sg-coin-shine {
+  animation: sgCoinShineSweep 1.1s var(--ease-in-out-quart) infinite;
+}
+
+.sg-coin-ring-land {
+  animation: sgCoinRingLand 620ms var(--ease-out-expo) forwards;
+}
+
+.sg-choice-slam {
+  animation: sgChoiceSlam var(--dur-standard) var(--ease-spring) forwards;
+}
