@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { ALL_SPORTS_DEMO } from '../../lib/sportCelebrationSpecs.js';
@@ -8,6 +8,13 @@ import {
 } from '../../lib/multiSportCelebrationRunner.js';
 import { FINALE_DEMO_BY_SPORT } from '../../lib/finaleData.js';
 import { AfterMatchFinaleModal } from '../../components/animation/AfterMatchFinaleModal.js';
+
+const SignatureAnimationsHub = React.lazy(() => import('../../components/animation/SignatureAnimationsHub.js'));
+const AttentionTenHub = React.lazy(() => import('../../components/animation/AttentionTenHub.js'));
+const MatchClocksHub = React.lazy(() => import('../../components/animation/MatchClocksHub.js'));
+const AthleteProfileVisitHub = React.lazy(() => import('../../components/animation/AthleteProfileVisitModal.js'));
+
+type HubTab = 'moments' | 'signatures' | 'attention' | 'clocks' | 'athletes';
 
 type CoinPhase = 'call' | 'called' | 'spinning' | 'choice' | 'confirmed';
 type CoinFace = 'heads' | 'tails';
@@ -37,6 +44,7 @@ const DlIcon = () => (
 );
 
 export const CelebrationDemoPage: React.FC = () => {
+  const [hubTab, setHubTab] = useState<HubTab>('moments');
   const [sportKey, setSportKey] = useState<string>('cricket');
   const [activeKind, setActiveKind] = useState<string | null>(null);
   const [coinPhase, setCoinPhase] = useState<CoinPhase>('call');
@@ -577,6 +585,44 @@ export const CelebrationDemoPage: React.FC = () => {
             </Link>
           </div>
 
+          {/* Hub Suite Switcher: keeps existing Moments/Toss/Finale untouched + adds all 4 new Prototype (3) suites */}
+          <div className="flex gap-1 overflow-x-auto pb-2 mb-1 no-scrollbar" role="tablist" aria-label="Animation suites">
+            {([
+              { key: 'moments', label: 'Moments' },
+              { key: 'signatures', label: 'Sig 74' },
+              { key: 'attention', label: 'Top 10' },
+              { key: 'clocks', label: 'Clocks' },
+              { key: 'athletes', label: 'Athletes' },
+            ] as const).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={hubTab === tab.key}
+                onClick={() => setHubTab(tab.key)}
+                className={`flex-none px-2.5 py-1.5 rounded-xl text-[11px] font-black uppercase border transition ${
+                  hubTab === tab.key
+                    ? 'bg-[#00e5a0] text-[#07122b] border-[#5cffd0]'
+                    : 'bg-[#081634]/80 text-[#a9bce0] border-sky-200/25 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {hubTab !== 'moments' && (
+            <div className="flex-1 overflow-y-auto pt-1 pb-4">
+              <Suspense fallback={<div className="py-12 text-center text-xs font-bold text-[#a9bce0]">Loading animations…</div>}>
+                {hubTab === 'signatures' && <SignatureAnimationsHub />}
+                {hubTab === 'attention' && <AttentionTenHub />}
+                {hubTab === 'clocks' && <MatchClocksHub />}
+                {hubTab === 'athletes' && <AthleteProfileVisitHub />}
+              </Suspense>
+            </div>
+          )}
+
+          {hubTab === 'moments' && (<>
           <div ref={scorerRef} className="sg-proto-scorer">
             <span className="sg-proto-live-dot" aria-hidden="true" />
             <span>
@@ -652,6 +698,7 @@ export const CelebrationDemoPage: React.FC = () => {
           <p className="sg-proto-footer-note">
             Match mudinjadhum MVP points calculation-oda, scorecard download-um — social media-la showcase panna ready.
           </p>
+          </>)}
         </section>
 
         <AfterMatchFinaleModal
