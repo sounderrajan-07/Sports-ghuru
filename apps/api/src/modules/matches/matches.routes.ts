@@ -50,6 +50,7 @@ router.patch('/:id/overs', requireAuth, controller.updateMatchOvers.bind(control
 router.get('/:id', controller.getMatchById.bind(controller));
 router.post('/', requireAuth, controller.createMatch.bind(controller));
 router.post('/:id/lineup/confirm', requireAuth, controller.confirmLineup.bind(controller));
+router.post('/:id/toss/flip', requireAuth, controller.flipToss.bind(controller));
 router.post('/:id/toss', requireAuth, controller.recordToss.bind(controller));
 router.patch('/:id/status', requireAuth, controller.updateMatchStatus.bind(controller));
 router.patch('/:id/officials', requireAuth, controller.assignOfficials.bind(controller));

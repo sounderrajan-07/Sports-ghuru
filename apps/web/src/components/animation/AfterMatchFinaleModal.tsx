@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import '../../styles/celebration-prototype.css';
 import { createPortal } from 'react-dom';
 import { finaleTotal, type FinaleData } from '../../lib/finaleData.js';
 import {

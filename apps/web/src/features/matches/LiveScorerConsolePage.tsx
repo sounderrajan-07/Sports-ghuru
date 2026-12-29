@@ -1295,6 +1295,7 @@ export const LiveScorerConsolePage: React.FC = () => {
             </div>
             <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
               <TossAnimationStudio
+                matchId={match.id}
                 sport={match.sport}
                 team1Name={match.team1Name}
                 team2Name={match.team2Name}

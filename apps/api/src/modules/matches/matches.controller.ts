@@ -190,6 +190,20 @@ export class MatchesController {
     }
   }
 
+  async flipToss(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const data = await matchesService.flipToss(
+        req.params.id,
+        req.user!.userId,
+        req.user!.role,
+        req.body || {}
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   async recordToss(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const data = await matchesService.recordToss(

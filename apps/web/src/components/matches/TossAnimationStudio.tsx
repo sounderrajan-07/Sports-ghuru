@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import '../../styles/celebration-prototype.css';
 import { Check, Lock, RotateCw } from 'lucide-react';
 import { tossOptionsForSport, tossDecisionLabel } from '../../lib/toss.js';
+import { api } from '../../lib/api.js';
 
 interface Props {
+  matchId?: string;
   sport: string;
   team1Name: string;
   team2Name: string;
@@ -83,6 +86,7 @@ function initialsBadge(short?: string, name?: string): string {
 }
 
 export const TossAnimationStudio: React.FC<Props> = ({
+  matchId,
   sport,
   team1Name,
   team2Name,
@@ -478,7 +482,7 @@ export const TossAnimationStudio: React.FC<Props> = ({
 
   const pendingRevealRef = useRef<(() => void) | null>(null);
 
-  const handleCallAndFlip = (face: CoinFace) => {
+  const handleCallAndFlip = async (face: CoinFace) => {
     if (phaseRef.current !== 'call' || lockedResult) return;
     setIsReplay(false);
     setCoinCall(face);
@@ -514,11 +518,31 @@ export const TossAnimationStudio: React.FC<Props> = ({
       );
     }
 
-    const res = getSecureOutcome();
     const callerSide = callingTeam;
-    const winnerSide: 'TEAM1' | 'TEAM2' = face === res ? callerSide : callerSide === 'TEAM1' ? 'TEAM2' : 'TEAM1';
-    const winnerName = winnerSide === 'TEAM1' ? t1Name : t2Name;
-    const code = `SG-${Math.floor(1000 + Math.random() * 9000)}`;
+    let res: CoinFace = getSecureOutcome();
+    let winnerSide: 'TEAM1' | 'TEAM2' = face === res ? callerSide : callerSide === 'TEAM1' ? 'TEAM2' : 'TEAM1';
+    let winnerName = winnerSide === 'TEAM1' ? t1Name : t2Name;
+    // Never emit a fake verified proof code before the server confirms it.
+    let code = matchId ? 'OFFLINE-PENDING' : 'PREVIEW-ONLY';
+
+    if (matchId && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      try {
+        const resp = await api.post(`/matches/${matchId}/toss/flip`, {
+          callingTeam: callerSide,
+          callChoice: face,
+        });
+        const serverData = resp?.data;
+        if (serverData?.landedSide === 'heads' || serverData?.landedSide === 'tails') {
+          res = serverData.landedSide;
+          winnerSide = serverData.winnerSide === 'TEAM2' ? 'TEAM2' : 'TEAM1';
+          winnerName = serverData.tossWinner || (winnerSide === 'TEAM1' ? t1Name : t2Name);
+          code = String(serverData.proofCode || 'SG-SYNCED');
+        }
+      } catch {
+        // Offline / transient network fallback: keep smooth UX with honest pending code
+        code = 'OFFLINE-PENDING';
+      }
+    }
 
     const finishFn = () => {
       pendingRevealRef.current = null;
@@ -579,7 +603,7 @@ export const TossAnimationStudio: React.FC<Props> = ({
       outcome: 'heads',
       winnerSide: side,
       winnerName,
-      proofCode: `GRND-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+      proofCode: matchId ? 'GRND-PENDING' : 'PREVIEW-ONLY',
       mode: 'PHYSICAL',
       calledFace: null,
       callerSide: side,

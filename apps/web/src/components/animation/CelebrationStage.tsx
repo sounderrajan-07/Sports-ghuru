@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import '../../styles/celebration-prototype.css';
 import { createPortal } from 'react-dom';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import {

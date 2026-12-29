@@ -16,6 +16,11 @@ export interface UserPreferences {
   followedItems: FollowedItem[];
   /** 'system' (default) follows the OS colour scheme, incl. live changes. */
   theme: ThemePreference;
+  /** Phase 1 animation preferences (sound defaults OFF). */
+  animationIntensity: 'Full' | 'Subtle' | 'Off';
+  soundEnabled: boolean;
+  hapticsEnabled: boolean;
+  reducedMotionMode: 'follow-system' | 'always' | 'never';
 }
 
 interface PreferencesContextValue extends UserPreferences {
@@ -48,6 +53,10 @@ const DEFAULT_PREFS: UserPreferences = {
   language: 'en',
   followedItems: [],
   theme: 'system',
+  animationIntensity: 'Full',
+  soundEnabled: false,
+  hapticsEnabled: true,
+  reducedMotionMode: 'follow-system',
 };
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);

@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
+import '../../styles/celebration-prototype.css';
 import { Link } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { ALL_SPORTS_DEMO } from '../../lib/sportCelebrationSpecs.js';

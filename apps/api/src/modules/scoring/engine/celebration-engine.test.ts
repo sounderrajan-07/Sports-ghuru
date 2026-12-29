@@ -1,9 +1,16 @@
 import assert from 'assert';
 import {
   buildCelebrationPayloadFromMatchEvent,
+  CELEBRATION_STATE_ORDER,
   CelebrationQueue,
+  DEFAULT_ANIMATION_PLATFORM_CONFIG,
   formatWicketDismissalPlain,
   getCelebrationPriority,
+  getEffectiveIntensity,
+  getHeroNameSizeClass,
+  isAnimationAllowedByConfig,
+  sanitizeCelebrationPayload,
+  scrubPrivacyFromPayload,
 } from '../../../../../web/src/lib/celebrationEngine.js';
 
 let passed = 0;
@@ -149,4 +156,94 @@ test('8. Hat-trick takes priority over 5-wicket haul on same ball', () => {
   assert.strictEqual(payload?.hatTrickVictims?.length, 3);
 });
 
-console.log(`🎉 Phase 2 Celebration Engine QA PASSED: ${passed}/8 checks!`);
+test('9. Phase 1 state machine order & 5 rapid events cap queue at 2 with drop log', () => {
+  assert.deepStrictEqual(CELEBRATION_STATE_ORDER, [
+    'IDLE',
+    'ANTICIPATION',
+    'IMPACT',
+    'SETTLE',
+    'SHARE_PROMPT',
+    'EXIT',
+  ]);
+  const q = new CelebrationQueue(2);
+  q.enqueue({ eventId: 'r1', matchId: 'm1', eventType: 'FOUR', playerName: 'A', teamName: 'T', timestamp: '' });
+  q.enqueue({ eventId: 'r2', matchId: 'm1', eventType: 'MAIDEN', playerName: 'B', teamName: 'T', timestamp: '' });
+  q.enqueue({ eventId: 'r3', matchId: 'm1', eventType: 'SIX', playerName: 'C', teamName: 'T', timestamp: '' });
+  q.enqueue({ eventId: 'r4', matchId: 'm1', eventType: 'FIFTY', playerName: 'D', teamName: 'T', timestamp: '' });
+  q.enqueue({ eventId: 'r5', matchId: 'm1', eventType: 'HUNDRED', playerName: 'E', teamName: 'T', timestamp: '' });
+  assert.strictEqual(q.getPendingCount(), 2);
+  const logs = q.getDroppedLogs();
+  assert.ok(logs.length >= 2);
+  assert.strictEqual(logs.every((l) => l.reason === 'DROPPED_LOW_PRIORITY'), true);
+  assert.strictEqual(q.next()?.eventId, 'r5');
+  assert.strictEqual(q.next()?.eventId, 'r4');
+});
+
+test('10. Sanitization blocks raw enums, NaN, undefined & applies Concept C fallback', () => {
+  const safe = sanitizeCelebrationPayload({
+    eventId: 's1',
+    matchId: 'm1',
+    eventType: 'SIX',
+    playerName: 'undefined',
+    teamName: 'RESULT_PENDING_APPROVAL',
+    teamColor: 'not-a-hex',
+    teamScoreAfter: Number.NaN,
+    resultSummary: 'MATCH_COMPLETED',
+    timestamp: '',
+  });
+  assert.strictEqual(safe.playerName, 'Player');
+  assert.strictEqual(safe.teamName, 'Team');
+  assert.strictEqual(safe.teamColor, '#10b981');
+  assert.strictEqual(safe.teamScoreAfter, undefined);
+  assert.strictEqual(safe.resultSummary, undefined);
+  assert.strictEqual(safe.isFallbackAvatar, true);
+});
+
+test('11. Privacy scrubber strips phone, email, DOB and guardian contacts', () => {
+  const clean = scrubPrivacyFromPayload({
+    playerName: 'Arjun',
+    phone: '9876543210',
+    email: 'a@b.com',
+    dob: '2012-01-01',
+    nested: { guardianPhone: '111', score: 42 },
+  });
+  assert.strictEqual((clean as any).phone, undefined);
+  assert.strictEqual((clean as any).email, undefined);
+  assert.strictEqual((clean as any).dob, undefined);
+  assert.strictEqual((clean as any).nested.guardianPhone, undefined);
+  assert.strictEqual((clean as any).nested.score, 42);
+});
+
+test('12. Admin kill-switch & per-sport disable enforced cleanly', () => {
+  const killed = { ...DEFAULT_ANIMATION_PLATFORM_CONFIG, globalEnabled: false };
+  assert.strictEqual(isAnimationAllowedByConfig(killed, { sport: 'Cricket' }), false);
+
+  const noChess = {
+    ...DEFAULT_ANIMATION_PLATFORM_CONFIG,
+    sports: { ...DEFAULT_ANIMATION_PLATFORM_CONFIG.sports, chess: false },
+  };
+  assert.strictEqual(isAnimationAllowedByConfig(noChess, { sport: 'Chess' }), false);
+  assert.strictEqual(isAnimationAllowedByConfig(noChess, { sport: 'Table Tennis' }), true);
+});
+
+test('13. Effective intensity honours kill-switch, Off, reduced motion & low tier', () => {
+  assert.strictEqual(
+    getEffectiveIntensity({ userIntensity: 'Full', adminConfig: { ...DEFAULT_ANIMATION_PLATFORM_CONFIG, globalEnabled: false } }),
+    'Off'
+  );
+  assert.strictEqual(getEffectiveIntensity({ userIntensity: 'Off', deviceTier: 'high' }), 'Off');
+  assert.strictEqual(getEffectiveIntensity({ userIntensity: 'Full', prefersReducedMotion: true }), 'Subtle');
+  assert.strictEqual(getEffectiveIntensity({ userIntensity: 'Full', dataSaver: true }), 'Subtle');
+  assert.strictEqual(getEffectiveIntensity({ userIntensity: 'Full', deviceTier: 'low' }), 'Subtle');
+  assert.strictEqual(getEffectiveIntensity({ userIntensity: 'Full', deviceTier: 'high' }), 'Full');
+});
+
+test('14. Hero name sizing shrinks cleanly without ellipsis for long names', () => {
+  const shortCls = getHeroNameSizeClass('Virat');
+  const longCls = getHeroNameSizeClass('Subramanyam Balasubramanian Krishnamoorthy');
+  assert.ok(!shortCls.includes('truncate'));
+  assert.ok(!longCls.includes('truncate'));
+  assert.ok(longCls.includes('break-words'));
+});
+
+console.log(`🎉 Phase 1 + 2 Celebration Engine QA PASSED: ${passed}/14 checks!`);

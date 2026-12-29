@@ -98,6 +98,191 @@ export interface CelebrationEventPayload {
 
 export interface CelebrationMomentRecord extends CelebrationEventPayload {
   recordedAt: string;
+  skipped?: boolean;
+  isFallbackAvatar?: boolean;
+}
+
+export interface AnimationPlatformConfig {
+  globalEnabled: boolean;
+  defaultIntensity: CelebrationIntensity;
+  sports: Record<string, boolean>;
+}
+
+export const DEFAULT_ANIMATION_PLATFORM_CONFIG: AnimationPlatformConfig = {
+  globalEnabled: true,
+  defaultIntensity: 'Full',
+  sports: {
+    cricket: true,
+    kabaddi: true,
+    football: true,
+    badminton: true,
+    volleyball: true,
+    basketball: true,
+    tennis: true,
+    tabletennis: true,
+    hockey: true,
+    athletics: true,
+    swimming: true,
+    chess: true,
+  },
+};
+
+export interface DroppedQueueEntry {
+  eventId: string;
+  eventType: string;
+  reason: 'UNKNOWN_EVENT' | 'DUPLICATE' | 'DROPPED_LOW_PRIORITY' | 'ADMIN_DISABLED';
+  at: string;
+}
+
+export const CELEBRATION_STATE_ORDER = [
+  'IDLE',
+  'ANTICIPATION',
+  'IMPACT',
+  'SETTLE',
+  'SHARE_PROMPT',
+  'EXIT',
+] as const;
+
+const RAW_ENUM_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+const PRIVACY_BLOCK_KEYS = new Set([
+  'phone',
+  'phonenumber',
+  'mobile',
+  'email',
+  'dob',
+  'dateofbirth',
+  'address',
+  'parentphone',
+  'parentemail',
+  'guardianphone',
+  'guardianemail',
+  'contact',
+]);
+
+/** Strips PII keys recursively before persisting moment records or rendering posters. */
+export function scrubPrivacyFromPayload<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubPrivacyFromPayload(item)) as unknown as T;
+  }
+  if (!value || typeof value !== 'object') return value;
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(value as Record<string, any>)) {
+    if (PRIVACY_BLOCK_KEYS.has(k.toLowerCase())) continue;
+    out[k] = scrubPrivacyFromPayload(v);
+  }
+  return out as T;
+}
+
+/** Normalizes sport key for admin config lookup. */
+export function normalizeSportKey(sport?: string): string {
+  return String(sport || 'cricket')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
+}
+
+/** Enforces admin global kill-switch & per-sport toggle (Phase 1). */
+export function isAnimationAllowedByConfig(
+  config: AnimationPlatformConfig | null | undefined,
+  event: Pick<CelebrationEventPayload, 'sport'>
+): boolean {
+  if (!config) return true;
+  if (config.globalEnabled === false) return false;
+  const key = normalizeSportKey(event.sport);
+  if (key && Object.prototype.hasOwnProperty.call(config.sports || {}, key)) {
+    return config.sports[key] !== false;
+  }
+  return true;
+}
+
+/** Prevents undefined / NaN / raw enum strings; applies Concept C emerald fallback & avatar flag. */
+export function sanitizeCelebrationPayload(
+  raw: CelebrationEventPayload
+): CelebrationEventPayload & { isFallbackAvatar: boolean } {
+  const scrubbed = scrubPrivacyFromPayload(raw);
+  const safeString = (val: unknown, fallback = ''): string => {
+    if (val === null || val === undefined) return fallback;
+    const s = String(val).trim();
+    if (!s || s === 'undefined' || s === 'null' || s === 'NaN') return fallback;
+    if (RAW_ENUM_PATTERN.test(s)) return fallback;
+    return s;
+  };
+  const safeNum = (val: unknown): number | undefined => {
+    if (val === null || val === undefined || val === '') return undefined;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const safeColor = safeString(scrubbed.teamColor, '#10b981');
+  const safePhoto = scrubbed.photoUrl ? String(scrubbed.photoUrl).trim() : null;
+
+  return {
+    ...scrubbed,
+    playerName: safeString(scrubbed.playerName, 'Player'),
+    teamName: safeString(scrubbed.teamName, 'Team'),
+    teamShort: safeString(scrubbed.teamShort, safeString(scrubbed.teamName, 'SG').slice(0, 3).toUpperCase()),
+    teamColor: /^#[0-9a-fA-F]{3,8}$/.test(safeColor) ? safeColor : '#10b981',
+    photoUrl: safePhoto || null,
+    playerScore: safeString(scrubbed.playerScore) || undefined,
+    dismissalText: safeString(scrubbed.dismissalText) || undefined,
+    dismissalTextTa: safeString(scrubbed.dismissalTextTa) || undefined,
+    secondaryNote: safeString(scrubbed.secondaryNote) || undefined,
+    resultSummary: safeString(scrubbed.resultSummary) || undefined,
+    teamScoreBefore: safeNum(scrubbed.teamScoreBefore),
+    teamScoreAfter: safeNum(scrubbed.teamScoreAfter),
+    wicketsAfter: safeNum(scrubbed.wicketsAfter),
+    mvpPointsDelta: safeNum(scrubbed.mvpPointsDelta),
+    mvpTotalPoints: safeNum(scrubbed.mvpTotalPoints),
+    isFallbackAvatar: !safePhoto,
+  };
+}
+
+/** Shrinks hero player name cleanly by length step — never truncates with ellipsis. */
+export function getHeroNameSizeClass(name: string): string {
+  const len = String(name || '').trim().length;
+  if (len <= 12) return 'text-2xl sm:text-3xl leading-tight';
+  if (len <= 20) return 'text-xl sm:text-2xl leading-tight';
+  if (len <= 30) return 'text-lg sm:text-xl leading-snug';
+  return 'text-base sm:text-lg leading-snug break-words';
+}
+
+/** Computes effective runtime intensity respecting admin kill-switch, user Off, reduced motion & low tier. */
+export function getEffectiveIntensity(params: {
+  userIntensity?: CelebrationIntensity;
+  adminConfig?: AnimationPlatformConfig | null;
+  deviceTier?: DeviceMotionTier;
+  dataSaver?: boolean;
+  prefersReducedMotion?: boolean;
+  reducedMotionMode?: 'follow-system' | 'always' | 'never';
+}): CelebrationIntensity {
+  if (params.adminConfig && params.adminConfig.globalEnabled === false) return 'Off';
+  const base = params.userIntensity ?? params.adminConfig?.defaultIntensity ?? 'Full';
+  if (base === 'Off') return 'Off';
+  const reduced =
+    params.reducedMotionMode === 'always' ||
+    (params.reducedMotionMode !== 'never' && Boolean(params.prefersReducedMotion));
+  if (reduced || params.dataSaver || params.deviceTier === 'low') return 'Subtle';
+  return base;
+}
+
+/** Auto-detects hardware tier & data-saver hints safely (SSR/Node compatible). */
+export function detectDeviceMotionInfo(): {
+  tier: DeviceMotionTier;
+  dataSaver: boolean;
+  prefersReducedMotion: boolean;
+} {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return { tier: 'high', dataSaver: false, prefersReducedMotion: false };
+  }
+  const nav = navigator as any;
+  const cores = Number(nav.hardwareConcurrency || 4);
+  const memory = Number(nav.deviceMemory || 4);
+  const dataSaver = Boolean(nav.connection?.saveData);
+  const prefersReducedMotion = Boolean(
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+  const tier: DeviceMotionTier =
+    cores <= 2 || memory <= 2 || dataSaver ? 'low' : cores <= 4 || memory <= 4 ? 'mid' : 'high';
+  return { tier, dataSaver, prefersReducedMotion };
 }
 
 export interface CelebrationSettings {
@@ -148,6 +333,46 @@ export function saveCelebrationSettings(next: CelebrationSettings) {
   } catch {}
 }
 
+/** Anti-annoyance per-match full-screen takeover caps (Phase 3). Beyond cap -> calm subtle card. */
+export const FREQUENCY_CAP_BY_EVENT: Partial<Record<CelebrationEventType, number>> = {
+  SAVED: 3,
+  HOCKEY_SAVED: 3,
+  CHECK: 3,
+  BLOCK: 4,
+  ACE: 4,
+  TENNIS_ACE: 4,
+  DEUCE: 3,
+  MAIDEN: 2,
+};
+
+export class CelebrationFrequencyTracker {
+  private counts = new Map<string, number>();
+
+  /** Records an occurrence for (matchId, eventType) and returns 'takeover' or 'subtle'. */
+  record(matchId: string, eventType: CelebrationEventType): 'takeover' | 'subtle' {
+    const cap = FREQUENCY_CAP_BY_EVENT[eventType];
+    const key = `${matchId}:${eventType}`;
+    const next = (this.counts.get(key) || 0) + 1;
+    this.counts.set(key, next);
+    if (cap !== undefined && next > cap) return 'subtle';
+    return 'takeover';
+  }
+
+  getCount(matchId: string, eventType: CelebrationEventType): number {
+    return this.counts.get(`${matchId}:${eventType}`) || 0;
+  }
+
+  reset(matchId?: string) {
+    if (!matchId) {
+      this.counts.clear();
+      return;
+    }
+    for (const k of this.counts.keys()) {
+      if (k.startsWith(`${matchId}:`)) this.counts.delete(k);
+    }
+  }
+}
+
 export function getCelebrationPriority(eventType: string): number {
   return (
     CELEBRATION_EVENT_PRIORITY[eventType as keyof typeof CELEBRATION_EVENT_PRIORITY] ?? 0
@@ -162,10 +387,16 @@ export class CelebrationQueue {
   private seenIds = new Set<string>();
   private queue: CelebrationEventPayload[] = [];
   private active: CelebrationEventPayload | null = null;
+  private droppedLogs: DroppedQueueEntry[] = [];
   private maxQueue: number;
 
   constructor(maxQueue = 2) {
     this.maxQueue = maxQueue;
+  }
+
+  private logDrop(entry: Omit<DroppedQueueEntry, 'at'>) {
+    this.droppedLogs.push({ ...entry, at: new Date().toISOString() });
+    if (this.droppedLogs.length > 50) this.droppedLogs.shift();
   }
 
   enqueue(raw: CelebrationEventPayload): {
@@ -175,28 +406,47 @@ export class CelebrationQueue {
   } {
     const prio = getCelebrationPriority(raw?.eventType);
     if (!raw?.eventId || prio <= 0) {
+      this.logDrop({
+        eventId: String(raw?.eventId || 'unknown'),
+        eventType: String(raw?.eventType || 'UNKNOWN'),
+        reason: 'UNKNOWN_EVENT',
+      });
       return { accepted: false, reason: 'UNKNOWN_EVENT', startNow: null };
     }
     if (this.seenIds.has(raw.eventId)) {
+      this.logDrop({ eventId: raw.eventId, eventType: raw.eventType, reason: 'DUPLICATE' });
       return { accepted: false, reason: 'DUPLICATE', startNow: null };
     }
     this.seenIds.add(raw.eventId);
 
+    const safe = sanitizeCelebrationPayload(raw);
+
     if (!this.active) {
-      this.active = raw;
-      return { accepted: true, startNow: raw };
+      this.active = safe;
+      return { accepted: true, startNow: safe };
     }
 
-    this.queue.push(raw);
+    this.queue.push(safe);
     this.queue.sort((a, b) => getCelebrationPriority(b.eventType) - getCelebrationPriority(a.eventType));
 
     if (this.queue.length > this.maxQueue) {
       const dropped = this.queue.pop();
-      if (dropped?.eventId === raw.eventId) {
+      if (dropped) {
+        this.logDrop({
+          eventId: dropped.eventId,
+          eventType: dropped.eventType,
+          reason: 'DROPPED_LOW_PRIORITY',
+        });
+      }
+      if (dropped?.eventId === safe.eventId) {
         return { accepted: false, reason: 'DROPPED_LOW_PRIORITY', startNow: null };
       }
     }
     return { accepted: true, startNow: null };
+  }
+
+  getDroppedLogs(): DroppedQueueEntry[] {
+    return [...this.droppedLogs];
   }
 
   /** Advance after current finishes or is skipped. */
@@ -272,7 +522,8 @@ export function saveMomentRecord(matchId: string, event: CelebrationEventPayload
     const key = `${MOMENTS_KEY_PREFIX}${matchId}`;
     const existing: CelebrationMomentRecord[] = JSON.parse(localStorage.getItem(key) || '[]');
     const filtered = existing.filter((m) => m.eventId !== event.eventId);
-    const next = [{ ...event, recordedAt: new Date().toISOString() }, ...filtered].slice(0, 20);
+    const sanitized = sanitizeCelebrationPayload(event);
+    const next = [{ ...sanitized, recordedAt: new Date().toISOString() }, ...filtered].slice(0, 20);
     localStorage.setItem(key, JSON.stringify(next));
   } catch {}
 }
@@ -350,11 +601,13 @@ export function buildCelebrationPayloadFromMatchEvent(
       else if (evType === 'SUPER_TACKLE') mapped = 'SUPER_TACKLE';
       else if (evType === 'SUPER_RAID' || (evType === 'RAID_RESULT' && Number(latest.value || pl.points || 0) >= 3)) mapped = 'SUPER_RAID';
     } else if (sp.includes('football') || sp.includes('soccer')) {
-      if (evType === 'GOAL' || evType === 'PENALTY_GOAL') mapped = 'GOAL';
+      if (evType === 'HAT_TRICK' || evType === 'HATTRICK' || pl.isHatTrick) mapped = 'HAT_TRICK';
+      else if (evType === 'GOAL' || evType === 'PENALTY_GOAL') mapped = 'GOAL';
       else if (evType === 'PENALTY_SAVED' || evType === 'SAVE') mapped = 'SAVED';
     } else if (sp.includes('hockey')) {
-      if (evType === 'GOAL' || evType === 'PC_GOAL' || evType === 'PENALTY_STROKE_GOAL' || evType === 'SHOOTOUT_GOAL') mapped = 'HOCKEY_GOAL';
-      else if (evType === 'PC_SAVED' || evType === 'PS_SAVED') mapped = 'HOCKEY_SAVED';
+      if (evType === 'HATTRICK' || evType === 'HAT_TRICK' || pl.isHatTrick) mapped = 'HOCKEY_HAT_TRICK';
+      else if (evType === 'GOAL' || evType === 'FIELD_GOAL' || evType === 'PC_GOAL' || evType === 'PENALTY_STROKE_GOAL' || evType === 'SHOOTOUT_GOAL') mapped = 'HOCKEY_GOAL';
+      else if (evType === 'PC_SAVED' || evType === 'PS_SAVED' || evType === 'SAVE') mapped = 'HOCKEY_SAVED';
     } else if (sp.includes('basketball')) {
       if (evType === 'BUZZER_BEATER') mapped = 'BUZZER_BEATER';
       else if (evType === 'THREE_POINTER') mapped = 'THREE_POINTER';
@@ -362,9 +615,9 @@ export function buildCelebrationPayloadFromMatchEvent(
     } else if (sp.includes('badminton')) {
       if (evType === 'SMASH_WINNER' || evType === 'SMASH') mapped = 'SMASH';
       else if (evType === 'MATCH_POINT') mapped = 'MATCH_POINT';
-      else if (evType === 'COMEBACK') mapped = 'COMEBACK';
+      else if (evType === 'COMEBACK' || evType === 'COMEBACK_WIN') mapped = 'COMEBACK';
     } else if (sp.includes('volleyball')) {
-      if (evType === 'SPIKE' || evType === 'SUPER_SPIKE' || pl.isSpike) mapped = 'SUPER_SPIKE';
+      if (evType === 'SPIKE' || evType === 'SUPER_SPIKE' || evType === 'ATTACK_KILL' || pl.isSpike) mapped = 'SUPER_SPIKE';
       else if (evType === 'ACE') mapped = 'ACE';
       else if (evType === 'BLOCK') mapped = 'BLOCK';
     } else if (sp.includes('table')) {
@@ -373,10 +626,10 @@ export function buildCelebrationPayloadFromMatchEvent(
       else if (evType === 'MATCH_POINT') mapped = 'TT_MATCH_POINT';
     } else if (sp.includes('tennis')) {
       if (evType === 'ACE') mapped = 'TENNIS_ACE';
-      else if (evType === 'BREAK_POINT') mapped = 'BREAK_POINT';
+      else if (evType === 'BREAK_POINT' || evType === 'BREAK') mapped = 'BREAK_POINT';
       else if (evType === 'MATCH_POINT') mapped = 'TENNIS_MATCH_POINT';
     } else if (sp.includes('athletic')) {
-      if (evType === 'CLAIM_RECORD' || pl.isRecord) mapped = 'NEW_RECORD';
+      if (evType === 'CLAIM_RECORD' || evType === 'MEET_RECORD' || pl.isRecord) mapped = 'NEW_RECORD';
       else if (evType === 'TRACK_RESULT' && Number(pl.position || pl.rank || 0) === 1) mapped = 'GOLD';
       else if (pl.isPhotoFinish) mapped = 'PHOTO_FINISH';
     } else if (sp.includes('swim')) {
@@ -384,8 +637,8 @@ export function buildCelebrationPayloadFromMatchEvent(
       else if (evType === 'SWIM_RESULT' && Number(pl.position || pl.rank || 0) === 1) mapped = 'SWIM_GOLD';
       else if (pl.isFinalTouch) mapped = 'FINAL_TOUCH';
     } else if (sp.includes('chess')) {
-      if (evType === 'RESULT' && /mate/i.test(String(pl.reason || pl.result || ''))) mapped = 'CHECKMATE';
-      else if (evType === 'FLAG_FALL') mapped = 'CHECK';
+      if (evType === 'CHECKMATE' || (evType === 'RESULT' && /mate/i.test(String(pl.reason || pl.result || '')))) mapped = 'CHECKMATE';
+      else if (evType === 'FLAG_FALL' || evType === 'CHECK') mapped = 'CHECK';
       else if (pl.isBrilliant) mapped = 'BRILLIANT_MOVE';
     }
 

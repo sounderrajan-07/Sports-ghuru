@@ -15,6 +15,7 @@ import { syncScoringMatchToTournamentFixture } from '../tournament-os/tournament
 import { canUserScoreTournamentMatch } from '../tournament-os/tournament-engine.js';
 import { matchTrustLevel, TRUST_META } from '../../utils/trust.js';
 import { isTestMatchRecord, dedupeMatches } from '../../utils/testData.js';
+import { computeServerTossResult, generateTossProofCode, type CoinFace } from './toss.helper.js';
 
 export const matchStreamEmitter = new EventEmitter();
 matchStreamEmitter.setMaxListeners(100);
@@ -1539,6 +1540,104 @@ export class MatchesService {
     return latest;
   }
 
+  /** Server-authoritative random coin flip (Phase 2 benchmark toss). */
+  async flipToss(
+    matchId: string,
+    userId: string,
+    userRole: string,
+    payload: {
+      callingTeam: 'TEAM1' | 'TEAM2';
+      callChoice: CoinFace;
+      correctionReason?: string;
+    }
+  ) {
+    if (payload.callingTeam !== 'TEAM1' && payload.callingTeam !== 'TEAM2') {
+      throw Object.assign(new Error('Calling team must be TEAM1 or TEAM2.'), {
+        statusCode: 400,
+        code: 'INVALID_CALLING_TEAM',
+      });
+    }
+    if (payload.callChoice !== 'heads' && payload.callChoice !== 'tails') {
+      throw Object.assign(new Error('Call choice must be heads or tails.'), {
+        statusCode: 400,
+        code: 'INVALID_CALL_CHOICE',
+      });
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const match = await tx.scoringMatch.findUnique({
+        where: { id: matchId },
+        include: { events: { orderBy: { sequenceNo: 'asc' } } },
+      });
+      if (!match) throw Object.assign(new Error('Match not found'), { statusCode: 404 });
+      await this.assertCanScoreMatch(match, userId, userRole);
+
+      const nonSetupEvents = match.events.filter(
+        (e) => !e.isReverted && !['SET_PLAYERS', 'TOSS'].includes(e.eventType)
+      );
+      if (nonSetupEvents.length > 0) {
+        throw Object.assign(
+          new Error('Cannot re-flip the toss after live scoring has already begun.'),
+          { statusCode: 400, code: 'TOSS_LOCKED' }
+        );
+      }
+
+      const rulesConfig = JSON.parse(match.rulesConfigJson || '{}');
+      const prevToss = rulesConfig.serverToss || null;
+      const isCorrection = Boolean(prevToss || rulesConfig.tossWinner);
+      const reason = String(payload.correctionReason || '').trim();
+      if (isCorrection && reason.length < 5) {
+        throw Object.assign(
+          new Error('Please enter a short reason (at least 5 characters) to re-flip the toss.'),
+          { statusCode: 400, code: 'TOSS_CORRECTION_REASON_REQUIRED' }
+        );
+      }
+
+      const result = computeServerTossResult({
+        callingTeam: payload.callingTeam,
+        callChoice: payload.callChoice,
+        team1Name: match.team1Name,
+        team2Name: match.team2Name,
+      });
+
+      const flippedAt = new Date().toISOString();
+      const serverToss = {
+        mode: 'DIGITAL',
+        callingTeam: payload.callingTeam,
+        callChoice: payload.callChoice,
+        landedSide: result.landedSide,
+        winnerSide: result.winnerSide,
+        tossWinner: result.tossWinner,
+        proofCode: result.proofCode,
+        flippedAt,
+        flippedByUserId: userId,
+        isCorrection,
+        correctionReason: isCorrection ? reason : null,
+      };
+      rulesConfig.serverToss = serverToss;
+      rulesConfig.tossWinner = result.tossWinner;
+
+      await tx.scoringMatch.update({
+        where: { id: matchId },
+        data: { rulesConfigJson: JSON.stringify(rulesConfig) },
+      });
+
+      await recordAuditLog({
+        userId,
+        action: isCorrection ? 'TOSS_REFLIPPED_CORRECTION' : 'TOSS_FLIPPED',
+        resourceType: 'ScoringMatch',
+        resourceId: matchId,
+        details: {
+          previous: prevToss,
+          next: serverToss,
+          reason: isCorrection ? reason : 'Initial server coin flip',
+        },
+      });
+
+      return serverToss;
+    });
+  }
+
   async recordToss(
     matchId: string,
     userId: string,
@@ -1549,6 +1648,9 @@ export class MatchesService {
       striker?: string;
       nonStriker?: string;
       bowler?: string;
+      mode?: 'DIGITAL' | 'PHYSICAL';
+      proofCode?: string;
+      correctionReason?: string;
     }
   ) {
     await prisma.$transaction(async (tx) => {
@@ -1602,8 +1704,55 @@ export class MatchesService {
       }
 
       const rulesConfig = JSON.parse(match.rulesConfigJson || '{}');
+      const prevTossWinner = rulesConfig.tossWinner || null;
+      const prevTossDecision = rulesConfig.tossDecision || null;
+      const changedExisting =
+        Boolean(prevTossWinner && prevTossWinner !== payload.tossWinner) ||
+        Boolean(prevTossDecision && prevTossDecision !== tossDecision);
+      const correctionReason = String(payload.correctionReason || '').trim();
+      if (changedExisting && correctionReason.length < 5) {
+        throw Object.assign(
+          new Error('Please enter a short reason (at least 5 characters) to update an existing toss.'),
+          { statusCode: 400, code: 'TOSS_CORRECTION_REASON_REQUIRED' }
+        );
+      }
+
       rulesConfig.tossWinner = payload.tossWinner;
       rulesConfig.tossDecision = tossDecision;
+      if (!rulesConfig.serverToss || payload.mode === 'PHYSICAL') {
+        rulesConfig.serverToss = {
+          ...(rulesConfig.serverToss || {}),
+          mode: payload.mode === 'PHYSICAL' ? 'PHYSICAL' : rulesConfig.serverToss?.mode || 'DIGITAL',
+          tossWinner: payload.tossWinner,
+          tossDecision,
+          proofCode:
+            rulesConfig.serverToss?.proofCode ||
+            payload.proofCode ||
+            generateTossProofCode(payload.mode === 'PHYSICAL' ? 'PHYSICAL' : 'DIGITAL'),
+          recordedAt: new Date().toISOString(),
+          recordedByUserId: userId,
+        };
+      } else {
+        rulesConfig.serverToss = {
+          ...rulesConfig.serverToss,
+          tossDecision,
+          recordedAt: new Date().toISOString(),
+        };
+      }
+
+      if (changedExisting) {
+        await recordAuditLog({
+          userId,
+          action: 'TOSS_CORRECTED',
+          resourceType: 'ScoringMatch',
+          resourceId: matchId,
+          details: {
+            previous: { tossWinner: prevTossWinner, tossDecision: prevTossDecision },
+            next: { tossWinner: payload.tossWinner, tossDecision },
+            reason: correctionReason,
+          },
+        });
+      }
 
       const updatedEvents = [...match.events];
       // Opening-player assignment is a cricket-only concept; other sports

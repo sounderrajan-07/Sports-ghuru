@@ -1,9 +1,11 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { findStarAvatar } from '../../lib/starAvatars.js';
 
 interface PlayerAvatarProps {
   name: string;
   photoUrl?: string | null;
+  avatarIconId?: string | null;
   jerseyNumber?: number | null;
   isVerified?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -34,16 +36,19 @@ function getInitials(name: string): string {
 export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
   name,
   photoUrl,
+  avatarIconId,
   jerseyNumber,
   isVerified,
   size = 'sm',
   tone = 'emerald',
 }) => {
+  const starIcon = avatarIconId ? findStarAvatar(avatarIconId) : null;
+  const resolvedSrc = photoUrl || starIcon?.url || null;
   return (
     <div className={`relative shrink-0 ${SIZE_MAP[size]}`}>
-      {photoUrl ? (
+      {resolvedSrc ? (
         <img
-          src={photoUrl}
+          src={resolvedSrc}
           alt={name}
           className="w-full h-full rounded-full object-cover border border-slate-700 shadow-sm bg-slate-900" loading="lazy" decoding="async" />
       ) : (

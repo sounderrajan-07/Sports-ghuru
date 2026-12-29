@@ -39,6 +39,24 @@ export const DEFAULT_PLATFORM_SETTINGS: Record<string, Record<string, any>> = {
     registrations: true,
     liveScoring: true,
   },
+  animations: {
+    globalEnabled: true,
+    defaultIntensity: 'Full' as 'Full' | 'Subtle' | 'Off',
+    sports: {
+      cricket: true,
+      kabaddi: true,
+      football: true,
+      badminton: true,
+      volleyball: true,
+      basketball: true,
+      tennis: true,
+      tabletennis: true,
+      hockey: true,
+      athletics: true,
+      swimming: true,
+      chess: true,
+    },
+  },
   maintenance: {
     enabled: false,
     message: 'Sports Ghuru is undergoing scheduled maintenance. Please check back shortly.',
@@ -131,6 +149,7 @@ export async function getPublicSettingsPayload() {
     seo: all.seo,
     languages: all.languages,
     featureFlags: all.featureFlags,
+    animations: all.animations,
     maintenance: all.maintenance,
     scoring: all.scoring,
   };

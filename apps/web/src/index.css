@@ -2,7 +2,6 @@
 @import './styles/theme.css';
 @import './styles/theme-generated.css';
 @import './styles/motion-tokens.css';
-@import './styles/celebration-prototype.css';
 
 @tailwind base;
 @tailwind components;

@@ -3497,7 +3497,41 @@ export class AdminController {
       const payload = req.body && typeof req.body === 'object' ? req.body : {};
       const existing = await prisma.platformSetting.findUnique({ where: { key: group } });
       const prevVal = existing?.valueJson ? JSON.parse(existing.valueJson) : DEFAULT_PLATFORM_SETTINGS[group];
-      const merged = { ...prevVal, ...payload };
+
+      // Strict validation for animation kill-switch / per-sport toggles (Phase 1)
+      let merged: Record<string, any> = { ...prevVal, ...payload };
+      if (group === 'animations') {
+        const validIntensity = ['Full', 'Subtle', 'Off'];
+        if (payload.defaultIntensity !== undefined && !validIntensity.includes(String(payload.defaultIntensity))) {
+          return res.status(400).json({
+            success: false,
+            error: { code: 'INVALID_INTENSITY', message: 'defaultIntensity must be Full, Subtle, or Off.' },
+          });
+        }
+        if (payload.globalEnabled !== undefined && typeof payload.globalEnabled !== 'boolean') {
+          return res.status(400).json({
+            success: false,
+            error: { code: 'INVALID_GLOBAL_ENABLED', message: 'globalEnabled must be a boolean.' },
+          });
+        }
+        const mergedSports = { ...(prevVal.sports || {}) };
+        if (payload.sports && typeof payload.sports === 'object') {
+          for (const [sportKey, flag] of Object.entries(payload.sports)) {
+            if (typeof flag !== 'boolean') {
+              return res.status(400).json({
+                success: false,
+                error: { code: 'INVALID_SPORT_FLAG', message: `Sport flag '${sportKey}' must be a boolean.` },
+              });
+            }
+            mergedSports[sportKey.toLowerCase().replace(/\s+/g, '')] = flag;
+          }
+        }
+        merged = {
+          globalEnabled: payload.globalEnabled ?? prevVal.globalEnabled ?? true,
+          defaultIntensity: payload.defaultIntensity ?? prevVal.defaultIntensity ?? 'Full',
+          sports: mergedSports,
+        };
+      }
 
       await prisma.platformSetting.upsert({
         where: { key: group },

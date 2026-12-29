@@ -20,11 +20,82 @@ export interface FinaleData {
   margin: string;
   mvpName: string;
   initials: string;
+  mvpPhotoUrl?: string | null;
   mvpMeta: string;
   mvpHeadline: string;
+  formulaVersion?: string;
+  resultStatus?: string;
   points: FinalePointRow[];
   sections: FinaleSection[];
   confetti: string[];
+}
+
+/**
+ * Fixed owner anchors: 1 run = 1 pt, 1 wicket = 10 pts.
+ * Bonus values below are a PROPOSAL pending owner approval at the Phase 4 gate.
+ */
+export const MVP_FORMULA_VERSION_PROPOSAL = 'mvp_formula_v1_proposal';
+
+export const MVP_BONUS_TABLE_PROPOSAL = {
+  run: 1, // FIXED owner anchor
+  wicket: 10, // FIXED owner anchor
+  four: 1, // proposal
+  six: 2, // proposal
+  fifty: 10, // proposal
+  hundred: 25, // proposal
+  catchOrStumping: 5, // proposal
+  directRunOut: 8, // proposal
+  maiden: 5, // proposal
+  fiveWicketHaul: 25, // proposal
+  hatTrick: 20, // proposal
+  duckPenalty: -5, // proposal
+  playerOfMatch: 10, // proposal
+} as const;
+
+export interface CricketMvpStatsInput {
+  runs?: number;
+  balls?: number;
+  fours?: number;
+  sixes?: number;
+  wickets?: number;
+  catches?: number;
+  stumpings?: number;
+  directRunOuts?: number;
+  maidens?: number;
+  hasHatTrick?: boolean;
+  isOutForZero?: boolean;
+  isPlayerOfMatch?: boolean;
+}
+
+export function computeCricketMvpPoints(
+  stats: CricketMvpStatsInput,
+  bonuses = MVP_BONUS_TABLE_PROPOSAL
+): { formulaVersion: string; lines: FinalePointRow[]; total: number } {
+  const lines: FinalePointRow[] = [];
+  const runs = Math.max(0, Number(stats.runs || 0));
+  const fours = Math.max(0, Number(stats.fours || 0));
+  const sixes = Math.max(0, Number(stats.sixes || 0));
+  const wickets = Math.max(0, Number(stats.wickets || 0));
+  const catchesAndStumps = Math.max(0, Number(stats.catches || 0) + Number(stats.stumpings || 0));
+  const directRunOuts = Math.max(0, Number(stats.directRunOuts || 0));
+  const maidens = Math.max(0, Number(stats.maidens || 0));
+
+  if (runs > 0) lines.push({ label: 'Runs', calc: `${runs} runs × ${bonuses.run}`, pts: runs * bonuses.run });
+  if (fours > 0) lines.push({ label: 'Fours', calc: `${fours} fours × ${bonuses.four}`, pts: fours * bonuses.four });
+  if (sixes > 0) lines.push({ label: 'Sixes', calc: `${sixes} sixes × ${bonuses.six}`, pts: sixes * bonuses.six });
+  if (runs >= 100) lines.push({ label: 'Century bonus', calc: '100+ runs', pts: bonuses.hundred });
+  else if (runs >= 50) lines.push({ label: 'Fifty bonus', calc: '50+ runs', pts: bonuses.fifty });
+  if (wickets > 0) lines.push({ label: 'Wickets', calc: `${wickets} wickets × ${bonuses.wicket}`, pts: wickets * bonuses.wicket });
+  if (wickets >= 5) lines.push({ label: '5-wicket haul', calc: '5+ wickets', pts: bonuses.fiveWicketHaul });
+  if (stats.hasHatTrick) lines.push({ label: 'Hat-trick', calc: '3 in 3', pts: bonuses.hatTrick });
+  if (maidens > 0) lines.push({ label: 'Maidens', calc: `${maidens} × ${bonuses.maiden}`, pts: maidens * bonuses.maiden });
+  if (catchesAndStumps > 0) lines.push({ label: 'Catches / Stumpings', calc: `${catchesAndStumps} × ${bonuses.catchOrStumping}`, pts: catchesAndStumps * bonuses.catchOrStumping });
+  if (directRunOuts > 0) lines.push({ label: 'Direct run-outs', calc: `${directRunOuts} × ${bonuses.directRunOut}`, pts: directRunOuts * bonuses.directRunOut });
+  if (stats.isOutForZero && runs === 0) lines.push({ label: 'Duck penalty', calc: 'Out for 0', pts: bonuses.duckPenalty });
+  if (stats.isPlayerOfMatch) lines.push({ label: 'Player of the Match', calc: 'Match award', pts: bonuses.playerOfMatch });
+
+  const total = lines.reduce((sum, l) => sum + l.pts, 0);
+  return { formulaVersion: MVP_FORMULA_VERSION_PROPOSAL, lines, total };
 }
 
 export function finaleTotal(d: FinaleData): number {
