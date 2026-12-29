@@ -1,6 +1,7 @@
 import React from 'react';
 import { LEGEND_AVATARS, PROFILE_THEMES } from '@sports-ghuru/shared';
 import { Award, Flame, MapPin, ShieldCheck, Sparkles, Trophy, Zap } from 'lucide-react';
+import { findStarAvatar } from '../../lib/starAvatars.js';
 
 export interface AthleteTradingCardProps {
   displayName?: string;
@@ -31,6 +32,20 @@ export function getProfileTheme(themeId?: string) {
 }
 
 export function getLegendAvatar(avatarId?: string) {
+  const star = findStarAvatar(avatarId);
+  if (star) {
+    return {
+      id: star.id,
+      name: star.name,
+      sport: star.sport,
+      jersey: star.jersey || '07',
+      nickname: star.roleTeam.split('•')[0]?.trim() || star.sport,
+      badge: star.sport.split(' ')[0].toUpperCase(),
+      emoji: '',
+      gradientCss: `linear-gradient(135deg, ${star.primaryColor || '#2563eb'}, ${star.secondaryColor || '#10b981'})`,
+      imageUrl: star.url,
+    };
+  }
   return LEGEND_AVATARS.find((a) => a.id === avatarId) || null;
 }
 
@@ -121,9 +136,9 @@ export const AthleteTradingCard: React.FC<AthleteTradingCardProps> = ({
       {/* Center: Portrait or Custom SVG Sport Legend Crest */}
       <div className="relative z-10 flex items-center gap-4 mb-5">
         <div className="relative shrink-0">
-          {photoUrl ? (
+          {photoUrl || (legend as any)?.imageUrl ? (
             <img
-              src={photoUrl}
+              src={photoUrl || (legend as any).imageUrl}
               alt={displayName}
               style={{ borderColor: theme.borderHex }}
               className="w-24 h-24 rounded-2xl object-cover border-2 shadow-xl bg-slate-900" loading="lazy" decoding="async" />

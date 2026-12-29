@@ -203,32 +203,29 @@ export const AthletesPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-3">
                       <Link to={`/athletes/${a.shareSlug}`} className="flex items-center gap-3 min-w-0">
                         <div className="relative shrink-0">
-                          {a.photoUrl ? (
+                          {a.photoUrl || (legend as any)?.imageUrl ? (
                             <img
-                              src={a.photoUrl}
+                              src={a.photoUrl || (legend as any).imageUrl}
                               loading="lazy"
                               decoding="async"
                               alt={a.displayName}
                               onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).src =
-                                  'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=200&q=80';
+                                e.currentTarget.style.display = 'none';
                               }}
                               style={{ borderColor: theme.borderHex }}
-                              className="w-14 h-14 rounded-2xl object-cover border-2"
+                              className="w-14 h-14 rounded-2xl object-cover border-2 bg-slate-900"
                             />
                           ) : legend ? (
                             <div
                               style={{ background: legend.gradientCss }}
                               className="w-14 h-14 rounded-2xl border-2 border-white/30 flex flex-col items-center justify-center text-white shadow"
                             >
-                              <span className="text-base leading-none">{legend.emoji}</span>
-                              <span className="text-xs font-black leading-none mt-0.5">#{legend.jersey}</span>
+                              <span className="text-xs font-black leading-none">#{legend.jersey}</span>
                             </div>
                           ) : (
-                            <img
-                              src="https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=200&q=80"
-                              alt={a.displayName}
-                              className="w-14 h-14 rounded-2xl object-cover border border-slate-700" loading="lazy" decoding="async" />
+                            <div className="w-14 h-14 rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-slate-800 to-slate-950 grid place-items-center text-sm font-black text-emerald-300">
+                              {String(a.displayName || 'SG').trim().split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()}
+                            </div>
                           )}
                           {(a.jerseyNumber || legend) && (
                             <span className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-md bg-slate-950/90 border border-white/20 text-xs font-black text-amber-300">
@@ -400,6 +397,200 @@ export const AthleteProfilePage: React.FC = () => {
   const [showClaimModal, setShowClaimModal] = useState(false);
   const [claimForm, setClaimForm] = useState({ requestType: 'CORRECTION', targetField: '', details: '', evidenceUrl: '' });
   const [claimSent, setClaimSent] = useState(false);
+  const [avatarReaction, setAvatarReaction] = useState<'idle' | 'wave' | 'celebrate' | 'powerup'>('idle');
+  const [passportBusy, setPassportBusy] = useState(false);
+
+  const triggerReaction = (kind: 'wave' | 'celebrate' | 'powerup') => {
+    setAvatarReaction(kind);
+    window.setTimeout(() => setAvatarReaction('idle'), 950);
+  };
+
+  const handleDownloadPassportPng = async () => {
+    if (!athlete || passportBusy) return;
+    setPassportBusy(true);
+    try {
+      const resolvedLegend = getLegendAvatar(athlete.avatarPreset);
+      const isLibraryIcon = Boolean(resolvedLegend && (resolvedLegend as any)?.imageUrl && (!athlete.photoUrl || athlete.photoUrl === (resolvedLegend as any).imageUrl));
+      const resolvedSrc = athlete.photoUrl || (resolvedLegend as any)?.imageUrl || null;
+      const img = await new Promise<HTMLImageElement | null>((resolve) => {
+        if (!resolvedSrc) return resolve(null);
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        const timer = window.setTimeout(() => resolve(null), 2500);
+        im.onload = () => { window.clearTimeout(timer); resolve(im); };
+        im.onerror = () => { window.clearTimeout(timer); resolve(null); };
+        im.src = resolvedSrc;
+      });
+      const c = document.createElement('canvas');
+      c.width = 1080;
+      c.height = 1350;
+      const ctx = c.getContext('2d')!;
+
+      // Full-canvas stadium gradient + diagonal speed rays (zero flat empty navy!)
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+      bg.addColorStop(0, '#0c2150');
+      bg.addColorStop(0.45, '#07122b');
+      bg.addColorStop(1, '#040c20');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1080, 1350);
+
+      const spot = ctx.createRadialGradient(540, 410, 40, 540, 410, 560);
+      spot.addColorStop(0, 'rgba(34,211,238,0.28)');
+      spot.addColorStop(0.55, 'rgba(16,185,129,0.14)');
+      spot.addColorStop(1, 'transparent');
+      ctx.fillStyle = spot;
+      ctx.fillRect(0, 0, 1080, 950);
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140,190,255,0.08)';
+      ctx.lineWidth = 4;
+      for (let x = -1350; x < 2430; x += 88) {
+        ctx.beginPath();
+        ctx.moveTo(x, 1350);
+        ctx.lineTo(x + 680, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(255,214,10,0.75)';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(28, 28, 1024, 1294);
+
+      // Top Brand Band (0-140px) with Diamond Spark Ghuru Eye mark
+      ctx.fillStyle = 'rgba(6,11,25,0.82)';
+      ctx.fillRect(30, 30, 1020, 108);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 700 40px Oswald, sans-serif';
+      ctx.fillText('SPORTS', 120, 96);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillText('GHURU', 252, 96);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffd60a';
+      ctx.font = '800 24px Manrope, sans-serif';
+      ctx.fillText('OFFICIAL ATHLETE PASSPORT', 1010, 92);
+
+      // Mini Diamond Spark Eye emblem
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath();
+      ctx.moveTo(56, 86); ctx.quadraticCurveTo(80, 56, 108, 62); ctx.quadraticCurveTo(86, 74, 56, 86);
+      ctx.fill();
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(60, 88); ctx.quadraticCurveTo(84, 108, 104, 84); ctx.quadraticCurveTo(82, 92, 60, 88);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath(); ctx.arc(81, 81, 8, 0, Math.PI * 2); ctx.fill();
+
+      // LARGE Hero Avatar (r=185 -> 370px diameter, centered with gold rim!)
+      const cx = 540, cy = 370, r = 185;
+      if (img && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        const sc = Math.max((r * 2) / img.naturalWidth, (r * 2) / img.naturalHeight);
+        ctx.drawImage(img, cx - (img.naturalWidth * sc) / 2, cy - (img.naturalHeight * sc) / 2, img.naturalWidth * sc, img.naturalHeight * sc);
+        ctx.restore();
+        ctx.strokeStyle = isLibraryIcon ? '#ffd60a' : '#34d399';
+        ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+        // STRICT RULE: "3D ICON" chip ONLY when a real library icon is chosen!
+        if (isLibraryIcon) {
+          ctx.fillStyle = '#ffd60a';
+          ctx.fillRect(cx - 72, cy + r - 22, 144, 40);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#060b19';
+          ctx.font = '800 22px Manrope, sans-serif';
+          ctx.fillText('3D ICON', cx, cy + r + 6);
+        }
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 8; ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#34d399';
+        ctx.font = '700 128px Oswald, sans-serif';
+        ctx.fillText(String(athlete.displayName || 'SG').trim().split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase(), cx, cy + 44);
+      }
+
+      // Name & Role Hero
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 84px Oswald, sans-serif';
+      ctx.fillText(String(athlete.displayName || 'ATHLETE').toUpperCase().slice(0, 18), 540, 650);
+      ctx.fillStyle = '#34d399';
+      ctx.font = '800 32px Manrope, sans-serif';
+      const sportsLine = Array.isArray(athlete.interestedSports) && athlete.interestedSports.length
+        ? athlete.interestedSports.join('  •  ').toUpperCase()
+        : 'MULTI-SPORT ATHLETE';
+      ctx.fillText(sportsLine.slice(0, 38), 540, 706);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 28px Manrope, sans-serif';
+      ctx.fillText(`${athlete.ageCategory || 'Open'}  •  ${athlete.city || 'Chennai'}  •  ${athlete.careerStatus || 'ACTIVE'}`, 540, 754);
+
+      // Filled 2x2 Stats Grid (fills 800-1120px — zero empty navy band!)
+      const matchesCount = Number(athlete.matchHistory?.length || 0);
+      const awardsCount = Number(athlete.achievements?.length || 0);
+      const primaryStats = athlete.sportProfiles?.[0]?.stats || {};
+      const statTiles: [string, string][] = [
+        ['MATCHES', String(matchesCount || primaryStats.matches || '—')],
+        ['AWARDS', String(awardsCount)],
+        ['JERSEY', `#${athlete.jerseyNumber || '—'}`],
+        ['STATUS', athlete.identityVerified ? 'VERIFIED' : 'ACTIVE'],
+      ];
+      statTiles.forEach(([label, val], i) => {
+        const col = i % 2, row = Math.floor(i / 2);
+        const x = 84 + col * 468, y = 795 + row * 160;
+        ctx.fillStyle = 'rgba(15,23,42,0.92)';
+        ctx.fillRect(x, y, 444, 136);
+        ctx.strokeStyle = i === 0 ? 'rgba(255,214,10,0.55)' : 'rgba(52,211,153,0.45)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, 444, 136);
+        ctx.fillStyle = i === 0 ? '#ffd60a' : '#34d399';
+        ctx.font = '700 58px Oswald, sans-serif';
+        ctx.fillText(val, x + 222, y + 76);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '800 22px Manrope, sans-serif';
+        ctx.fillText(label, x + 222, y + 114);
+      });
+
+      // Motto / Verified Strip
+      ctx.fillStyle = 'rgba(255,214,10,0.12)';
+      ctx.fillRect(84, 1130, 912, 74);
+      ctx.strokeStyle = 'rgba(255,214,10,0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(84, 1130, 912, 74);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '700 27px Manrope, sans-serif';
+      ctx.fillText(
+        athlete.playingMotto ? `"${String(athlete.playingMotto).slice(0, 48)}"` : 'SHARE YOUR MOMENT  •  SPORTS GHURU',
+        540,
+        1177
+      );
+
+      // Footer Band
+      ctx.fillStyle = '#ffd60a';
+      ctx.font = '800 28px Manrope, sans-serif';
+      ctx.fillText('VERIFIED BY SPORTS GHURU  •  @SPORTSGHURU', 540, 1272);
+
+      c.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sg-passport-${athlete.slug || athlete.id}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    } finally {
+      setPassportBusy(false);
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -504,41 +695,82 @@ export const AthleteProfilePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="px-5 sm:px-8 pb-6 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="px-5 sm:px-8 pb-6 -mt-12 relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6 sg-hero-rise">
             <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-              <div className="relative shrink-0">
-                {athlete.photoUrl ? (
-                  <img
-                    src={athlete.photoUrl}
-                    loading="lazy"
-                    decoding="async"
-                    alt={athlete.displayName}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src =
-                        'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=300&q=80';
-                    }}
-                    className={`w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 ${heroTheme.border} shadow-xl bg-slate-900`}
-                  />
-                ) : heroLegend ? (
-                  <div
-                    style={{ background: heroLegend.gradientCss }}
-                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-white/30 shadow-xl flex flex-col items-center justify-center text-white p-2 text-center"
-                  >
-                    <span className="text-2xl leading-none mb-0.5">{heroLegend.emoji}</span>
-                    <span className="text-2xl font-black leading-none">#{heroLegend.jersey}</span>
-                    <span className="text-xs font-extrabold uppercase tracking-wider mt-1">{heroLegend.badge}</span>
-                  </div>
-                ) : (
-                  <img
-                    src="https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?auto=format&fit=crop&w=300&q=80"
-                    alt={athlete.displayName}
-                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-slate-900 shadow-xl" loading="lazy" decoding="async" />
-                )}
-                {heroLegend && (
-                  <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-slate-950 border border-white/20 text-xs font-bold text-amber-300 flex items-center gap-1 shadow">
-                    <Flame className="w-3 h-3 text-amber-400" /> {heroLegend.nickname}
-                  </span>
-                )}
+              <div className="relative shrink-0 flex flex-col items-center">
+                <div
+                  className={`relative transition-transform duration-300 ${
+                    avatarReaction === 'celebrate'
+                      ? 'scale-110 -translate-y-2'
+                      : avatarReaction === 'wave'
+                        ? 'rotate-6 scale-105'
+                        : avatarReaction === 'powerup'
+                          ? 'scale-105'
+                          : ''
+                  }`}
+                >
+                  {avatarReaction !== 'idle' && (
+                    <span
+                      className={`absolute -inset-2 rounded-3xl blur-lg opacity-75 pointer-events-none ${
+                        avatarReaction === 'powerup'
+                          ? 'bg-cyan-400'
+                          : avatarReaction === 'celebrate'
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-400'
+                      }`}
+                    />
+                  )}
+                  {athlete.photoUrl || (heroLegend as any)?.imageUrl ? (
+                    <img
+                      src={athlete.photoUrl || (heroLegend as any).imageUrl}
+                      loading="lazy"
+                      decoding="async"
+                      alt={athlete.displayName}
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 ${heroTheme.border} shadow-xl bg-slate-900`}
+                    />
+                  ) : heroLegend ? (
+                    <div
+                      style={{ background: heroLegend.gradientCss }}
+                      className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-white/30 shadow-xl flex flex-col items-center justify-center text-white p-2 text-center"
+                    >
+                      <span className="text-2xl font-black leading-none">#{heroLegend.jersey}</span>
+                      <span className="text-xs font-extrabold uppercase tracking-wider mt-1">{heroLegend.badge}</span>
+                    </div>
+                  ) : (
+                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl border-4 border-emerald-500/50 bg-gradient-to-br from-slate-800 to-slate-950 shadow-xl grid place-items-center text-2xl sm:text-3xl font-black text-emerald-300">
+                      {String(athlete.displayName || 'SG').trim().split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()}
+                    </div>
+                  )}
+                  {avatarReaction !== 'idle' && (
+                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-[#ffd60a] text-[#060b19] text-[10px] font-black shadow-lg sg-hero-rise">
+                      {avatarReaction === 'wave' ? 'வணக்கம்! WAVE' : avatarReaction === 'celebrate' ? 'கொண்டாட்டம்!' : 'சக்தி அலை!'}
+                    </div>
+                  )}
+                  {heroLegend && (
+                    <span className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-full bg-slate-950 border border-white/20 text-xs font-bold text-amber-300 flex items-center gap-1 shadow">
+                      <Flame className="w-3 h-3 text-amber-400" /> {heroLegend.nickname}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 mt-3">
+                  {(['wave', 'celebrate', 'powerup'] as const).map((rk) => (
+                    <button
+                      key={rk}
+                      type="button"
+                      onClick={() => triggerReaction(rk)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase border transition ${
+                        avatarReaction === rk
+                          ? 'bg-amber-400 text-slate-950 border-amber-300'
+                          : 'bg-slate-900/90 text-slate-200 border-slate-700 hover:border-amber-400/60'
+                      }`}
+                    >
+                      {rk === 'powerup' ? 'Aura' : rk}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -605,6 +837,14 @@ export const AthleteProfilePage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black"
               >
                 <QrCode className="w-3.5 h-3.5" /> QR Pass
+              </button>
+              <button
+                type="button"
+                disabled={passportBusy}
+                onClick={handleDownloadPassportPng}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black disabled:opacity-60"
+              >
+                {passportBusy ? 'Preparing…' : 'Passport PNG'}
               </button>
               <button
                 onClick={() => setShowClaimModal(true)}

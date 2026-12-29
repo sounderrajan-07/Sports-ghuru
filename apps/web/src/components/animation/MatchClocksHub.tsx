@@ -195,8 +195,10 @@ export const MatchClocksHub: React.FC = () => {
       {/* Kabaddi 30s Raid */}
       {mode === 'kabaddi' && (
         <div className="rounded-2xl bg-[#081634]/90 border border-amber-400/40 p-5 text-center space-y-3">
-          <div className="text-xs font-black uppercase text-amber-300">
-            {kabEmpty >= 2 ? '🔥 DO-OR-DIE RAID' : `Raider Clock • Empty: ${kabEmpty}/2`}
+          <div className={`text-xs font-black uppercase inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${
+            kabEmpty >= 2 ? 'bg-red-500/20 border border-red-400/60 text-red-200 animate-pulse' : 'text-amber-300'
+          }`}>
+            {kabEmpty >= 2 ? 'DO-OR-DIE RAID' : `Raider Clock • Empty: ${kabEmpty}/2`}
           </div>
           <div
             className={`font-bold text-7xl tabular-nums leading-none ${kabSec <= 5 ? 'text-[#ff5a2e]' : 'text-[#ffd60a]'}`}

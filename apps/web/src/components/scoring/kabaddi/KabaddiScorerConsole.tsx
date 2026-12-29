@@ -129,38 +129,12 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
           }}
         />
       )}
-      {/* 30s Live Raid Timer & Half Phases */}
-      <div className="bg-brand-card border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3">
-          <div className={`px-3 py-1.5 rounded-xl border font-black tabular-nums inline-flex items-center gap-1.5 ${
-            raidClock <= 5 ? 'bg-red-500/20 border-red-500 text-red-300 animate-pulse' : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-          }`}>
-            <Timer className="w-4 h-4" /> Raid: {raidClock}s
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTimerRunning((v) => !v)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-slate-950 font-black inline-flex items-center gap-1"
-            >
-              {timerRunning ? <><Square className="w-3 h-3" /> Stop</> : <><Play className="w-3 h-3" /> Raid Clock</>}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTimerRunning(false);
-                setRaidClock(raidDuration);
-              }}
-              aria-label="Reset Raid Timer"
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800 text-slate-300"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
+      {/* Unified Half-Phase Strip (Raid clock lives ONLY in ServerClockBanner above — zero duplicate clock!) */}
+      <div className="bg-brand-card border border-slate-800 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="text-slate-400 font-bold">
+          Half: <strong className="text-white">{state.half || '1st Half'}</strong>
+        </span>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-slate-400 font-bold mr-1">Half: <strong className="text-white">{state.half || '1st Half'}</strong></span>
           {[
             { type: 'HALF_TIME', label: 'Half Time', msg: 'Half-Time in Kabaddi.' },
             { type: 'SECOND_HALF', label: '2nd Half', msg: '2nd Half resumed.' },
@@ -171,7 +145,7 @@ export const KabaddiScorerConsole: React.FC<KabaddiScorerConsoleProps> = ({
               type="button"
               disabled={busy || isFinalized}
               onClick={() => onSendEvent({ eventType: ph.type, commentary: ph.msg })}
-              className="min-h-[44px] px-3.5 py-2 bg-slate-950 border border-slate-700 text-slate-200 rounded-xl font-bold disabled:opacity-40"
+              className="min-h-[40px] px-3 py-1.5 bg-slate-950 border border-slate-700 text-slate-200 rounded-xl font-bold disabled:opacity-40"
             >
               {ph.label}
             </button>

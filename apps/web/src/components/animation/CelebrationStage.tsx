@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { usePreferences } from '../../context/PreferencesContext.js';
 import '../../styles/celebration-prototype.css';
 import { createPortal } from 'react-dom';
 import { Volume2, VolumeX, X } from 'lucide-react';
@@ -82,8 +83,15 @@ export const CelebrationStage: React.FC<CelebrationStageProps> = ({
   onComplete,
   onShareMoment,
 }) => {
-  const [settings, setSettings] = useState<CelebrationSettings>(() => loadCelebrationSettings());
-  const [lang, setLang] = useState<'en' | 'ta'>('en');
+  const prefs = usePreferences();
+  const [settings, setSettings] = useState<CelebrationSettings>(() => ({
+    ...loadCelebrationSettings(),
+    intensity: prefs.animationIntensity,
+    soundEnabled: prefs.soundEnabled,
+    hapticsEnabled: prefs.hapticsEnabled,
+    reducedMotionMode: prefs.reducedMotionMode,
+  }));
+  const [lang, setLang] = useState<'en' | 'ta'>(prefs.language === 'ta' ? 'ta' : 'en');
   const [showSettings, setShowSettings] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
 

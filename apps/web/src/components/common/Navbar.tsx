@@ -30,6 +30,7 @@ import { NotificationBell } from './NotificationBell.js';
 import { CreateActionSheet } from './CreateActionSheet.js';
 import { UserDrawer } from './UserDrawer.js';
 import { ThemeToggle } from './ThemeToggle.js';
+import { GhuruEyeMark } from './GhuruEyeLogo.js';
 
 function getPageContextLabel(pathname: string): string {
   if (pathname === '/') return 'Home';
@@ -134,13 +135,22 @@ export const Navbar: React.FC = () => {
                   {customLogoUrl ? (
                     <img src={customLogoUrl} alt={customSiteName || 'Sports Ghuru'} className="w-full h-full object-cover" />
                   ) : (
-                    <Trophy className="w-4 h-4 sm:w-5 sm:h-5 sg-primary-text" />
+                    <GhuruEyeMark size={30} className="w-7 h-7 sm:w-8 sm:h-8" />
                   )}
                 </div>
               </div>
               <div>
-                <span className="text-sm sm:text-lg xl:text-[22px] 2xl:text-2xl font-black tracking-tight sg-text-ink flex items-center gap-0.5 whitespace-nowrap">
-                  {customSiteName ? customSiteName : <>SPORTS<span className="sg-primary-text">GHURU</span></>}
+                <span className="text-sm sm:text-lg xl:text-[22px] 2xl:text-2xl font-black italic tracking-tight sg-text-ink flex items-center gap-1 whitespace-nowrap">
+                  {customSiteName ? (
+                    customSiteName
+                  ) : (
+                    <>
+                      <span>SPORTS</span>
+                      <span className="bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 bg-clip-text text-transparent">
+                        GHURU
+                      </span>
+                    </>
+                  )}
                 </span>
                 <span className="hidden 2xl:block text-[10px] uppercase font-extrabold tracking-widest sg-muted-text -mt-0.5 whitespace-nowrap">
                   {customTagline}

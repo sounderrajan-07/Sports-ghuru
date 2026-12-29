@@ -16,8 +16,12 @@ export interface UserPreferences {
   followedItems: FollowedItem[];
   /** 'system' (default) follows the OS colour scheme, incl. live changes. */
   theme: ThemePreference;
-  /** Phase 1 animation preferences (sound defaults OFF). */
+  /** Phase 1 unified animation preferences (sound defaults OFF). */
   animationIntensity: 'Full' | 'Subtle' | 'Off';
+  animationFrequency: 'All' | 'Major' | 'Off';
+  animationLanguage: 'EN' | 'TA' | 'Both';
+  disabledCategories: string[];
+  scorerNonCoreTakeover: boolean;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   reducedMotionMode: 'follow-system' | 'always' | 'never';
@@ -54,6 +58,10 @@ const DEFAULT_PREFS: UserPreferences = {
   followedItems: [],
   theme: 'system',
   animationIntensity: 'Full',
+  animationFrequency: 'All',
+  animationLanguage: 'Both',
+  disabledCategories: [],
+  scorerNonCoreTakeover: false,
   soundEnabled: false,
   hapticsEnabled: true,
   reducedMotionMode: 'follow-system',

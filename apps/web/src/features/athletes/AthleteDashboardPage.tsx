@@ -35,10 +35,11 @@ import {
   SCORING_SPORTS,
   DEFAULT_SPORTS,
   PLAYER_REGIONS,
-  LEGEND_AVATARS,
   PROFILE_THEMES,
 } from '@sports-ghuru/shared';
 import { AthleteTradingCard } from '../../components/athletes/AthleteTradingCard.js';
+import { STAR_AVATARS, findStarAvatar } from '../../lib/starAvatars.js';
+import { ChooseYourIconModal } from '../../components/animation/ChooseYourIconModal.js';
 import { AthleteMilestoneAndBioPanel } from '../../components/athletes/AthleteMilestoneAndBioPanel.js';
 import { PathwayReportCard } from '../../components/athletes/PathwayReportCard.js';
 import { TrustBadge } from '../../components/common/TrustBadge.js';
@@ -61,6 +62,7 @@ export const AthleteDashboardPage: React.FC = () => {
     searchParams.get('step') === 'avatar' ? 2 : 1
   );
   const [avatarFilterMode, setAvatarFilterMode] = useState<'matched' | 'all'>('matched');
+  const [showFullIconGallery, setShowFullIconGallery] = useState(false);
   const [customSportInput, setCustomSportInput] = useState('');
   const [showQrPass, setShowQrPass] = useState(false);
   const [verificationReason, setVerificationReason] = useState('');
@@ -579,25 +581,27 @@ export const AthleteDashboardPage: React.FC = () => {
                     />
                   </div>
 
-                  {/* Sport-Based Legend Avatar Picker */}
+                  {/* 102 Full-3D Star Avatar Studio (replaces legacy 20 flat text presets) */}
                   {(() => {
-                    const matchedLegends = LEGEND_AVATARS.filter((l) =>
+                    const matchedStars = STAR_AVATARS.filter((s) =>
                       profileForm.interestedSports.some(
-                        (s) => s.toLowerCase() === l.sport.toLowerCase() || l.sport.toLowerCase().includes(s.toLowerCase())
+                        (sp) =>
+                          sp.toLowerCase() === s.sport.toLowerCase() ||
+                          s.sport.toLowerCase().includes(sp.toLowerCase())
                       )
                     );
-                    const displayedLegends =
-                      avatarFilterMode === 'matched' && matchedLegends.length > 0
-                        ? matchedLegends
-                        : LEGEND_AVATARS;
+                    const displayedStars =
+                      avatarFilterMode === 'matched' && matchedStars.length > 0
+                        ? matchedStars
+                        : STAR_AVATARS;
                     return (
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                           <label className="font-bold text-slate-200 flex items-center gap-1.5">
                             <Flame className="w-4 h-4 text-amber-400" />
-                            Sport-Based Legend Avatar Studio
+                            3D Star Avatar Studio ({STAR_AVATARS.length} Icons)
                           </label>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setAvatarFilterMode('matched')}
@@ -607,7 +611,7 @@ export const AthleteDashboardPage: React.FC = () => {
                                   : 'bg-slate-950 text-slate-400 border-slate-800'
                               }`}
                             >
-                              My Sports ({matchedLegends.length || LEGEND_AVATARS.length})
+                              My Sports ({matchedStars.length || STAR_AVATARS.length})
                             </button>
                             <button
                               type="button"
@@ -618,55 +622,88 @@ export const AthleteDashboardPage: React.FC = () => {
                                   : 'bg-slate-950 text-slate-400 border-slate-800'
                               }`}
                             >
-                              All Sports ({LEGEND_AVATARS.length})
+                              All Sports ({STAR_AVATARS.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowFullIconGallery(true)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 inline-flex items-center gap-1"
+                            >
+                              <Sparkles className="w-3 h-3" /> Full Gallery
                             </button>
                           </div>
                         </div>
 
                         {profileForm.interestedSports.length > 0 && (
                           <p className="text-xs text-slate-400 mb-2">
-                            Showing avatars tailored to:{' '}
+                            Showing 3D icons tailored to:{' '}
                             <span className="text-emerald-300 font-semibold">
                               {profileForm.interestedSports.join(', ')}
                             </span>
                           </p>
                         )}
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto pr-1">
-                          {displayedLegends.map((legend) => {
-                            const selected = profileForm.avatarPreset === legend.id;
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                          {displayedStars.map((star) => {
+                            const selected =
+                              profileForm.avatarPreset === star.id ||
+                              profileForm.photoUrl === star.url;
                             return (
                               <button
-                                key={legend.id}
+                                key={star.id}
                                 type="button"
                                 onClick={() =>
                                   setProfileForm({
                                     ...profileForm,
-                                    avatarPreset: legend.id,
-                                    jerseyNumber: String(legend.jersey),
+                                    avatarPreset: star.id,
+                                    photoUrl: star.url,
+                                    ...(star.jersey ? { jerseyNumber: String(star.jersey) } : {}),
                                   })
                                 }
-                                className={`relative rounded-2xl p-2.5 text-left border transition-all ${
+                                className={`relative rounded-2xl p-2 text-center border transition-all flex flex-col items-center gap-1 ${
                                   selected
                                     ? 'border-amber-400 bg-slate-800 ring-2 ring-amber-400/40 scale-[1.02]'
-                                    : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                                    : 'border-slate-800 bg-slate-950 hover:border-slate-600'
                                 }`}
                               >
-                                <div
-                                  style={{ background: legend.gradientCss }}
-                                  className="w-full h-12 rounded-xl flex items-center justify-between px-2.5 text-white font-black shadow mb-1.5"
-                                >
-                                  <span className="text-base">{legend.emoji} #{legend.jersey}</span>
-                                  <span className="text-xs uppercase tracking-wider bg-black/35 px-1.5 py-0.5 rounded">
-                                    {legend.sport.split(' ')[0]}
-                                  </span>
+                                <img
+                                  src={star.url}
+                                  alt={star.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-14 h-14 rounded-full object-cover border-2 shadow bg-slate-900"
+                                  style={{ borderColor: selected ? '#facc15' : star.primaryColor || '#10b981' }}
+                                />
+                                <div className="font-extrabold text-white text-[11px] leading-tight line-clamp-1 w-full">
+                                  {star.name}
                                 </div>
-                                <div className="font-extrabold text-white text-xs truncate">{legend.name}</div>
-                                <div className="text-xs text-amber-300/90 font-semibold truncate">{legend.nickname}</div>
+                                <div className="text-[10px] text-amber-300/90 font-semibold truncate w-full">
+                                  {star.sport}{star.jersey ? ` • #${star.jersey}` : ''}
+                                </div>
+                                {star.provisional && (
+                                  <span className="absolute top-1.5 right-1.5 px-1 rounded bg-amber-500 text-slate-950 text-[8px] font-black uppercase">
+                                    Prov
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
                         </div>
+
+                        <ChooseYourIconModal
+                          open={showFullIconGallery}
+                          onClose={() => setShowFullIconGallery(false)}
+                          onSelect={(star) => {
+                            const found = findStarAvatar(star.id) || star;
+                            setProfileForm({
+                              ...profileForm,
+                              avatarPreset: found.id,
+                              photoUrl: found.url,
+                              ...(found.jersey ? { jerseyNumber: String(found.jersey) } : {}),
+                            });
+                            setShowFullIconGallery(false);
+                          }}
+                        />
                       </div>
                     );
                   })()}

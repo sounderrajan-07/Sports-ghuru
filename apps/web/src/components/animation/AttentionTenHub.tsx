@@ -329,7 +329,9 @@ export const AttentionTenHub: React.FC = () => {
             {/* 5. AUCTION SOLD! */}
             {active === 'auction' && (
               <div className="w-full rounded-3xl bg-[#1a1300] border-2 border-amber-400/70 p-6 space-y-3">
-                <div className="text-4xl">{auctionSold ? '🔨🔥' : '🔨'}</div>
+                <div className={`mx-auto w-14 h-14 rounded-2xl grid place-items-center border-2 ${auctionSold ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300' : 'bg-amber-400/15 border-amber-400/60 text-amber-300'}`}>
+                  <span className="text-xs font-black uppercase tracking-wider">{auctionSold ? 'SOLD' : 'BID'}</span>
+                </div>
                 <div className="font-bold uppercase text-5xl text-[#ffd60a] tabular-nums" style={{ fontFamily: 'var(--sgp-display)' }}>
                   ₹{auctionPrice}L
                 </div>

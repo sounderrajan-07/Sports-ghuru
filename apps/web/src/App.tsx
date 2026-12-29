@@ -99,6 +99,7 @@ const NewMatchPage = lazyNamed(() => import('./features/matches/NewMatchPage.js'
 const SeriesPlannerPage = lazyNamed(() => import('./features/matches/SeriesPlannerPage.js'), 'SeriesPlannerPage');
 const InviteAcceptPage = lazyNamed(() => import('./features/matches/InviteAcceptPage.js'), 'InviteAcceptPage');
 const CelebrationDemoPage = lazyNamed(() => import('./features/demo/CelebrationDemoPage.js'), 'CelebrationDemoPage');
+const AnimationsGalleryPage = lazyNamed(() => import('./features/dev/AnimationsGalleryPage.js'), 'AnimationsGalleryPage');
 const TeamDashboardPage = lazyNamed(() => import('./features/matches/TeamDashboardPage.js'), 'TeamDashboardPage');
 const NotificationsPage = lazyNamed(() => import('./features/notifications/NotificationsPage.js'), 'NotificationsPage');
 const CoursesPage = lazyNamed(() => import('./features/courses/CoursesPage.js'), 'CoursesPage');
@@ -214,6 +215,7 @@ const MainApp: React.FC = () => {
             <Route path="/series" element={<SeriesPlannerPage />} />
             <Route path="/invite/:token" element={<InviteAcceptPage />} />
             <Route path="/demo/celebration" element={<CelebrationDemoPage />} />
+            <Route path="/dev/animations" element={<AnimationsGalleryPage />} />
             <Route path="/matches/:id" element={<MatchScoreboardPage />} />
             <Route path="/matches/:id/score" element={<LiveScorerConsolePage />} />
             <Route path="/matches/:id/broadcast" element={<BroadcastOverlayPage />} />
